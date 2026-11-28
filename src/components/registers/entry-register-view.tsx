@@ -1977,7 +1977,8 @@ function ValuesGrid({
               <span
                 key={x.direction}
                 className={cn(
-                  "inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xl font-bold tabular-nums",
+                  "inline-flex items-center tabular-nums",
+                  securityView ? "gap-2 rounded-xl px-3.5 py-2 text-xl font-bold" : "gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold",
                   x.direction === "IN" ? "bg-emerald-500/15 text-emerald-700" : "bg-sky-500/15 text-sky-700"
                 )}
               >
@@ -1986,8 +1987,13 @@ function ValuesGrid({
               </span>
             ))}
             {done && duration && (
-              <span className="inline-flex items-center gap-1.5 rounded-xl border-[1.5px] border-zinc-700 bg-zinc-900 px-3 py-1.5 text-lg font-bold tabular-nums text-zinc-100">
-                <Timer className="h-5 w-5 text-orange-500" aria-hidden="true" /> {duration}
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 tabular-nums text-zinc-100",
+                  securityView ? "rounded-xl border-[1.5px] border-zinc-700 bg-zinc-900 px-3 py-1.5 text-lg font-bold" : "rounded-full bg-orange-500/[0.07] px-3 py-1.5 text-sm font-semibold"
+                )}
+              >
+                <Timer className={securityView ? "h-5 w-5 text-orange-500" : "h-4 w-4 text-orange-500"} aria-hidden="true" /> {duration}
               </span>
             )}
             {inside && <span className="text-sm font-semibold text-emerald-700">{t("Still inside")}</span>}
@@ -2649,6 +2655,7 @@ type HistoryStep = {
 
 /** Record history as small cards: what happened and when (bold), and the guard as clear tags (name, ID, gate). */
 function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep & { supplements: HistoryStep[] } }) {
+  const securityView = useSecurityLook();
   const t = useT();
   const m = def.movement;
   // In = green, Out = blue (like the In / Out buttons); other steps their own colour
@@ -2695,6 +2702,66 @@ function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep &
     const w = Array.isArray(step.data?.workers) ? (step.data.workers as Record<string, any>[]) : [];
     return w.map((r) => r?.outRemark).find((v) => typeof v === "string" && v) ?? null;
   };
+  const diffsOf = (step: HistoryStep, i: number) => {
+    if (step.kind !== "CORRECTION") return [];
+    const prev = [...supps.slice(0, i - 1)].reverse().find((x) => x.kind === "CORRECTION")?.data ?? entry.original ?? entry.data ?? {};
+    return changedFields(def, prev, step.data ?? {});
+  };
+  if (!securityView) {
+    return (
+      <section className="space-y-3">
+        <p className="flex items-center gap-2.5 pt-1 text-[15px] font-semibold text-zinc-100">
+          <span className="icon-tile flex h-8 w-8 items-center justify-center rounded-xl">
+            <History className="h-4 w-4" aria-hidden="true" />
+          </span>
+          {t("Record history")}
+        </p>
+        <ol className="rounded-3xl border border-zinc-800/80 bg-white p-4 sm:p-5">
+          {steps.map((step, i) => {
+            const w = what(step, i === 0);
+            const Icon = w.icon;
+            const note = step.kind === "VEHICLE" ? (step.data?.remark ? String(step.data.remark) : null) : step.reason ? t(step.reason) : outNote(step);
+            const diffs = diffsOf(step, i);
+            const who = [
+              step.recordedByName,
+              step.recordedByEmployeeId,
+              step.recordedAtGate,
+              step.recordedByRole !== "SECURITY" && ROLE_TAG[step.recordedByRole] ? t(ROLE_TAG[step.recordedByRole]) : null,
+            ].filter(Boolean);
+            return (
+              <li key={step.id} className="relative flex gap-3 pb-5 last:pb-0">
+                {/* The line joining the steps */}
+                {i < steps.length - 1 && <span className="absolute bottom-0 left-4 top-9 w-px bg-zinc-800" aria-hidden="true" />}
+                <span className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${w.tone}`}>
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1 pt-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                    <p className="text-sm font-semibold text-zinc-100">{w.text}</p>
+                    <p className="text-xs font-medium tabular-nums text-zinc-500">{formatInstant(step.createdAt)}</p>
+                  </div>
+                  <p className="mt-0.5 break-words text-sm text-zinc-400">{who.join(" · ")}</p>
+                  {note && <p className="mt-2 break-words rounded-xl bg-zinc-950 px-3 py-2 text-sm text-zinc-300">{note}</p>}
+                  {diffs.length > 0 && (
+                    <ul className="mt-2 space-y-1 rounded-xl bg-amber-500/[0.06] px-3 py-2 text-sm text-zinc-300">
+                      {diffs.map((d) => (
+                        <li key={d.f.key} className="break-words">
+                          <span className="font-semibold text-zinc-200">{t(d.f.label)}:</span>{" "}
+                          <span className="text-zinc-500 line-through decoration-zinc-400/60">{d.f.type === "photo" ? photosText(t, d.before) : displayValue(d.f, d.before, t)}</span>
+                          <span aria-hidden="true"> → </span>
+                          <span className="font-semibold text-zinc-100">{d.f.type === "photo" ? photosText(t, d.after) : displayValue(d.f, d.after, t)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    );
+  }
   return (
     <section className="space-y-3">
       <p className="flex items-center gap-2 border-t-2 border-zinc-700 pt-4 text-lg font-bold text-zinc-100">
