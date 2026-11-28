@@ -1978,8 +1978,8 @@ function ValuesGrid({
                 key={x.direction}
                 className={cn(
                   "inline-flex items-center tabular-nums",
-                  securityView ? "gap-2 rounded-xl px-3.5 py-2 text-xl font-bold" : "gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold",
-                  x.direction === "IN" ? "bg-emerald-500/15 text-emerald-700" : "bg-sky-500/15 text-sky-700"
+                  securityView ? "gap-2 rounded-xl px-3.5 py-2 text-xl font-bold" : "gap-2 rounded-full px-4 py-2 text-[15px] font-bold",
+                  x.direction === "IN" ? (securityView ? "bg-emerald-500/15 text-emerald-700" : "bg-emerald-500/15 text-emerald-800") : securityView ? "bg-sky-500/15 text-sky-700" : "bg-sky-500/15 text-sky-800"
                 )}
               >
                 {x.direction === "IN" ? <LogIn className="h-5 w-5" aria-hidden="true" /> : <LogOut className="h-5 w-5" aria-hidden="true" />}
@@ -1990,7 +1990,7 @@ function ValuesGrid({
               <span
                 className={cn(
                   "inline-flex items-center gap-1.5 tabular-nums text-zinc-100",
-                  securityView ? "rounded-xl border-[1.5px] border-zinc-700 bg-zinc-900 px-3 py-1.5 text-lg font-bold" : "rounded-full bg-orange-500/[0.07] px-3 py-1.5 text-sm font-semibold"
+                  securityView ? "rounded-xl border-[1.5px] border-zinc-700 bg-zinc-900 px-3 py-1.5 text-lg font-bold" : "rounded-full bg-orange-500/10 px-4 py-2 text-[15px] font-bold"
                 )}
               >
                 <Timer className={securityView ? "h-5 w-5 text-orange-500" : "h-4 w-4 text-orange-500"} aria-hidden="true" /> {duration}
@@ -2731,16 +2731,24 @@ function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep &
             return (
               <li key={step.id} className="relative flex gap-3 pb-5 last:pb-0">
                 {/* The line joining the steps */}
-                {i < steps.length - 1 && <span className="absolute bottom-0 left-4 top-9 w-px bg-zinc-800" aria-hidden="true" />}
-                <span className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${w.tone}`}>
-                  <Icon className="h-4 w-4" aria-hidden="true" />
+                {i < steps.length - 1 && <span className="absolute bottom-0 left-[17px] top-10 w-0.5 rounded-full bg-zinc-800" aria-hidden="true" />}
+                <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${w.tone}`}>
+                  <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1 pt-1">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                    <p className="text-sm font-semibold text-zinc-100">{w.text}</p>
-                    <p className="text-xs font-medium tabular-nums text-zinc-500">{formatInstant(step.createdAt)}</p>
+                    <p className="text-[15px] font-semibold text-zinc-100">{w.text}</p>
+                    <p className="flex items-center gap-1.5 text-sm font-semibold tabular-nums text-zinc-200">
+                      <Clock className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                      {formatInstant(step.createdAt)}
+                    </p>
                   </div>
-                  <p className="mt-0.5 break-words text-sm text-zinc-400">{who.join(" · ")}</p>
+                  <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm">
+                    <span className="font-semibold text-zinc-200">{who[0]}</span>
+                    {who.slice(1).map((x, k) => (
+                      <span key={k} className="rounded-md bg-zinc-950 px-2 py-0.5 text-xs font-semibold text-zinc-300">{x}</span>
+                    ))}
+                  </p>
                   {note && <p className="mt-2 break-words rounded-xl bg-zinc-950 px-3 py-2 text-sm text-zinc-300">{note}</p>}
                   {diffs.length > 0 && (
                     <ul className="mt-2 space-y-1 rounded-xl bg-amber-500/[0.06] px-3 py-2 text-sm text-zinc-300">
