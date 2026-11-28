@@ -1861,12 +1861,13 @@ export async function listEstateBills(state: string, pageParam?: number, q?: str
     const s = billStateOf(cur);
     // "No bill": only records saved with No bill (older records without the bill fields are left out)
     if (s === "NONE" && cur.noBill !== true) continue;
-    counts[s]++;
-    if (s !== want) continue;
+    // Searching: the counts show the matches too (the cards add up to what is found)
     if (needle) {
       const book = REGISTER_BY_KEY[r.register as RegisterKey]?.title ?? "";
       if (![cur.itemName, cur.supplierName, cur.billNumber, book].some((v) => typeof v === "string" && v.toLowerCase().includes(needle))) continue;
     }
+    counts[s]++;
+    if (s !== want) continue;
     mine.push({
       id: r.id,
       register: r.register,

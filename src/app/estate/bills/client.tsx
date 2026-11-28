@@ -89,28 +89,43 @@ export function BillsView({ role }: { role?: string }) {
             const amount = money(r.state === "PAID" ? r.paidAmount ?? r.billAmount : r.billAmount);
             return (
               <li key={r.id}>
+                {/* One record: item on top, then clear labelled columns (supplier, book, when, amount) and its status */}
                 <button
                   type="button"
                   onClick={() => setOpenRecord({ key: r.register, id: r.id, date: r.day })}
-                  className="w-full text-left glass-card group flex items-center gap-3 rounded-3xl p-4 transition-transform duration-200 active:scale-[0.99] sm:gap-4 sm:p-5"
+                  className="glass-card group flex w-full items-center gap-3 rounded-3xl p-4 text-left transition-transform duration-200 active:scale-[0.99] sm:gap-4 sm:p-5"
                 >
                   <span className="icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
                     <Receipt className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block break-words text-base font-semibold leading-snug text-zinc-100">{r.itemName ?? "—"}</span>
-                    {/* Supplier, then the book as a small tag */}
-                    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                      {r.supplierName && <span className="text-sm font-medium text-zinc-200">{r.supplierName}</span>}
-                      {def && <span className="rounded-full bg-zinc-950 px-2.5 py-0.5 text-xs font-medium text-zinc-400">{t(def.title)}</span>}
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="break-words text-base font-semibold leading-snug text-zinc-100">{r.itemName ?? "—"}</span>
+                      <span
+                        className={cn(
+                          "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                          r.state === "PAID" ? "bg-emerald-500/10 text-emerald-700" : r.state === "UNPAID" ? "bg-sky-500/10 text-sky-700" : "bg-amber-500/15 text-amber-700"
+                        )}
+                      >
+                        {r.state === "PAID" ? t("Paid") : r.state === "UNPAID" ? t("Attached, not paid") : t("No bill attached")}
+                      </span>
                     </span>
-                    {/* When it came (and who attached / paid): clear, with an icon */}
-                    <span className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-orange-500/[0.07] px-2.5 py-1 text-[13px] font-semibold text-zinc-200">
-                      <CalendarClock className="h-3.5 w-3.5 shrink-0 text-orange-600" aria-hidden="true" />
-                      {line(r)}
-                    </span>
+                    <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2.5 lg:grid-cols-4">
+                      <Cell label={t("Supplier")} value={r.supplierName ?? "—"} />
+                      <Cell label={t("Book")} value={def ? t(def.title) : "—"} />
+                      <Cell label={t("Came on")} value={formatInstant(r.createdAt)} />
+                      <Cell
+                        label={r.state === "PAID" ? t("Paid") : r.state === "UNPAID" ? t("Bill attached") : t("Amount")}
+                        value={
+                          r.state === "PAID"
+                            ? [amount, r.paidBy, r.paidAt ? formatInstant(r.paidAt) : null].filter(Boolean).join(" · ")
+                            : r.state === "UNPAID"
+                            ? [r.attachedBy, r.attachedAt ? formatInstant(r.attachedAt) : null].filter(Boolean).join(" · ") || "—"
+                            : amount ?? "—"
+                        }
+                      />
+                    </dl>
                   </span>
-                  {amount && <span className="shrink-0 text-lg font-semibold tabular-nums text-zinc-100">{amount}</span>}
                   <ChevronRight className="h-5 w-5 shrink-0 text-orange-500 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
                 </button>
               </li>
@@ -121,6 +136,16 @@ export function BillsView({ role }: { role?: string }) {
 
       {ok && <PagerBar page={ok.page} pageSize={ok.pageSize} total={ok.total} onPageChange={setPage} itemLabel={t("records")} />}
       <p className="px-1 text-xs text-zinc-500">{t("Bills show the last 120 days.")}</p>
+    </div>
+  );
+}
+
+/** One labelled value of a bill row */
+function Cell({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium text-zinc-500">{label}</dt>
+      <dd className="mt-0.5 break-words text-sm font-semibold text-zinc-100">{value}</dd>
     </div>
   );
 }

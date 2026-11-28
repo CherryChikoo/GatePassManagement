@@ -1969,4 +1969,8 @@ export const te: Record<string, string> = {
   "Open the record to mark coolies paid.": "కూలీలకు చెల్లించినట్లు నమోదు చేయడానికి రికార్డు తెరవండి.",
   "The Civil Engineer marks coolies paid in the record.": "సివిల్ ఇంజనీర్ రికార్డులో కూలీలకు చెల్లించినట్లు నమోదు చేస్తారు.",
   "coolies": "కూలీలు",
+  Supplier: "సరఫరాదారు",
+  Book: "పుస్తకం",
+  "Came on": "వచ్చిన సమయం",
+  Amount: "మొత్తం",
 };
