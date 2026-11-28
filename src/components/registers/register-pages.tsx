@@ -724,7 +724,8 @@ export function RegisterPage({
           canAdminEdit={viewer === "ADMIN"}
           canEdit={isSecurity && SECURITY_EDITABLE_REGISTERS.includes(def.key)}
           canVerify={viewer === "ESTATE_MANAGER"}
-          canAddDetails={viewer !== "SECURITY"}
+          canAddDetails={viewer !== "SECURITY" && viewer !== "ESTATE_MANAGER"}
+          canEstateEdit={viewer === "ESTATE_MANAGER"}
           insideOnly={insideView}
         />
         )}

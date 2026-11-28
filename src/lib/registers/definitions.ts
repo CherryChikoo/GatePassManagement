@@ -1113,6 +1113,22 @@ function stockForm(): Pick<EntryRegister, "required" | "requiredUnless" | "listF
   };
 }
 
+/** How long (hours) after a record was made the Civil Engineer / Estate Manager may still change what is already filled in */
+export const ESTATE_CHANGE_HOURS = 48;
+
+/**
+ * Details the Civil Engineer and the Estate Manager may fill in or change on
+ * a saved record of an estate book: every field except dates, times, In / Out
+ * and what the app sets (Yes / No flags only when hidden from the form).
+ */
+export function estateEditFields(def: EntryRegister): FieldDef[] {
+  const m = def.movement;
+  const skip = new Set([m?.in.timeKey, m?.out.timeKey, m?.in.readingKey, m?.out.readingKey, m?.directionField, m?.outReasonKey, "direction"].filter(Boolean) as string[]);
+  return def.fields.filter(
+    (f) => !["date", "time", "staff", "keyHolder"].includes(f.type) && !skip.has(f.key) && (f.type !== "yesno" || !!f.formHidden)
+  );
+}
+
 /**
  * Details of a saved record that the other logins (Supervisor, Estate Manager,
  * Admin) may add or change, with a reason: the optional ones, and any left

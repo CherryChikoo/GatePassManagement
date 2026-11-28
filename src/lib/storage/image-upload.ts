@@ -33,12 +33,12 @@ export async function getExitPhotoUrl(storagePath: string): Promise<string | nul
   return createSignedPhotoUrl(storagePath);
 }
 
-/** Security / Admin: upload the photo taken with a register entry. */
+/** Security / Admin / Estate Manager / Civil Engineer (photos added to estate book records): upload the photo taken with a register entry. */
 export async function uploadRegisterPhoto(
   base64Data: string,
   registerKey: string
 ): Promise<{ path: string | null; error: string | null }> {
-  await requireRole("SECURITY", "ADMIN");
+  await requireRole("SECURITY", "ADMIN", "ESTATE_MANAGER", "CIVIL_ENGINEER");
   if (typeof base64Data !== "string" || typeof registerKey !== "string" || !/^[A-Z0-9_]{2,40}$/.test(registerKey)) {
     return { path: null, error: "Invalid input" };
   }

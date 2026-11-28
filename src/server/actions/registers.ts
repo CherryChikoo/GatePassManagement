@@ -22,6 +22,8 @@ import {
   checkerBooks,
   isChecker,
   detailEditFields,
+  estateEditFields,
+  ESTATE_CHANGE_HOURS,
 } from "@/lib/registers/definitions";
 import {
   buildSearchText,
@@ -1354,6 +1356,98 @@ export async function addRegisterDetails(entryId: string, changes: Record<string
   } catch (err: any) {
     if (err?.code === "P2002") return { success: true };
     console.error("[addRegisterDetails] failed:", err?.message);
+    return { error: "Could not save the changes. Please try again." };
+  }
+}
+
+const emptyValue = (v: unknown) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
+const asList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : typeof v === "string" && v ? [v] : []);
+const sameValue = (a: unknown, b: unknown) => {
+  if (emptyValue(a) && emptyValue(b)) return true;
+  if (Array.isArray(a) || Array.isArray(b)) return JSON.stringify(asList(a)) === JSON.stringify(asList(b));
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+};
+
+/**
+ * Civil Engineer / Estate Manager fill in or change the details of a saved
+ * record of an estate book (photos too). Filling an empty detail needs no
+ * remark; CHANGING something already filled (or a photo) needs a remark and is
+ * allowed only for 48 hours after the record was made, after that the Admin
+ * alone. Saved as a correction, so who / when / why and old to new stay.
+ */
+export async function saveEstateDetails(entryId: string, changes: Record<string, unknown>, remark: string, clientToken: string) {
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER");
+  if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
+  if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
+  if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
+  const why = typeof remark === "string" ? remark.trim() : "";
+  if (why.length > 300) return { error: "Remark: at most 300 characters" };
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) return { error: "Nothing changed" };
+
+  try {
+    const access = await getRegisterAccess(user);
+    const res = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"register-entry:" + entryId}))`;
+      const original = await tx.registerEntry.findFirst({
+        where: { id: entryId, kind: "ORIGINAL" },
+        select: { id: true, register: true, entryDate: true, createdAt: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+      });
+      if (!original || !checkerBooks(user.role).includes(original.register)) return { error: "Record not found" };
+      const def = await getEntryRegister(original.register, tx);
+      if (!def) return { error: "Unknown register" };
+      if (!access.canView(def.key)) return { error: "You do not have access to this register" };
+
+      const within = Date.now() - original.createdAt.getTime() <= ESTATE_CHANGE_HOURS * 3_600_000;
+      const current = effectiveData(def, original.data as RegisterData, original.supplements);
+      const allowed = estateEditFields(def);
+      const next: RegisterData = { ...current };
+      const labels: string[] = [];
+      let changed = false;
+      for (const [key, raw] of Object.entries(changes)) {
+        const f = allowed.find((x) => x.key === key);
+        if (!f) return { error: "This detail cannot be changed" };
+        // Not on this record's form (e.g. the bill photos of a "No bill" record: those are attached with the bill action)
+        if (f.showWhen && current[f.showWhen] !== true) return { error: "This detail cannot be changed" };
+        if (f.addLaterWhen && current[f.addLaterWhen] === true) return { error: "This detail cannot be changed" };
+        if (f.hideWhen && current[f.hideWhen] === true) return { error: "This detail cannot be changed" };
+        const checked = await validateFieldUpdate(f, raw);
+        if ("error" in checked) return { error: checked.error };
+        const before = current[key] ?? null;
+        if (sameValue(before, checked.value)) continue;
+        const had = !emptyValue(before);
+        if (emptyValue(checked.value)) {
+          const mustHave = f.type === "photo" || def.required.includes(key) || (!!f.requiredWhenShown && !!f.showWhen && current[f.showWhen] === true);
+          if (mustHave) return { error: `${f.label}: cannot be left empty` };
+        }
+        // Something already filled, or a photo: only within the first 48 hours
+        if ((had || f.type === "photo") && !within) return { error: "Filled details can be changed only for 2 days after the record. Ask the Admin." };
+        if (had) changed = true;
+        next[key] = checked.value;
+        labels.push(f.label);
+      }
+      if (!labels.length) return { error: "Nothing changed" };
+      if (changed && why.length < 3) return { error: "Write a remark for the change" };
+
+      await tx.registerEntry.create({
+        data: {
+          register: def.key,
+          kind: "CORRECTION",
+          parentId: original.id,
+          entryDate: original.entryDate,
+          data: next as Prisma.InputJsonValue,
+          searchText: buildSearchText(def, next),
+          reason: why ? `${labels.join(", ")} — ${why}` : `${labels.join(", ")} filled`,
+          clientToken,
+          ...(await recorderSnapshot(user)),
+        },
+      });
+      return { success: true as const, register: def.key };
+    });
+    if ("success" in res) revalidateRegisters(res.register);
+    return res;
+  } catch (err: any) {
+    if (err?.code === "P2002") return { success: true, duplicate: true };
+    console.error("[saveEstateDetails] failed:", err?.message);
     return { error: "Could not save the changes. Please try again." };
   }
 }

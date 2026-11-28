@@ -13,7 +13,7 @@ import { dt, IconAction, RowActions } from "@/components/ui/data-table";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { cn, withTimeout } from "@/lib/utils";
 import type { EntryRegister, FieldDef } from "@/lib/registers/definitions";
-import { isSirosLabour, pendingActions, updatableFields, yesNoWords, ESTATE_BOOKS, detailEditFields } from "@/lib/registers/definitions";
+import { isSirosLabour, pendingActions, updatableFields, yesNoWords, ESTATE_BOOKS, detailEditFields, estateEditFields, ESTATE_CHANGE_HOURS } from "@/lib/registers/definitions";
 import { adminDeleteRegisterEntry, adminUpdateRegisterEntry, verifyRegisterEntry } from "@/server/actions/registers";
 import { fetchEntryList, invalidateEntryLists, markEntryListsStale, peekEntryList } from "./entry-list-cache";
 import { visitExitMessage } from "@/components/visits/visit-code";
@@ -89,6 +89,7 @@ export function EntryRegisterView({
   canEdit = false,
   canVerify = false,
   canAddDetails = false,
+  canEstateEdit = false,
   insideOnly = false,
   onInsideTotal,
 }: {
@@ -98,6 +99,8 @@ export function EntryRegisterView({
   canVerify?: boolean;
   /** Supervisor / Estate Manager / Admin: add or change a record's optional and empty details (with a reason) */
   canAddDetails?: boolean;
+  /** Civil Engineer / Estate Manager: fill details, and change them for 2 days (with a remark) */
+  canEstateEdit?: boolean;
   /** Main Admin: edit and delete saved records */
   canAdminEdit?: boolean;
   /** Security on registers they may edit (e.g. Cooli Book): edit, saved as a correction */
@@ -471,6 +474,22 @@ export function EntryRegisterView({
     if (!entry) return null;
     try {
       const res: any = await callGate("addRegisterDetails", [entry.id, changes, reason, newClientToken()]);
+      if (res?.error) return registerMessage(t, res.error);
+      const entries = await load(true);
+      const fresh = entries?.find((x) => x.id === entry.id);
+      if (fresh) setSelected((cur) => (cur && cur.id === fresh.id ? fresh : cur));
+      return null;
+    } catch (err) {
+      return actionErrorMessage(err, t("Could not save. Please try again."));
+    }
+  }
+
+  /** Civil Engineer / Estate Manager: fill or change details and photos (a remark when something filled changes) */
+  async function saveEstate(changes: Record<string, unknown>, remark: string): Promise<string | null> {
+    const entry = selected;
+    if (!entry) return null;
+    try {
+      const res: any = await callGate("saveEstateDetails", [entry.id, changes, remark, newClientToken()]);
       if (res?.error) return registerMessage(t, res.error);
       const entries = await load(true);
       const fresh = entries?.find((x) => x.id === entry.id);
@@ -892,6 +911,7 @@ export function EntryRegisterView({
             onUpdateField={canUpdate ? updateField : undefined}
             onAddLater={canVerify ? updateField : undefined}
             onAddDetails={canAddDetails ? addDetails : undefined}
+            onEstateSave={canEstateEdit ? saveEstate : undefined}
             onVerify={canVerify ? verifySelected : undefined}
           />
         )}
@@ -1204,6 +1224,212 @@ function DetailsEditor({
               className="h-12 rounded-full border-2 border-red-500 bg-red-50 text-base font-bold text-red-600 hover:bg-red-100 disabled:opacity-60"
             >
               ✕ {t("Cancel")}
+            </button>
+            <button
+              type="button"
+              onClick={save}
+              disabled={busy}
+              className="flex h-12 items-center justify-center gap-2 rounded-full bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-5 w-5" aria-hidden="true" />} {t("Save")}
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** "{n} photos" / "1 photo" */
+function photosText(t: Translate, v: unknown): string {
+  const n = photoList(v).length;
+  return n === 1 ? t("1 photo") : t("{n} photos", { n });
+}
+
+/**
+ * Civil Engineer / Estate Manager: fill in the details Security did not ask
+ * for (and any other empty one), and, for 2 days after the record was made,
+ * change what is filled and replace or add photos, with a remark. After 2
+ * days only the empty details can still be filled.
+ */
+function EstateDetailsEditor({
+  def,
+  entry,
+  onSave,
+}: {
+  def: EntryRegister;
+  entry: Entry;
+  onSave: (changes: Record<string, unknown>, remark: string) => Promise<string | null>;
+}) {
+  const t = useT();
+  const values = entry.current;
+  const until = Date.parse(entry.createdAt) + ESTATE_CHANGE_HOURS * 3_600_000;
+  const within = Date.now() <= until;
+  const isEmpty = (v: unknown) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
+  // What can be done on this record now: not the fields that are not on its form, and (after 2 days) only the empty ones
+  const fields = estateEditFields(def).filter((f) => {
+    if (f.showWhen && values[f.showWhen] !== true) return false;
+    if (f.hideWhen && values[f.hideWhen] === true) return false;
+    if (f.addLaterWhen && values[f.addLaterWhen] === true) return false;
+    if (f.type === "photo") return within;
+    return within || isEmpty(values[f.key]);
+  });
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Record<string, string | string[]>>({});
+  const [remark, setRemark] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (fields.length === 0) return null;
+  const same = (f: FieldDef, d: string | string[] | undefined) => {
+    const cur = values[f.key];
+    if (f.type === "photo") return JSON.stringify(photoList(cur)) === JSON.stringify(Array.isArray(d) ? d : photoList(d));
+    if (f.type === "yesno") return (cur === true ? "yes" : cur === false ? "no" : "") === (d ?? "");
+    return String(cur ?? "").trim() === String(d ?? "").trim();
+  };
+  const toDraft = (f: FieldDef): string | string[] => {
+    const cur = values[f.key];
+    if (f.type === "photo") return f.maxPhotos ? photoList(cur) : (photoList(cur)[0] ?? "");
+    if (f.type === "yesno") return cur === true ? "yes" : cur === false ? "no" : "";
+    return cur === null || cur === undefined ? "" : String(cur);
+  };
+  const start = () => {
+    setDraft(Object.fromEntries(fields.map((f) => [f.key, toDraft(f)])));
+    setRemark("");
+    setError(null);
+    setOpen(true);
+  };
+  const changed = fields.filter((f) => !same(f, draft[f.key]));
+  // A remark is needed when something already filled (or a photo already added) is changed
+  const needsRemark = changed.some((f) => !isEmpty(values[f.key]));
+  const save = async () => {
+    if (changed.length === 0) return setError(t("Nothing changed"));
+    if (needsRemark && remark.trim().length < 3) return setError(t("Write a remark for the change"));
+    const changes: Record<string, unknown> = {};
+    for (const f of changed) changes[f.key] = typeof draft[f.key] === "string" ? (draft[f.key] as string).trim() : draft[f.key];
+    setBusy(true);
+    setError(null);
+    const err = await onSave(changes, remark.trim());
+    setBusy(false);
+    if (err) setError(err);
+    else setOpen(false);
+  };
+  const emptyCount = fields.filter((f) => isEmpty(values[f.key])).length;
+  const box =
+    "flex h-12 w-full rounded-2xl border-[1.5px] border-zinc-600 bg-zinc-950 px-4 text-base text-zinc-100 outline-none focus:border-orange-500 focus:bg-zinc-900";
+  const set = (key: string, v: string | string[]) => setDraft((d) => ({ ...d, [key]: v }));
+
+  return (
+    <section className="space-y-3 rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900 p-4 shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-base font-bold text-zinc-100">
+          <span className="icon-tile flex h-8 w-8 items-center justify-center rounded-xl">
+            <PencilLine className="h-4 w-4" aria-hidden="true" />
+          </span>
+          {t("Fill details")}
+        </h3>
+        {!open && (
+          <button
+            type="button"
+            onClick={start}
+            className="inline-flex h-11 items-center gap-2 rounded-full border-2 border-orange-500 bg-orange-50 px-4 text-sm font-bold text-orange-700 hover:bg-orange-100"
+          >
+            <PencilLine className="h-4 w-4" aria-hidden="true" /> {t(emptyCount ? "Fill details" : "Change details")}
+          </button>
+        )}
+      </div>
+      {!open ? (
+        <p className="text-sm font-medium text-zinc-400">
+          {emptyCount ? t("{n} details not filled yet.", { n: emptyCount }) + " " : ""}
+          {within
+            ? t("Filled details can be changed until {when}, with a remark.", { when: formatInstant(new Date(until).toISOString()) })
+            : t("Filled details can no longer be changed here. Ask the Admin.")}
+        </p>
+      ) : (
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {fields.map((f) => {
+              const d = draft[f.key];
+              if (f.type === "photo") {
+                return (
+                  <div key={f.key} className="sm:col-span-2">
+                    {f.maxPhotos ? (
+                      <MultiPhotoInput
+                        id={`estate-${f.key}`}
+                        value={Array.isArray(d) ? d : []}
+                        onChange={(v) => set(f.key, v)}
+                        registerKey={def.key}
+                        label={f.label}
+                        max={f.maxPhotos}
+                      />
+                    ) : (
+                      <div className="w-44">
+                        <PhotoInput id={`estate-${f.key}`} value={typeof d === "string" ? d : ""} registerKey={def.key} label={t(f.label)} onChange={(v) => set(f.key, v)} />
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+              return (
+                <label key={f.key} className={cn("block space-y-1.5", f.type === "textarea" && "sm:col-span-2")}>
+                  <span className="text-sm font-bold text-zinc-100">{t(f.label)}</span>
+                  {f.type === "select" && !f.allowOther ? (
+                    <select value={typeof d === "string" ? d : ""} onChange={(e) => set(f.key, e.target.value)} className={box}>
+                      <option value="">{t("— Select —")}</option>
+                      {(f.options ?? []).map((o) => (
+                        <option key={o} value={o}>
+                          {t(o)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : f.type === "yesno" ? (
+                    <select value={typeof d === "string" ? d : ""} onChange={(e) => set(f.key, e.target.value)} className={box}>
+                      <option value="">{t("— Select —")}</option>
+                      <option value="yes">{t(yesNoWords(f)[0])}</option>
+                      <option value="no">{t(yesNoWords(f)[1])}</option>
+                    </select>
+                  ) : f.type === "textarea" ? (
+                    <textarea
+                      value={typeof d === "string" ? d : ""}
+                      rows={2}
+                      maxLength={1000}
+                      onChange={(e) => set(f.key, e.target.value)}
+                      className={cn(box, "h-auto min-h-[80px] resize-none py-3")}
+                    />
+                  ) : (
+                    <input
+                      type={f.type === "number" ? "number" : f.type === "phone" ? "tel" : "text"}
+                      inputMode={f.type === "number" ? "decimal" : f.type === "phone" ? "tel" : undefined}
+                      value={typeof d === "string" ? d : ""}
+                      maxLength={200}
+                      onChange={(e) => set(f.key, e.target.value)}
+                      className={box}
+                    />
+                  )}
+                </label>
+              );
+            })}
+          </div>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-bold text-zinc-100">
+              {t("Remark")} {needsRemark ? <span className="text-orange-500">*</span> : <span className="font-medium text-zinc-500">({t("optional")})</span>}
+            </span>
+            <textarea
+              value={remark}
+              rows={2}
+              maxLength={300}
+              onChange={(e) => setRemark(e.target.value)}
+              className={cn(box, "h-auto min-h-[72px] resize-none py-3")}
+            />
+          </label>
+          {error && <p role="alert" className="rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-base font-bold text-red-700">{registerMessage(t, error)}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              disabled={busy}
+              className="h-12 rounded-full border-2 border-red-500 bg-red-50 text-base font-bold text-red-600 hover:bg-red-100 disabled:opacity-60"
+            >
+              {t("Cancel")}
             </button>
             <button
               type="button"
@@ -1787,6 +2013,7 @@ function EntryDetails({
   onUpdateField,
   onAddLater,
   onAddDetails,
+  onEstateSave,
   onVerify,
 }: {
   def: EntryRegister;
@@ -1804,6 +2031,8 @@ function EntryDetails({
   onAddLater?: (key: string, value: unknown) => Promise<string | null>;
   /** Other logins: add / change optional or empty details, with a reason */
   onAddDetails?: (changes: Record<string, string>, reason: string) => Promise<string | null>;
+  /** Civil Engineer / Estate Manager: fill / change details and photos */
+  onEstateSave?: (changes: Record<string, unknown>, remark: string) => Promise<string | null>;
 }) {
   const t = useT();
   const label = nextActionLabel(def, entry.current, t);
@@ -1837,6 +2066,7 @@ function EntryDetails({
       />
 
       {onAddDetails && <DetailsEditor def={def} values={entry.current} onSave={onAddDetails} />}
+      {onEstateSave && <EstateDetailsEditor def={def} entry={entry} onSave={onEstateSave} />}
 
       {/* Labour books: the groups that went out, right under the workers */}
       {def.movement?.exitCounts && <ExitBatchesCard def={def} data={entry.current} />}
@@ -1911,6 +2141,14 @@ function EntryDetails({
       </div>
     </div>
   );
+}
+
+/** The fields whose value differs between two versions of a record (old → new, for the history) */
+function changedFields(def: EntryRegister, before: Record<string, any>, after: Record<string, any>) {
+  const norm = (f: FieldDef, v: unknown) => (f.type === "photo" ? JSON.stringify(photoList(v)) : v === undefined || v === "" ? null : JSON.stringify(v));
+  return def.fields
+    .filter((f) => !["time", "staff"].includes(f.type) && norm(f, before[f.key]) !== norm(f, after[f.key]))
+    .map((f) => ({ f, before: before[f.key], after: after[f.key] }));
 }
 
 type HistoryStep = {
@@ -1998,6 +2236,26 @@ function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep &
                   <span className="min-w-0 break-words text-base text-zinc-200">{t(step.reason)}</span>
                 </div>
               )}
+              {step.kind === "CORRECTION" && (() => {
+                const prev = [...entry.supplements.slice(0, i - 1)].reverse().find((x) => x.kind === "CORRECTION")?.data ?? entry.original ?? entry.data ?? {};
+                const diffs = changedFields(def, prev, step.data ?? {});
+                if (diffs.length === 0) return null;
+                return (
+                  <div className="flex items-start gap-3 border-t border-zinc-800 px-4 py-2.5">
+                    <span className="w-16 shrink-0 text-sm font-medium text-zinc-500">{t("Changed")}</span>
+                    <ul className="min-w-0 space-y-1 text-base text-zinc-200">
+                      {diffs.map((d) => (
+                        <li key={d.f.key} className="break-words">
+                          <span className="font-semibold">{t(d.f.label)}:</span>{" "}
+                          <span className="text-zinc-500">{d.f.type === "photo" ? photosText(t, d.before) : displayValue(d.f, d.before, t)}</span>
+                          <span aria-hidden="true"> → </span>
+                          <span className="font-bold text-zinc-100">{d.f.type === "photo" ? photosText(t, d.after) : displayValue(d.f, d.after, t)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
             </li>
           );
         })}
