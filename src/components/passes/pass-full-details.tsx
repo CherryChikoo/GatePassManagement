@@ -132,12 +132,23 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
       <div className="rounded-3xl border border-orange-500/15 bg-white p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-lg font-semibold leading-snug text-zinc-100 break-words">{person?.name ?? "—"}</p>
-            {person?.idCode && <p className="mt-0.5 font-mono text-sm text-zinc-500">{person.idCode}</p>}
+            <p className="text-xl font-semibold leading-snug text-zinc-100 break-words">{person?.name ?? "—"}</p>
+            {/* Roll / employee ID as a clear chip, with the department beside it */}
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              {person?.idCode && (
+                <span className="rounded-lg bg-orange-500/10 px-2.5 py-1 text-sm font-semibold tracking-wide text-orange-700 tabular-nums">{person.idCode}</span>
+              )}
+              {person?.department && <span className="text-sm font-medium text-zinc-400">{person.department}</span>}
+            </div>
           </div>
           <StatusBadge status={p.status} pass={p} />
         </div>
-        {p.purpose && <p className="mt-2 text-sm text-zinc-300 break-words">{p.purpose}</p>}
+        {p.purpose && (
+          <div className="mt-3 rounded-2xl bg-zinc-950 px-3.5 py-2.5">
+            <p className="text-xs font-medium text-zinc-500">{t("Purpose")}</p>
+            <p className="mt-0.5 text-[15px] font-medium text-zinc-100 break-words">{p.purpose}</p>
+          </div>
+        )}
         <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <TimeTile
             tone="exit"
