@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CalendarDays, Search, X } from "lucide-react";
 import { DateField } from "@/components/ui/date-field";
 import { useT } from "@/components/providers/language-provider";
+import { cn } from "@/lib/utils";
 
 /** The portal's rounded search box, with a clear button when something is typed. */
 export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
@@ -38,10 +39,7 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
 export function ToolbarDate({ value, onChange, max, allowAll }: { value: string; onChange: (v: string) => void; max: string; allowAll?: boolean }) {
   const t = useT();
   return (
-    <div className="flex items-center gap-2.5 lg:shrink-0">
-      <span className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-        <CalendarDays className="h-4 w-4" aria-hidden="true" />
-      </span>
+    <div className="relative flex items-center lg:shrink-0">
       <DateField
         value={value}
         max={max}
@@ -53,17 +51,18 @@ export function ToolbarDate({ value, onChange, max, allowAll }: { value: string;
           if (!v && !allowAll) return;
           onChange(v);
         }}
-        className="h-12 min-w-0 flex-1 sm:h-12 lg:w-52 lg:flex-none"
+        className={cn("h-12 min-w-0 flex-1 sm:h-12 lg:w-56 lg:flex-none", allowAll && value && "pr-20")}
       />
+      {/* A day is chosen: a small ✕ inside the box goes back to all dates */}
       {allowAll && value && (
         <button
           type="button"
           onClick={() => onChange("")}
           aria-label={t("All dates")}
-          className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 px-3 text-sm font-semibold text-orange-600 hover:bg-orange-500/15"
+          title={t("All dates")}
+          className="absolute right-11 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-zinc-950 text-zinc-400 transition-colors hover:bg-orange-500/10 hover:text-orange-600"
         >
-          <X className="h-4 w-4" aria-hidden="true" />
-          <span className="hidden sm:inline">{t("All dates")}</span>
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       )}
     </div>

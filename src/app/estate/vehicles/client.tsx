@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
-import { BadgeCheck, Camera, CheckCircle2, Clock, Loader2, Pause, Play, Timer, Truck, Wallet } from "lucide-react";
+import { BadgeCheck, Camera, CheckCircle2, Clock, Loader2, Pause, Play, Timer, Truck, Wallet, ChevronRight } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { StatCard, Modal } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import { callGate } from "@/lib/gate-call";
 import { useLiveTopics } from "@/lib/realtime/live";
 import type { Translate } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { RecordPopup } from "@/components/registers/register-pages";
 
 // Any save in the Work Vehicles Book (Security's In / Out, or ours) refreshes the screen
 const LIVE = [`reg:${VEHICLE_BOOK}`];
@@ -36,6 +37,8 @@ function dur(t: Translate, ms: number) {
 type Dialog = { kind: "hour" | "finish" | "paid"; row: VehicleRow; state: VehicleState };
 
 export function VehiclesView({ canPay }: { canPay: boolean }) {
+  // A tapped finished vehicle opens its record right here
+  const [openRecord, setOpenRecord] = useState<{ id: string; date: string } | null>(null);
   const t = useT();
   const now = useMinuteClock(true);
   const [page, setPage] = useState(1);
@@ -75,6 +78,9 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 sm:space-y-6">
+      {openRecord && (
+        <RecordPopup registerKey={VEHICLE_BOOK} id={openRecord.id} date={openRecord.date} estateRole={canPay ? "CIVIL_ENGINEER" : "ESTATE_MANAGER"} onClose={() => setOpenRecord(null)} />
+      )}
       <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Work vehicles")}</h1>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search vehicles…")} />
@@ -195,54 +201,60 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
             const st = vehicleState(row.src, row.events, now);
             if (!st) return null;
             return (
-              <li key={row.id} className="glass-card space-y-3 rounded-3xl p-4 sm:p-5">
-                <div className="flex items-start gap-3">
-                  <VehicleThumb photo={row.photo} />
-                  <div className="min-w-0 flex-1">
-                    <p className="break-words text-lg font-semibold leading-tight text-zinc-100">{row.number ?? row.details ?? ""}</p>
-                    <p className="mt-0.5 break-words text-sm text-zinc-400">{[row.workArea, formatFieldValue({ key: "d", label: "", type: "date" }, row.src.entryDay)].filter(Boolean).join(" · ")}</p>
-                    <p className="mt-0.5 text-sm font-medium text-zinc-500">
-                      {clock(st.startedAt)} – {clock(st.endAt ?? st.startedAt)} · {st.endedBy === "OUT" ? t("Ended at Out") : (st.finish?.by ? t("Finished by {name}", { name: st.finish.by }) : t("Finished"))}
-                    </p>
+              <li key={row.id}>
+                {/* Tap the row: the record opens here (photos, timer, history); the action stays on the right */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setOpenRecord({ id: row.id, date: row.src.entryDay })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setOpenRecord({ id: row.id, date: row.src.entryDay });
+                    }
+                  }}
+                  className="glass-card group flex cursor-pointer flex-col gap-4 rounded-3xl p-4 transition-transform duration-200 active:scale-[0.995] sm:flex-row sm:items-center sm:p-5"
+                >
+                  <div className="flex min-w-0 flex-1 items-start gap-3 sm:gap-4">
+                    <VehicleThumb photo={row.photo} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="break-words text-base font-semibold leading-snug text-zinc-100">{row.number ?? row.details ?? t("Vehicle")}</p>
+                        <span
+                          className={cn(
+                            "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                            st.paid ? "bg-emerald-500/10 text-emerald-700" : st.missing.length > 0 ? "bg-red-500/10 text-red-600" : "bg-amber-500/15 text-amber-700"
+                          )}
+                        >
+                          {st.paid ? t("Paid") : st.missing.length > 0 ? t("Photo due for hour {n}", { n: st.missing[0] }) : t("Not paid")}
+                        </span>
+                      </div>
+                      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2.5 lg:grid-cols-4">
+                        {row.workArea && <VCell label={t("Work area")} value={row.workArea} />}
+                        <VCell label={t("Date")} value={formatFieldValue({ key: "d", label: "", type: "date" }, row.src.entryDay)} />
+                        <VCell label={t("Time")} value={`${clock(st.startedAt)} – ${clock(st.endAt ?? st.startedAt)}`} />
+                        <VCell label={t("Worked")} value={`${dur(t, st.workMs)} · ${workHours(st.workMs)} ${t("h")}`} />
+                      </dl>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-2xl font-extralight tabular-nums text-zinc-100">{workHours(st.workMs)} {t("h")}</p>
-                    <p className="text-xs font-medium text-zinc-500">{dur(t, st.workMs)}</p>
+                  <div className="flex shrink-0 items-center gap-2 sm:justify-end" onClick={(e) => e.stopPropagation()}>
+                    {st.paid ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1.5 text-sm font-semibold text-emerald-700">
+                        <BadgeCheck className="h-4 w-4" aria-hidden="true" />
+                        {st.paid.by ? t("Paid by {name}", { name: st.paid.by }) : t("Paid")}
+                        {st.paid.amount ? ` · ₹${st.paid.amount}` : ""}
+                      </span>
+                    ) : st.missing.length > 0 ? (
+                      <Button className="h-11" onClick={() => setDialog({ kind: "hour", row, state: st })}>
+                        <Camera className="h-5 w-5" aria-hidden="true" /> {t("Take photo")}
+                      </Button>
+                    ) : canPay ? (
+                      <Button variant="success" className="h-11" onClick={() => setDialog({ kind: "paid", row, state: st })}>
+                        <Wallet className="h-5 w-5" aria-hidden="true" /> {t("Mark paid")}
+                      </Button>
+                    ) : null}
+                    <ChevronRight className="hidden h-5 w-5 shrink-0 text-orange-500 sm:block" aria-hidden="true" />
                   </div>
-                </div>
-
-                <HourGallery st={st} />
-
-                {st.pauses.length > 0 && (
-                  <details className="rounded-2xl bg-zinc-900/60 px-4 py-2 text-sm text-zinc-300">
-                    <summary className="cursor-pointer font-medium">{t("{n} pauses · {time}", { n: st.pauses.length, time: dur(t, st.pausedMs) })}</summary>
-                    <ul className="mt-2 space-y-1 text-zinc-400">
-                      {st.pauses.map((p, i) => (
-                        <li key={i}>{clock(p.from)} – {p.to ? clock(p.to) : "…"}</li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {st.paid ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1.5 text-sm font-semibold text-emerald-700">
-                      <BadgeCheck className="h-4 w-4" aria-hidden="true" />
-                      {st.paid.by ? t("Paid by {name}", { name: st.paid.by }) : t("Paid")} · ₹{st.paid.amount} · {t(st.paid.mode ?? "Other")}
-                    </span>
-                  ) : st.missing.length > 0 ? (
-                    <Button className="h-11" onClick={() => setDialog({ kind: "hour", row, state: st })}>
-                      <Camera className="h-5 w-5" aria-hidden="true" /> {t("Photo due for hour {n}", { n: st.missing[0] })}
-                    </Button>
-                  ) : canPay ? (
-                    <Button variant="success" className="h-11" onClick={() => setDialog({ kind: "paid", row, state: st })}>
-                      <Wallet className="h-5 w-5" aria-hidden="true" /> {t("Mark paid")}
-                    </Button>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1.5 text-sm font-semibold text-amber-700">
-                      <Clock className="h-4 w-4" aria-hidden="true" /> {t("Not paid")}
-                    </span>
-                  )}
                 </div>
               </li>
             );
@@ -409,5 +421,15 @@ function ActionDialog({ dialog, onClose, onDone }: { dialog: Dialog; onClose: ()
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** One labelled value of a finished vehicle row */
+function VCell({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium text-zinc-500">{label}</dt>
+      <dd className="mt-0.5 break-words text-sm font-semibold text-zinc-100">{value}</dd>
+    </div>
   );
 }
