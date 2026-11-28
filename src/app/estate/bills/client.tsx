@@ -1,0 +1,109 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { BadgeCheck, ChevronRight, FileX, Paperclip, Receipt } from "lucide-react";
+import { useT } from "@/components/providers/language-provider";
+import { StatCard } from "@/components/ui/primitives";
+import { PagerBar } from "@/components/ui/pager-bar";
+import { formatFieldValue, formatInstant } from "@/components/registers/format";
+import { slugForKey } from "@/lib/registers/custom";
+import { BILL_BOOKS, REGISTER_BY_KEY, type BillState, type RegisterKey } from "@/lib/registers/definitions";
+import type { BillsPage, BillRow } from "@/server/actions/registers";
+import { useGateData } from "@/lib/gate-cache";
+import { callGate } from "@/lib/gate-call";
+import { useLiveTopics } from "@/lib/realtime/live";
+import { cn } from "@/lib/utils";
+
+// A save in a stock book (by Security or by us) refreshes the lists and counts
+const LIVE = [...BILL_BOOKS.map((k) => `reg:${k}`), "estate"];
+
+const TABS: { state: BillState; title: string; icon: React.ReactNode }[] = [
+  { state: "NONE", title: "No bill attached", icon: <FileX /> },
+  { state: "UNPAID", title: "Attached, not paid", icon: <Paperclip /> },
+  { state: "PAID", title: "Paid", icon: <BadgeCheck /> },
+];
+
+export function BillsView() {
+  const t = useT();
+  const [state, setState] = useState<BillState>("NONE");
+  const [page, setPage] = useState(1);
+  const { data, error } = useGateData<BillsPage>(`estate-bills|${state}|${page}`, () => callGate("listEstateBills", [state, page], 15_000) as Promise<BillsPage>, LIVE);
+  // Keeps the live connection open on this screen (the lists refresh by themselves)
+  useLiveTopics(LIVE, () => {});
+  const ok = data && "success" in data ? data : null;
+  const money = (v: number | null) => (v === null ? null : formatFieldValue({ key: "a", label: "Amount (₹)", type: "number" }, v));
+
+  const line = (r: BillRow) => {
+    if (r.state === "PAID") return t("Paid by {name}", { name: r.paidBy ?? "—" }) + (r.paidAt ? ` · ${formatInstant(r.paidAt)}` : "");
+    if (r.state === "UNPAID" && r.attachedBy) return t("Bill attached by {name}", { name: r.attachedBy }) + (r.attachedAt ? ` · ${formatInstant(r.attachedAt)}` : "");
+    return formatInstant(r.createdAt);
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-7xl space-y-5 sm:space-y-6">
+      <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Bills")}</h1>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4" role="tablist">
+        {TABS.map((tab) => {
+          const on = tab.state === state;
+          return (
+            <button
+              key={tab.state}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => {
+                setState(tab.state);
+                setPage(1);
+              }}
+              className={cn("min-w-0 rounded-3xl text-left transition-transform active:scale-[0.98]", on && "ring-2 ring-orange-500 ring-offset-2 ring-offset-transparent")}
+            >
+              <StatCard title={t(tab.title)} value={ok ? ok.counts[tab.state] : "—"} icon={tab.icon} tone={tab.state === "NONE" ? "waiting" : tab.state === "UNPAID" ? "info" : "done"} />
+            </button>
+          );
+        })}
+      </div>
+
+      {error && !data && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>}
+      {data && "error" in data && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>}
+
+      {ok && ok.rows.length === 0 && (
+        <p className="glass-card rounded-3xl px-5 py-8 text-center text-base font-medium text-zinc-400">{t("No records here.")}</p>
+      )}
+
+      {ok && ok.rows.length > 0 && (
+        <ul className="space-y-3">
+          {ok.rows.map((r) => {
+            const def = REGISTER_BY_KEY[r.register as RegisterKey];
+            const amount = money(r.state === "PAID" ? r.paidAmount ?? r.billAmount : r.billAmount);
+            return (
+              <li key={r.id}>
+                <Link
+                  href={`/estate/registers/${slugForKey(r.register)}`}
+                  className="glass-card group flex items-center gap-3 rounded-3xl p-4 transition-transform duration-200 active:scale-[0.99] sm:gap-4 sm:p-5"
+                >
+                  <span className="icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
+                    <Receipt className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-base font-semibold leading-snug text-zinc-100">{r.itemName ?? "—"}</span>
+                    <span className="mt-0.5 block break-words text-sm text-zinc-400">
+                      {[r.supplierName, def ? t(def.title) : null].filter(Boolean).join(" · ")}
+                    </span>
+                    <span className="mt-0.5 block text-sm font-medium text-zinc-500">{line(r)}</span>
+                  </span>
+                  {amount && <span className="shrink-0 text-lg font-semibold tabular-nums text-zinc-100">{amount}</span>}
+                  <ChevronRight className="h-5 w-5 shrink-0 text-orange-500 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {ok && <PagerBar page={ok.page} pageSize={ok.pageSize} total={ok.total} onPageChange={setPage} itemLabel={t("records")} />}
+      <p className="px-1 text-xs text-zinc-500">{t("Bills show the last 120 days.")}</p>
+    </div>
+  );
+}

@@ -5,7 +5,7 @@ import { LoadingPill } from "@/components/ui/loading-pill";
 import { useT } from "@/components/providers/language-provider";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, ShieldCheck, Timer, ChevronDown, ChevronRight, Info, Clock, Eye, FilePlus2, FileText, History, KeyRound, Loader2, LogIn, LogOut, MapPin, PencilLine, Trash2, Users, XCircle } from "lucide-react";
+import { BadgeCheck, Paperclip, Receipt, CheckCircle2, ShieldCheck, Timer, ChevronDown, ChevronRight, Info, Clock, Eye, FilePlus2, FileText, History, KeyRound, Loader2, LogIn, LogOut, MapPin, PencilLine, Trash2, Users, XCircle } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/alert-dialog";
 import { Modal } from "@/components/ui/primitives";
 import { Card } from "@/components/ui/card";
@@ -13,7 +13,7 @@ import { dt, IconAction, RowActions } from "@/components/ui/data-table";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { cn, withTimeout } from "@/lib/utils";
 import type { EntryRegister, FieldDef } from "@/lib/registers/definitions";
-import { isSirosLabour, pendingActions, updatableFields, yesNoWords, ESTATE_BOOKS, detailEditFields, estateEditFields, ESTATE_CHANGE_HOURS } from "@/lib/registers/definitions";
+import { isSirosLabour, pendingActions, updatableFields, yesNoWords, ESTATE_BOOKS, detailEditFields, estateEditFields, ESTATE_CHANGE_HOURS, BILL_PAY_MODES, billStateOf } from "@/lib/registers/definitions";
 import { adminDeleteRegisterEntry, adminUpdateRegisterEntry, verifyRegisterEntry } from "@/server/actions/registers";
 import { fetchEntryList, invalidateEntryLists, markEntryListsStale, peekEntryList } from "./entry-list-cache";
 import { visitExitMessage } from "@/components/visits/visit-code";
@@ -500,6 +500,38 @@ export function EntryRegisterView({
     }
   }
 
+  /** Civil Engineer / Estate Manager: attach the bill later (remark required) */
+  async function attachBillTo(photos: string[], remark: string): Promise<string | null> {
+    const entry = selected;
+    if (!entry) return null;
+    try {
+      const res: any = await callGate("attachBill", [entry.id, photos, remark, newClientToken()]);
+      if (res?.error) return registerMessage(t, res.error);
+      const entries = await load(true);
+      const fresh = entries?.find((x) => x.id === entry.id);
+      if (fresh) setSelected((cur) => (cur && cur.id === fresh.id ? fresh : cur));
+      return null;
+    } catch (err) {
+      return actionErrorMessage(err, t("Could not save. Please try again."));
+    }
+  }
+
+  /** Civil Engineer / Estate Manager: mark the attached bill paid */
+  async function payBill(form: { amount: string; date: string; mode: string; remark: string }): Promise<string | null> {
+    const entry = selected;
+    if (!entry) return null;
+    try {
+      const res: any = await callGate("markBillPaid", [entry.id, form, newClientToken()]);
+      if (res?.error) return registerMessage(t, res.error);
+      const entries = await load(true);
+      const fresh = entries?.find((x) => x.id === entry.id);
+      if (fresh) setSelected((cur) => (cur && cur.id === fresh.id ? fresh : cur));
+      return null;
+    } catch (err) {
+      return actionErrorMessage(err, t("Could not save. Please try again."));
+    }
+  }
+
   async function updateField(key: string, value: unknown): Promise<string | null> {
     const entry = selected;
     if (!entry) return null;
@@ -912,6 +944,8 @@ export function EntryRegisterView({
             onAddLater={canVerify ? updateField : undefined}
             onAddDetails={canAddDetails ? addDetails : undefined}
             onEstateSave={canEstateEdit ? saveEstate : undefined}
+            onBillAttach={canEstateEdit ? attachBillTo : undefined}
+            onBillPaid={canEstateEdit ? payBill : undefined}
             onVerify={canVerify ? verifySelected : undefined}
           />
         )}
@@ -1442,6 +1476,204 @@ function EstateDetailsEditor({
           </div>
         </div>
       )}
+    </section>
+  );
+}
+
+/** The record's bill: not attached / attached, not paid / paid, with the forms for the Civil Engineer and the Estate Manager */
+function BillSection({
+  def,
+  entry,
+  canEdit,
+  onAttach,
+  onPay,
+}: {
+  def: EntryRegister;
+  entry: Entry;
+  canEdit: boolean;
+  onAttach?: (photos: string[], remark: string) => Promise<string | null>;
+  onPay?: (form: { amount: string; date: string; mode: string; remark: string }) => Promise<string | null>;
+}) {
+  const t = useT();
+  const cur = entry.current;
+  const state = billStateOf(cur);
+  const [mode, setMode] = useState<"attach" | "pay" | null>(null);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [remark, setRemark] = useState("");
+  const [amount, setAmount] = useState(typeof cur.billAmount === "number" ? String(cur.billAmount) : "");
+  const [date, setDate] = useState(() => istDay(new Date().toISOString()));
+  const [how, setHow] = useState<string>(BILL_PAY_MODES[0]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  const money = (v: unknown) => formatFieldValue({ key: "a", label: "Amount (₹)", type: "number" }, v);
+  const dateText = (v: unknown) => formatFieldValue({ key: "d", label: "", type: "date" }, v);
+  const attachedBy = str(cur.billAttachedBy);
+  const paidBy = str(cur.billPaidBy);
+  const field = "flex h-12 w-full rounded-2xl border-[1.5px] border-zinc-600 bg-zinc-950 px-4 text-base text-zinc-100 outline-none focus:border-orange-500 focus:bg-zinc-900";
+  const run = async (fn: () => Promise<string | null>) => {
+    setBusy(true);
+    setError(null);
+    const err = await fn();
+    setBusy(false);
+    if (err) setError(err);
+    else {
+      setMode(null);
+      setPhotos([]);
+      setRemark("");
+    }
+  };
+
+  // Not the Civil Engineer / Estate Manager: only a paid bill is shown (the rest is in the record already)
+  if (!canEdit) {
+    if (state !== "PAID") return null;
+  }
+  const paidCard = state === "PAID" && (
+    <div className="space-y-2 rounded-2xl border-[1.5px] border-emerald-500/40 bg-emerald-500/10 px-4 py-3">
+      <p className="flex items-center gap-2 text-base font-bold text-emerald-800">
+        <BadgeCheck className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
+        {t("Paid by {name}", { name: paidBy ?? "—" })} · {dateText(cur.billPaidAt ? istDay(String(cur.billPaidAt)) : cur.billPaidDate)}
+      </p>
+      <p className="text-sm font-semibold text-emerald-700">
+        {money(cur.billPaidAmount)} · {t(String(cur.billPaidMode ?? ""))} · {t("Paid on")} {dateText(cur.billPaidDate)}
+      </p>
+      {str(cur.billPaidRemark) && <p className="break-words text-sm text-emerald-800">{String(cur.billPaidRemark)}</p>}
+    </div>
+  );
+  if (!canEdit) return <section>{paidCard}</section>;
+
+  return (
+    <section className="space-y-3 rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900 p-4 shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-base font-bold text-zinc-100">
+          <span className="icon-tile flex h-8 w-8 items-center justify-center rounded-xl">
+            <Receipt className="h-4 w-4" aria-hidden="true" />
+          </span>
+          {t("Bill")}
+        </h3>
+        {state === "NONE" ? (
+          <span className="inline-flex items-center gap-1 rounded-lg border-[1.5px] border-amber-500/60 bg-amber-500/15 px-2.5 py-1 text-sm font-bold text-amber-700">
+            <Clock className="h-4 w-4" aria-hidden="true" /> {t("No bill attached")}
+          </span>
+        ) : state === "UNPAID" ? (
+          <span className="inline-flex items-center gap-1 rounded-lg border-[1.5px] border-sky-500/50 bg-sky-500/10 px-2.5 py-1 text-sm font-bold text-sky-700">
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> {t("Attached, not paid")}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-sm font-bold text-white">
+            <BadgeCheck className="h-4 w-4" aria-hidden="true" /> {t("Paid")}
+          </span>
+        )}
+      </div>
+
+      {state !== "NONE" && cur.noBill === true && <RegisterPhotos value={cur.billPhoto} />}
+      {state !== "NONE" && attachedBy && (
+        <p className="text-sm font-semibold text-zinc-400">
+          {t("Bill attached by {name}", { name: attachedBy })} · {formatInstant(String(cur.billAttachedAt))}
+        </p>
+      )}
+      {paidCard}
+
+      {mode === null && state === "NONE" && onAttach && (
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            setMode("attach");
+          }}
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-base font-bold text-white hover:bg-orange-700 sm:w-auto sm:px-6"
+        >
+          <Paperclip className="h-5 w-5" aria-hidden="true" /> {t("Attach bill")}
+        </button>
+      )}
+      {mode === null && state === "UNPAID" && onPay && (
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            setMode("pay");
+          }}
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 sm:w-auto sm:px-6"
+        >
+          <BadgeCheck className="h-5 w-5" aria-hidden="true" /> {t("Mark bill paid")}
+        </button>
+      )}
+
+      {mode === "attach" && onAttach && (
+        <div className="space-y-3">
+          <MultiPhotoInput id="bill-attach" value={photos} onChange={setPhotos} registerKey={def.key} label="Bill photos" max={4} gallery />
+          <label className="block space-y-1.5">
+            <span className="text-sm font-bold text-zinc-100">
+              {t("Remark")} <span className="text-orange-500">*</span>
+            </span>
+            <textarea value={remark} rows={2} maxLength={300} onChange={(e) => setRemark(e.target.value)} className={cn(field, "h-auto min-h-[72px] resize-none py-3")} />
+          </label>
+          {error && <p role="alert" className="rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-base font-bold text-red-700">{registerMessage(t, error)}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" disabled={busy} onClick={() => setMode(null)} className="h-12 rounded-full border-2 border-red-500 bg-red-50 text-base font-bold text-red-600 hover:bg-red-100 disabled:opacity-60">
+              {t("Cancel")}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (photos.length === 0) return setError(t("Add the bill photo"));
+                if (remark.trim().length < 3) return setError(t("Write a remark for the change"));
+                void run(() => onAttach(photos, remark.trim()));
+              }}
+              className="flex h-12 items-center justify-center gap-2 rounded-full bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-5 w-5" aria-hidden="true" />} {t("Save")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === "pay" && onPay && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label className="block space-y-1.5">
+              <span className="text-sm font-bold text-zinc-100">{t("Amount (₹)")}</span>
+              <input type="number" inputMode="decimal" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} className={field} />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-sm font-bold text-zinc-100">{t("Paid on")}</span>
+              <input type="date" value={date} max={istDay(new Date().toISOString())} onChange={(e) => setDate(e.target.value)} className={field} />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-sm font-bold text-zinc-100">{t("Mode")}</span>
+              <select value={how} onChange={(e) => setHow(e.target.value)} className={field}>
+                {BILL_PAY_MODES.map((o) => (
+                  <option key={o} value={o}>
+                    {t(o)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-bold text-zinc-100">
+              {t("Remark")} <span className="font-medium text-zinc-500">({t("optional")})</span>
+            </span>
+            <textarea value={remark} rows={2} maxLength={300} onChange={(e) => setRemark(e.target.value)} className={cn(field, "h-auto min-h-[72px] resize-none py-3")} />
+          </label>
+          {error && <p role="alert" className="rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-base font-bold text-red-700">{registerMessage(t, error)}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" disabled={busy} onClick={() => setMode(null)} className="h-12 rounded-full border-2 border-red-500 bg-red-50 text-base font-bold text-red-600 hover:bg-red-100 disabled:opacity-60">
+              {t("Cancel")}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void run(() => onPay({ amount, date, mode: how, remark: remark.trim() }))}
+              className="flex h-12 items-center justify-center gap-2 rounded-full bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-5 w-5" aria-hidden="true" />} {t("Mark bill paid")}
+            </button>
+          </div>
+        </div>
+      )}
+      {mode === null && error && <p role="alert" className="text-sm font-medium text-red-600">{registerMessage(t, error)}</p>}
     </section>
   );
 }
@@ -2014,6 +2246,8 @@ function EntryDetails({
   onAddLater,
   onAddDetails,
   onEstateSave,
+  onBillAttach,
+  onBillPaid,
   onVerify,
 }: {
   def: EntryRegister;
@@ -2033,6 +2267,9 @@ function EntryDetails({
   onAddDetails?: (changes: Record<string, string>, reason: string) => Promise<string | null>;
   /** Civil Engineer / Estate Manager: fill / change details and photos */
   onEstateSave?: (changes: Record<string, unknown>, remark: string) => Promise<string | null>;
+  /** Civil Engineer / Estate Manager: attach the bill later / mark it paid */
+  onBillAttach?: (photos: string[], remark: string) => Promise<string | null>;
+  onBillPaid?: (form: { amount: string; date: string; mode: string; remark: string }) => Promise<string | null>;
 }) {
   const t = useT();
   const label = nextActionLabel(def, entry.current, t);
@@ -2068,6 +2305,11 @@ function EntryDetails({
       {onAddDetails && <DetailsEditor def={def} values={entry.current} onSave={onAddDetails} />}
       {onEstateSave && <EstateDetailsEditor def={def} entry={entry} onSave={onEstateSave} />}
 
+      {/* Stock books: the bill — not attached / attached, not paid / paid */}
+      {def.fields.some((f) => f.key === "billPhoto") && def.fields.some((f) => f.key === "noBill") && (
+        <BillSection def={def} entry={entry} canEdit={!!onBillAttach} onAttach={onBillAttach} onPay={onBillPaid} />
+      )}
+
       {/* Labour books: the groups that went out, right under the workers */}
       {def.movement?.exitCounts && <ExitBatchesCard def={def} data={entry.current} />}
 
@@ -2079,6 +2321,8 @@ function EntryDetails({
       {updatableFields(def).map((f) => {
         // Added later only on records saved without it (e.g. the bill after "No bill")
         if (f.addLaterWhen && entry.current[f.addLaterWhen] !== true) return null;
+        // The Civil Engineer / Estate Manager attach the bill in the Bill section (with a remark)
+        if (f.key === "billPhoto" && onBillAttach) return null;
         if (f.type === "photo") {
           return (
             <PhotoLaterSection
@@ -2182,6 +2426,9 @@ function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep &
       return { text: t("Recorded"), tone: "bg-orange-500/10 text-orange-700", icon: FilePlus2 };
     }
     if (step.kind === "VERIFICATION") return { text: verifiedText(t, step.recordedByRole), tone: "bg-emerald-600 text-white", icon: ShieldCheck };
+    if (step.kind === "CORRECTION" && step.reason === "Bill paid") return { text: t("Bill paid"), tone: "bg-emerald-500/15 text-emerald-700", icon: BadgeCheck };
+    if (step.kind === "CORRECTION" && step.reason?.startsWith("Bill paid — ")) return { text: t("Bill paid"), tone: "bg-emerald-500/15 text-emerald-700", icon: BadgeCheck };
+    if (step.kind === "CORRECTION" && step.reason?.startsWith("Bill attached")) return { text: t("Bill attached"), tone: "bg-sky-500/15 text-sky-700", icon: Paperclip };
     if (step.kind === "CORRECTION") return { text: t("Correction"), tone: "bg-amber-500/15 text-amber-700", icon: PencilLine };
     // Labour books: a group went out (the last group also records the Out time)
     if (m && Array.isArray(step.data?.exits) && step.data.exits.length) {

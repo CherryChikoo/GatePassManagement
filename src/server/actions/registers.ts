@@ -24,6 +24,10 @@ import {
   detailEditFields,
   estateEditFields,
   ESTATE_CHANGE_HOURS,
+  BILL_BOOKS,
+  BILL_PAY_MODES,
+  billStateOf,
+  type BillState,
 } from "@/lib/registers/definitions";
 import {
   buildSearchText,
@@ -1453,6 +1457,201 @@ export async function saveEstateDetails(entryId: string, changes: Record<string,
 }
 
 /**
+ * Civil Engineer / Estate Manager attach the bill later to a stock record saved
+ * with "No bill": photos (camera or device), no time limit, a remark is
+ * required. Saved as a correction with who attached it and when.
+ */
+export async function attachBill(entryId: string, photos: unknown, remark: string, clientToken: string) {
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER");
+  if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
+  if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
+  if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
+  const why = typeof remark === "string" ? remark.trim() : "";
+  if (why.length < 3) return { error: "Write a remark for the change" };
+  if (why.length > 300) return { error: "Remark: at most 300 characters" };
+
+  try {
+    const res = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"register-entry:" + entryId}))`;
+      const original = await tx.registerEntry.findFirst({
+        where: { id: entryId, kind: "ORIGINAL" },
+        select: { id: true, register: true, entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+      });
+      if (!original || !BILL_BOOKS.includes(original.register) || !checkerBooks(user.role).includes(original.register)) return { error: "Record not found" };
+      const def = await getEntryRegister(original.register, tx);
+      const field = def?.fields.find((f) => f.key === "billPhoto");
+      if (!def || !field) return { error: "Unknown register" };
+      const current = effectiveData(def, original.data as RegisterData, original.supplements);
+      if (current.noBill !== true) return { error: "This record already has its bill" };
+      if (billStateOf(current) !== "NONE") return { error: "The bill is already attached" };
+      const checked = await validateFieldUpdate(field, photos);
+      if ("error" in checked) return { error: checked.error };
+      if (emptyValue(checked.value)) return { error: "Add the bill photo" };
+
+      const next: RegisterData = { ...current, billPhoto: checked.value, billAttachedBy: user.name, billAttachedByRole: user.role, billAttachedAt: new Date().toISOString() };
+      await tx.registerEntry.create({
+        data: {
+          register: def.key,
+          kind: "CORRECTION",
+          parentId: original.id,
+          entryDate: original.entryDate,
+          data: next as Prisma.InputJsonValue,
+          searchText: buildSearchText(def, next),
+          reason: `Bill attached — ${why}`,
+          clientToken,
+          ...(await recorderSnapshot(user)),
+        },
+      });
+      return { success: true as const, register: def.key };
+    });
+    if ("success" in res) revalidateRegisters(res.register);
+    return res;
+  } catch (err: any) {
+    if (err?.code === "P2002") return { success: true, duplicate: true };
+    console.error("[attachBill] failed:", err?.message);
+    return { error: "Could not save the changes. Please try again." };
+  }
+}
+
+/**
+ * Civil Engineer / Estate Manager mark an attached bill as paid: amount, date,
+ * mode and a remark, once. Saved as a correction with who and when.
+ */
+export async function markBillPaid(entryId: string, input: { amount: unknown; date: unknown; mode: unknown; remark?: unknown }, clientToken: string) {
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER");
+  if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
+  if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
+  if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
+  const amount = Number(typeof input?.amount === "string" ? input.amount.replace(/[,\s₹]/g, "") : input?.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) return { error: "Amount: enter a valid amount" };
+  const date = typeof input?.date === "string" ? input.date.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { error: "Date: enter a valid date" };
+  if (date > istDateString()) return { error: "Date cannot be in the future" };
+  const mode = typeof input?.mode === "string" ? input.mode : "";
+  if (!(BILL_PAY_MODES as readonly string[]).includes(mode)) return { error: "Mode: choose how it was paid" };
+  const note = typeof input?.remark === "string" ? input.remark.trim() : "";
+  if (note.length > 300) return { error: "Remark: at most 300 characters" };
+
+  try {
+    const res = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"register-entry:" + entryId}))`;
+      const original = await tx.registerEntry.findFirst({
+        where: { id: entryId, kind: "ORIGINAL" },
+        select: { id: true, register: true, entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+      });
+      if (!original || !BILL_BOOKS.includes(original.register) || !checkerBooks(user.role).includes(original.register)) return { error: "Record not found" };
+      const def = await getEntryRegister(original.register, tx);
+      if (!def) return { error: "Unknown register" };
+      const current = effectiveData(def, original.data as RegisterData, original.supplements);
+      const state = billStateOf(current);
+      if (state === "NONE") return { error: "Attach the bill first" };
+      if (state === "PAID") return { error: "This bill is already marked paid" };
+
+      const next: RegisterData = {
+        ...current,
+        billPaidAmount: amount,
+        billPaidDate: date,
+        billPaidMode: mode,
+        billPaidRemark: note || null,
+        billPaidBy: user.name,
+        billPaidByRole: user.role,
+        billPaidAt: new Date().toISOString(),
+      };
+      await tx.registerEntry.create({
+        data: {
+          register: def.key,
+          kind: "CORRECTION",
+          parentId: original.id,
+          entryDate: original.entryDate,
+          data: next as Prisma.InputJsonValue,
+          searchText: buildSearchText(def, next),
+          reason: note ? `Bill paid — ${note}` : "Bill paid",
+          clientToken,
+          ...(await recorderSnapshot(user)),
+        },
+      });
+      return { success: true as const, register: def.key };
+    });
+    if ("success" in res) revalidateRegisters(res.register);
+    return res;
+  } catch (err: any) {
+    if (err?.code === "P2002") return { success: true, duplicate: true };
+    console.error("[markBillPaid] failed:", err?.message);
+    return { error: "Could not save the changes. Please try again." };
+  }
+}
+
+export type BillRow = {
+  id: string;
+  register: string;
+  state: BillState;
+  createdAt: string;
+  itemName: string | null;
+  supplierName: string | null;
+  billAmount: number | null;
+  attachedBy: string | null;
+  attachedAt: string | null;
+  paidBy: string | null;
+  paidAt: string | null;
+  paidAmount: number | null;
+};
+export type BillsPage = { success: true; counts: Record<BillState, number>; rows: BillRow[]; total: number; page: number; pageSize: number } | { error: string };
+
+const BILL_LOOKBACK_DAYS = 120;
+const BILL_SCAN_CAP = 800;
+
+/**
+ * Bills view (Civil Engineer / Estate Manager): the stock records of the last
+ * 120 days by where their bill stands, newest first, one page at a time. One
+ * read of the latest correction per record; the three counts come from the same pass.
+ */
+export async function listEstateBills(state: string, pageParam?: number): Promise<BillsPage> {
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
+  const want: BillState = state === "PAID" ? "PAID" : state === "UNPAID" ? "UNPAID" : "NONE";
+  const books = BILL_BOOKS.filter((k) => checkerBooks(user.role).includes(k));
+  const since = new Date(Date.now() - BILL_LOOKBACK_DAYS * 86_400_000);
+  const rows = await prisma.registerEntry.findMany({
+    where: { register: { in: books }, kind: "ORIGINAL", createdAt: { gte: since } },
+    orderBy: { createdAt: "desc" },
+    take: BILL_SCAN_CAP,
+    select: {
+      id: true,
+      register: true,
+      createdAt: true,
+      data: true,
+      supplements: { where: { kind: "CORRECTION" }, orderBy: { createdAt: "desc" }, take: 1, select: { data: true } },
+    },
+  });
+  const counts: Record<BillState, number> = { NONE: 0, UNPAID: 0, PAID: 0 };
+  const mine: BillRow[] = [];
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  const num = (v: unknown) => (typeof v === "number" ? v : null);
+  for (const r of rows) {
+    // Bills are only on records that have the bill fields
+    const cur = ((r.supplements[0]?.data ?? r.data) ?? {}) as Record<string, unknown>;
+    const s = billStateOf(cur);
+    counts[s]++;
+    if (s !== want) continue;
+    mine.push({
+      id: r.id,
+      register: r.register,
+      state: s,
+      createdAt: r.createdAt.toISOString(),
+      itemName: str(cur.itemName),
+      supplierName: str(cur.supplierName),
+      billAmount: num(cur.billAmount),
+      attachedBy: str(cur.billAttachedBy),
+      attachedAt: str(cur.billAttachedAt),
+      paidBy: str(cur.billPaidBy),
+      paidAt: str(cur.billPaidAt),
+      paidAmount: num(cur.billPaidAmount),
+    });
+  }
+  const page = Math.max(1, Math.floor(Number(pageParam) || 1));
+  return { success: true, counts, rows: mine.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), total: mine.length, page, pageSize: PAGE_SIZE };
+}
+
+/**
  * Security edits a record of a register they may edit (the Cooli Book). The
  * change is saved as a correction on top of the original, so the history of
  * what was first written, and who changed it, stays.
@@ -1532,7 +1731,8 @@ export async function updateRegisterField(entryId: string, fieldKey: string, val
       if (!field) return { error: "This field cannot be changed" };
       // Estate Manager (and later a Civil Engineer): only a photo added later on their books (e.g. the bill photos)
       if (user.role !== "SECURITY" && user.role !== "ADMIN") {
-        const allowed = ADD_LATER_ROLES.includes(user.role) && checkerBooks(user.role).includes(def.key) && field.type === "photo" && !!field.addLaterWhen;
+        // The Civil Engineer / Estate Manager attach bills with attachBill (a remark is required there)
+        const allowed = ADD_LATER_ROLES.includes(user.role) && user.role !== "ESTATE_MANAGER" && user.role !== "CIVIL_ENGINEER" && checkerBooks(user.role).includes(def.key) && field.type === "photo" && !!field.addLaterWhen;
         if (!allowed) return { error: "You are not allowed to update this register" };
       }
 

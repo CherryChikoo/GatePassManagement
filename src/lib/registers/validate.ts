@@ -547,6 +547,9 @@ export async function validateAdminEdit(
     data[f.key] = res.value;
   }
 
+  // An admin correction keeps who attached the bill and who paid it
+  for (const [k, v] of Object.entries(current)) if (/^bill(Attached|Paid)/.test(k)) data[k] = v as FieldValue;
+
   const m = def.movement;
   if (m) {
     const dir = payload?.direction === "IN" || payload?.direction === "OUT" ? payload.direction : current.direction;

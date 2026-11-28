@@ -303,6 +303,20 @@ export function checkerBooks(role: string): readonly string[] {
   return [];
 }
 
+/** Estate books with a bill (the two stock books): their bills are attached later and marked paid */
+export const BILL_BOOKS: readonly string[] = ["SIROS_STOCK", "COLLEGE_STOCK"];
+
+/** Ways a bill can be paid */
+export const BILL_PAY_MODES = ["Cash", "UPI", "Bank transfer", "Cheque", "Other"] as const;
+
+/** Where a stock record's bill stands: no bill yet / bill attached, not paid / paid */
+export type BillState = "NONE" | "UNPAID" | "PAID";
+export function billStateOf(current: Record<string, unknown>): BillState {
+  const has = Array.isArray(current.billPhoto) ? current.billPhoto.length > 0 : typeof current.billPhoto === "string" && current.billPhoto !== "";
+  if (!has) return "NONE";
+  return typeof current.billPaidAt === "string" && current.billPaidAt ? "PAID" : "UNPAID";
+}
+
 export const ESTATE_BOOKS: readonly string[] = [
   "SIROS_STOCK",
   "COLLEGE_STOCK",

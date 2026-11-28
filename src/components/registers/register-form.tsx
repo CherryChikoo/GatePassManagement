@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useCamera } from "@/components/ui/camera-capture";
 import { HostPicker } from "@/components/visits/host-picker";
 import { VisitCodeFields, visitInputReady, type VisitExitInput } from "@/components/visits/visit-code";
-import { AlertCircle, Briefcase, FileText, CalendarDays, Camera, CheckCircle2, FileX, ChevronDown, Clock, GraduationCap, History, Info, KeyRound, Loader2, LogIn, LogOut, Mic, Plus, PlusCircle, RotateCcw, Save, Search, Trash2, Undo2, X } from "lucide-react";
+import { AlertCircle, Briefcase, FileText, CalendarDays, Camera, CheckCircle2, FileX, ChevronDown, Clock, GraduationCap, History, Info, KeyRound, ImagePlus, Loader2, LogIn, LogOut, Mic, Plus, PlusCircle, RotateCcw, Save, Search, Trash2, Undo2, X } from "lucide-react";
 import { callGate, warmGate } from "@/lib/gate-call";
 import { Time12Input } from "@/components/ui/time-field";
 import { DepartmentSelect } from "@/components/ui/department-select";
@@ -1044,6 +1044,7 @@ export function MultiPhotoInput({
   max,
   required = false,
   bare = false,
+  gallery = false,
 }: {
   id: string;
   value: string[];
@@ -1053,8 +1054,11 @@ export function MultiPhotoInput({
   max: number;
   required?: boolean;
   bare?: boolean;
+  /** Also offer "From device": pick image files already on the phone / computer (not only the camera) */
+  gallery?: boolean;
 }) {
   const t = useT();
+  const galleryRef = useRef<HTMLInputElement>(null);
   // What was just taken, shown at once (saved paths from a kept draft show as "added")
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(0);
@@ -1127,6 +1131,17 @@ export function MultiPhotoInput({
           </span>
         </p>
         {!full ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {gallery && (
+            <button
+              type="button"
+              onClick={() => galleryRef.current?.click()}
+              className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border-2 border-orange-500 bg-orange-50 px-4 text-sm font-bold text-orange-700 transition-[background-color,transform] hover:bg-orange-100 active:scale-[0.97]"
+            >
+              <ImagePlus className="h-[18px] w-[18px]" aria-hidden="true" />
+              {t("From device")}
+            </button>
+          )}
           <button
             type="button"
             id={id}
@@ -1141,6 +1156,7 @@ export function MultiPhotoInput({
             {empty ? <Camera className="h-[18px] w-[18px]" aria-hidden="true" /> : <Plus className="h-[18px] w-[18px]" aria-hidden="true" />}
             {t(empty ? "Take photo" : "Add photo")}
           </button>
+          </div>
         ) : (
           <span className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-500/15 px-4 text-sm font-bold text-emerald-700">
             <CheckCircle2 className="h-[18px] w-[18px]" aria-hidden="true" /> {t("Done")}
@@ -1182,6 +1198,7 @@ export function MultiPhotoInput({
       )}
       {camera.element}
       <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={pick} tabIndex={-1} aria-hidden="true" />
+      {gallery && <input ref={galleryRef} type="file" accept="image/*" multiple className="hidden" onChange={pick} tabIndex={-1} aria-hidden="true" />}
       {error && <p role="alert" className="text-sm font-semibold text-red-600">{error}</p>}
     </div>
   );
