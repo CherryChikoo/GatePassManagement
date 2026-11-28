@@ -47,7 +47,7 @@ export function DeanRequestsClient() {
   const [approveModal, setApproveModal] = useState<{ id: string; name: string } | null>(null);
   const [batchRejectModal, setBatchRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
-  const [expiryMinutes, setExpiryMinutes] = useState<number>(60);
+  const [expiryMinutes, setExpiryMinutes] = useState<number>(15);
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 15;
 
@@ -681,7 +681,7 @@ export function DeanRequestsClient() {
 
             <div className="space-y-1.5">
               <label htmlFor="dean-pass-validity" className="block text-xs font-medium uppercase tracking-wider text-zinc-500">
-                Pass Validity Window (from approval)
+                Valid from the planned exit time for
               </label>
               <ThemedSelect
                 id="dean-pass-validity"
@@ -689,8 +689,9 @@ export function DeanRequestsClient() {
                 onChange={(e) => setExpiryMinutes(Number(e.target.value))}
                 className="h-12 w-full rounded-2xl border border-zinc-800 bg-zinc-900 px-4 text-sm text-zinc-100 outline-none transition-colors hover:border-zinc-700 focus:border-orange-500/50 focus:ring-4 focus:ring-orange-500/10"
               >
+                <option value={15}>15 Minutes (Standard)</option>
                 <option value={30}>30 Minutes</option>
-                <option value={60}>1 Hour (Standard)</option>
+                <option value={60}>1 Hour</option>
                 <option value={120}>2 Hours</option>
                 <option value={240}>4 Hours</option>
                 <option value={480}>8 Hours (Full Working Day)</option>

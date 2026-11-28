@@ -56,7 +56,7 @@ export function FacultyAdminRequestsClient() {
   const [approveModal, setApproveModal] = useState<{ id: string; name: string } | null>(null);
   const [batchRejectModal, setBatchRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
-  const [expiryMinutes, setExpiryMinutes] = useState<number>(60);
+  const [expiryMinutes, setExpiryMinutes] = useState<number>(15);
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 15;
 
@@ -813,13 +813,14 @@ export function FacultyAdminRequestsClient() {
             <span className="font-medium text-zinc-100">{approveModal?.name}</span>?
           </p>
           <div className="space-y-1.5">
-            <label className="block text-[11px] font-medium uppercase tracking-wider text-zinc-500">QR Code Validity</label>
+            <label className="block text-[11px] font-medium uppercase tracking-wider text-zinc-500">Valid from the planned exit time for</label>
             <Select
               value={String(expiryMinutes)}
               onChange={(e) => setExpiryMinutes(Number(e.target.value))}
             >
+              <option value="15">15 minutes (standard)</option>
               <option value="30">30 minutes</option>
-              <option value="60">1 hour (standard)</option>
+              <option value="60">1 hour</option>
               <option value="120">2 hours</option>
               <option value="240">4 hours</option>
               <option value="480">8 hours</option>

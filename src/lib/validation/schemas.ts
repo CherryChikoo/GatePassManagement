@@ -84,7 +84,8 @@ export const hostelOutingSchema = z.object({
 });
 
 /** Allowed QR validity windows (minutes) an approver may choose. */
-export const APPROVAL_EXPIRY_MINUTES = { MIN: 15, MAX: 720, DEFAULT: 60 } as const;
+// A pass works for 15 minutes from the planned exit time unless the approver chooses longer
+export const APPROVAL_EXPIRY_MINUTES = { MIN: 15, MAX: 720, DEFAULT: 15 } as const;
 
 export const approvalSchema = z.object({
   permissionId: z.string().uuid(),

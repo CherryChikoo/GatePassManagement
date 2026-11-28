@@ -101,15 +101,12 @@ export function formatDelay(minutes: number): string {
   return mins ? `${hours} h ${mins} min` : `${hours} h`;
 }
 
-/** After the planned exit time, the exit QR stays valid this long (if the chosen window is shorter) */
-export const PLANNED_EXIT_GRACE_MS = 2 * 60 * 60_000;
-
 /**
  * When an approved pass's QR stops working for LEAVING (the return QR has no
- * time limit):
- * - pass for a future day: that whole day;
- * - pass for today: the approver's chosen window from now, or until 2 h after
- *   the planned exit time if later — never past the end of the exit day.
+ * time limit): the approver's chosen time (15 minutes unless they chose longer),
+ * counted from the planned exit time — or from the approval, if that is later.
+ * A pass with no planned time: from the approval (today) or the whole day (a
+ * future day). Never past the end of the exit day.
  */
 export function exitQrExpiresAt(input: {
   exitDayStart: Date;
@@ -119,8 +116,9 @@ export function exitQrExpiresAt(input: {
   now?: Date;
 }): Date {
   const now = input.now ?? new Date();
-  if (input.exitDayStart > now) return input.exitDayEnd;
-  const chosenEnd = now.getTime() + input.chosenMinutes * 60_000;
-  const plannedEnd = input.expectedExit ? input.expectedExit.getTime() + PLANNED_EXIT_GRACE_MS : 0;
-  return new Date(Math.min(input.exitDayEnd.getTime(), Math.max(chosenEnd, plannedEnd)));
+  const planned = input.expectedExit?.getTime() ?? null;
+  // A future day with no planned time: that whole day
+  if (planned === null && input.exitDayStart > now) return input.exitDayEnd;
+  const from = Math.max(now.getTime(), planned ?? now.getTime());
+  return new Date(Math.min(input.exitDayEnd.getTime(), from + input.chosenMinutes * 60_000));
 }

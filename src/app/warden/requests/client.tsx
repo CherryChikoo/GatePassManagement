@@ -57,7 +57,7 @@ export function WardenRequestsClient({ user }: Props) {
   const [rejectModal, setRejectModal] = useState<{ id: string; name: string } | null>(null);
   const [approveModal, setApproveModal] = useState<{ id: string; name: string } | null>(null);
   const [rejectReason, setRejectReason] = useState("");
-  const [expiryMinutes, setExpiryMinutes] = useState<number>(60);
+  const [expiryMinutes, setExpiryMinutes] = useState<number>(15);
   const [batchProcessing, setBatchProcessing] = useState(false);
   // Approved / rejected here, shown at once until the reloaded page arrives
   const [decided, setDecided] = useState<Record<string, { status: string; rejectionReason?: string }>>({});
@@ -438,7 +438,7 @@ export function WardenRequestsClient({ user }: Props) {
       >
         <div className="space-y-5">
           <p className="text-sm text-zinc-300 leading-relaxed">
-            Set the QR Code validity window for <strong className="font-medium text-zinc-100">{approveModal?.name}</strong>. If they do not scan out at the gate within this timeframe, the QR code will expire.
+            Set the QR Code validity window for <strong className="font-medium text-zinc-100">{approveModal?.name}</strong>. It counts from the planned exit time; if they do not scan out at the gate within it, the QR code expires.
           </p>
           <div>
             <p className="mb-2 text-xs font-medium uppercase tracking-wider text-zinc-500">QR valid for</p>

@@ -110,18 +110,59 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
   const yes = (v: boolean | null | undefined) => (v === true ? t("Yes") : v === false ? t("No") : null);
   const dates = p.endDate && day(p.endDate) !== day(p.exitDate) ? `${day(p.exitDate)} – ${day(p.endDate)}` : day(p.exitDate);
 
+  // The real times at the gate (first exit, then the first entry after it), beside the planned ones
+  const firstExit = movements.find((m) => m.type === "EXIT" && m.at) ?? null;
+  const exitMs = firstExit?.at ? new Date(firstExit.at).getTime() : 0;
+  const backIn = firstExit ? movements.find((m) => m.type === "ENTRY" && !!m.at && new Date(m.at).getTime() > exitMs) ?? null : null;
+  const firstEntry = !firstExit ? movements.find((m) => m.type === "ENTRY" && m.at) ?? null : null;
+  const clock = (v: string | null | undefined) => !v ? "—" : new Date(v).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
+  const lateBy = (actual?: string | null, planned?: string | null) => {
+    if (!actual || !planned) return null;
+    const mins = Math.round((new Date(actual).getTime() - new Date(planned).getTime()) / 60_000);
+    if (Math.abs(mins) < 1) return t("on time");
+    const abs = Math.abs(mins);
+    const text = abs >= 60 ? `${Math.floor(abs / 60)} h ${abs % 60 ? `${abs % 60} min` : ""}`.trim() : `${abs} min`;
+    return mins > 0 ? t("{t} late", { t: text }) : t("{t} early", { t: text });
+  };
+
   return (
     <div className="space-y-4">
+      {/* Summary: who, status, purpose and the times that matter */}
+      <div className="rounded-3xl border border-orange-500/15 bg-white p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-lg font-semibold leading-snug text-zinc-100 break-words">{person?.name ?? "—"}</p>
+            {person?.idCode && <p className="mt-0.5 font-mono text-sm text-zinc-500">{person.idCode}</p>}
+          </div>
+          <StatusBadge status={p.status} pass={p} />
+        </div>
+        {p.purpose && <p className="mt-2 text-sm text-zinc-300 break-words">{p.purpose}</p>}
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <TimeTile
+            tone="exit"
+            label={t("Exit")}
+            planned={p.expectedExit ? `${t("Planned")} ${clock(p.expectedExit)}` : null}
+            actual={firstExit ? clock(firstExit.at) : null}
+            note={firstExit ? lateBy(firstExit.at, p.expectedExit) : t("Not scanned yet")}
+          />
+          {(firstExit || p.expectedReturn) && !firstEntry && (
+            <TimeTile
+              tone="entry"
+              label={t("Back in")}
+              planned={p.expectedReturn ? `${t("Planned")} ${clock(p.expectedReturn)}` : null}
+              actual={backIn ? clock(backIn.at) : null}
+              note={backIn ? lateBy(backIn.at, p.expectedReturn) : firstExit ? t("Not back yet") : null}
+            />
+          )}
+          {firstEntry && (
+            <TimeTile tone="entry" label={t("Entry")} planned={null} actual={clock(firstEntry.at)} note={null} />
+          )}
+        </div>
+      </div>
+
       {/* Person */}
       {person && (
         <Section title={person.kind === "STUDENT" ? t("Student") : t("Faculty")} icon={<UserRound />}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-lg font-semibold text-zinc-100 break-words">{person.name}</p>
-              <p className="mt-0.5 font-mono text-sm text-zinc-400">{person.idCode || "—"}</p>
-            </div>
-            <StatusBadge status={p.status} pass={p} />
-          </div>
           <Grid
             items={
               person.kind === "STUDENT"
@@ -222,10 +263,10 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
         ) : (
           <ul className="space-y-3">
             {movements.map((m) => (
-              <li key={m.id} className="flex items-start gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 p-3">
+              <li key={m.id} className="flex items-start gap-3 rounded-2xl bg-zinc-950 p-3">
                 {m.photoUrl ? (
                    
-                  <img src={m.photoUrl} alt="" className="h-20 w-20 shrink-0 rounded-xl border border-zinc-800 object-cover" />
+                  <img src={m.photoUrl} alt="" width={80} height={80} loading="lazy" decoding="async" className="h-20 w-20 shrink-0 rounded-xl border border-zinc-800 object-cover" />
                 ) : (
                   <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${m.type === "EXIT" ? "bg-sky-500/10 text-sky-500" : "bg-emerald-500/10 text-emerald-500"}`}>
                     {m.type === "EXIT" ? <LogOut className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
@@ -265,9 +306,9 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
 /** One block of the pass: its own card, with an icon and a clear heading. */
 function Section({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 shadow-card space-y-3">
-      <h3 className="flex items-center gap-2 border-b border-zinc-800 pb-2.5 text-xs font-semibold uppercase tracking-wider text-orange-500">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-500/10 [&>svg]:h-4 [&>svg]:w-4">{icon}</span>
+    <section className="space-y-2.5 rounded-2xl border border-zinc-800/80 bg-white px-4 py-3.5 [contain:content]">
+      <h3 className="flex items-center gap-2.5 text-sm font-semibold text-zinc-100">
+        <span className="icon-tile flex h-7 w-7 items-center justify-center rounded-lg [&>svg]:h-3.5 [&>svg]:w-3.5">{icon}</span>
         {title}
       </h3>
       {children}
@@ -280,13 +321,28 @@ function Grid({ items }: { items: [string, string | null | undefined | false][] 
   const shown = items.filter(([, v]) => v !== null && v !== undefined && v !== false && String(v).trim() !== "");
   if (shown.length === 0) return null;
   return (
-    <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+    <dl className="divide-y divide-zinc-800/60">
       {shown.map(([k, v]) => (
-        <div key={k} className="min-w-0">
-          <dt className="text-[11px] uppercase tracking-wider text-zinc-500">{k}</dt>
-          <dd className="mt-0.5 text-sm text-zinc-100 break-words">{v}</dd>
+        <div key={k} className="flex min-w-0 items-baseline justify-between gap-4 py-2">
+          <dt className="shrink-0 text-[13px] text-zinc-500">{k}</dt>
+          <dd className="min-w-0 break-words text-right text-sm font-medium text-zinc-100">{v}</dd>
         </div>
       ))}
     </dl>
+  );
+}
+
+/** Planned vs actual time at the gate (exit / back in) */
+function TimeTile({ tone, label, planned, actual, note }: { tone: "exit" | "entry"; label: string; planned: string | null; actual: string | null; note: string | null }) {
+  const exit = tone === "exit";
+  return (
+    <div className={`rounded-2xl px-3.5 py-3 ${exit ? "bg-sky-500/[0.07]" : "bg-emerald-500/[0.07]"}`}>
+      <p className={`flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider ${exit ? "text-sky-700" : "text-emerald-700"}`}>
+        {exit ? <LogOut className="h-3.5 w-3.5" /> : <LogIn className="h-3.5 w-3.5" />}
+        {label}
+      </p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums text-zinc-100">{actual ?? "—"}</p>
+      <p className="mt-0.5 text-xs text-zinc-500">{[planned, note].filter(Boolean).join(" · ")}</p>
+    </div>
   );
 }

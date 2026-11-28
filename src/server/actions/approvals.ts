@@ -166,11 +166,9 @@ export async function handleApproval(
   }
 
   // APPROVE flow — QR validity (for leaving; the return QR has no time limit):
-  // - Pass for today: the chosen window from now, or until 2 h after the
-  //   planned exit time if that is later (approved at 10 am for a 5 pm outing
-  //   still works at 5 pm) — never past the end of the exit day.
-  // - Advance pass for a future IST day: valid for that whole day (scan is
-  //   blocked before the day starts; see security.ts).
+  // the chosen time (15 minutes unless the approver chose longer) from the planned
+  // exit time, or from now if that is later (approved at 10 am for a 5 pm outing:
+  // 5:00–5:15 pm). Never past the end of the exit day. (exitQrExpiresAt)
   const now = new Date();
   const exitDay = istDayRange(permission.exitDate);
   const expiresAt = exitQrExpiresAt({
