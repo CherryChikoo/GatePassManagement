@@ -43,8 +43,7 @@ import { Search,
   ChevronDown,
   ChevronUp,
   History,
-  Loader2,
- } from "lucide-react";
+  Loader2, Briefcase, Mail, CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BackButton } from "@/components/ui/back-button";
@@ -480,8 +479,49 @@ export function UserManagementClient({
       );
     }
 
+    // Every staff role: the same detail tiles (some roles had nothing to show — only a border)
+    const roleName: Record<string, string> = {
+      FACULTY: "Faculty", FACULTY_ADMIN: "Head of Department", DIRECTOR: "Director", DEAN: "Dean", WARDEN: "Warden",
+      SECURITY: "Security", SECURITY_SUPERVISOR: "Security Supervisor", ESTATE_MANAGER: "Estate Manager",
+      CIVIL_ENGINEER: "Civil Engineer", CIVIL_SUPERVISOR: "Civil Supervisor", ADMIN: "Admin",
+    };
+    const designation = u.designation || u.faculty?.designation || roleName[u.role] || u.role;
+    const joined = u.createdAt ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(u.createdAt)) : "—";
+    const tile = "rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 space-y-1.5 min-w-0";
     return (
-      <div className="space-y-1 min-w-0">
+      <div className="space-y-3 min-w-0">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className={tile}>
+            <span className={tileLabelCls}>
+              <Briefcase className="h-3.5 w-3.5 text-orange-400" />
+              Role
+            </span>
+            <p className="text-sm font-medium text-zinc-200 break-words">{designation}</p>
+            <p className="text-xs text-zinc-500">{roleName[u.role] || u.role}</p>
+          </div>
+          <div className={tile}>
+            <span className={tileLabelCls}>
+              <Mail className="h-3.5 w-3.5 text-orange-400" />
+              Email
+            </span>
+            <p className="text-sm font-medium text-zinc-200 break-all">{u.email || "—"}</p>
+          </div>
+          <div className={tile}>
+            <span className={tileLabelCls}>
+              <Phone className="h-3.5 w-3.5 text-orange-400" />
+              Phone
+            </span>
+            <p className="text-sm font-medium text-zinc-200">{u.phone || "Not added"}</p>
+          </div>
+          <div className={tile}>
+            <span className={tileLabelCls}>
+              <CalendarDays className="h-3.5 w-3.5 text-orange-400" />
+              Account
+            </span>
+            <p className="text-sm font-medium text-zinc-200">{u.active ? "Active" : "Deactivated"}</p>
+            <p className="text-xs text-zinc-500">Added {joined}</p>
+          </div>
+        </div>
           {(role === "FACULTY" || role === "FACULTY_ADMIN") && u.faculty && (
             <p className="text-xs text-zinc-400">
               {u.faculty.department ? `Department: ${getDepartmentFullName(u.faculty.department)} (${getDepartmentCode(u.faculty.department)})` : "No Department"} • {u.faculty.designation || (role === "FACULTY_ADMIN" ? "Head of Department" : "Faculty Member")} {role === "FACULTY" ? `• ${u.faculty._count?.assignedStudents || 0} Assigned Students` : ""}
