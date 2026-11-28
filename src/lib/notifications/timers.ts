@@ -7,6 +7,9 @@ import { prisma } from "@/lib/db/prisma";
 import { getDepartmentVariants } from "@/lib/constants";
 import { istDateString, istDateTime, istDayRange } from "@/lib/time/ist";
 import { checkerBooks } from "@/lib/registers/definitions";
+import { effectiveData } from "@/lib/registers/validate";
+import { getEntryRegister } from "@/lib/registers/catalog";
+import { VEHICLE_BOOK, vehicleEventsOf, vehicleState } from "@/lib/registers/work-vehicle";
 import { pingUsersNow } from "@/lib/realtime/notify";
 import { passLinkFor, requestsLinkFor, saveNotifications, type NoteInput } from "./send";
 import { getNotificationTimers, type NotificationTimers } from "./config";
@@ -317,6 +320,47 @@ async function estateToVerify(now: Date, today: string): Promise<NoteInput[]> {
   return todo.map((t) => ({ ...t, title: `${n} entries to verify`, body: null, link: "/estate" }));
 }
 
+/** g. Work vehicles: an hour of work is complete and its photo is not taken yet: Civil Engineer (Estate Manager when there is none). One alert per hour. */
+async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
+  const def = await getEntryRegister(VEHICLE_BOOK);
+  if (!def) return [];
+  const rows = await prisma.registerEntry.findMany({
+    where: { register: VEHICLE_BOOK, kind: "ORIGINAL", createdAt: { gte: new Date(now.getTime() - 3 * DAY) } },
+    select: { id: true, entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+  const due: { id: string; number: string; block: number }[] = [];
+  for (const r of rows) {
+    const cur = effectiveData(def, r.data as Parameters<typeof effectiveData>[1], r.supplements);
+    const time = (k: string) => (typeof cur[k] === "string" && cur[k] ? (cur[k] as string) : null);
+    const out = r.supplements.filter((x) => x.kind === "COMPLETION" && (x.data as Record<string, unknown> | null)?.timeOut).sort((a, b) => +b.createdAt - +a.createdAt)[0];
+    const st = vehicleState(
+      { entryDay: istDateString(r.entryDate), timeIn: time("timeIn"), timeOut: time("timeOut"), outDay: out ? istDateString(out.createdAt) : null },
+      vehicleEventsOf(r.supplements),
+      now.getTime(),
+    );
+    // Still working, and an hour that is complete has no photo (the latest one is alerted)
+    if (!st || st.endAt !== null || !st.missing.length) continue;
+    due.push({ id: r.id, number: time("vehicleNumber") ?? (typeof cur.vehicleDetails === "string" ? cur.vehicleDetails : "Vehicle"), block: st.missing[st.missing.length - 1] });
+  }
+  if (!due.length) return [];
+  let people = await prisma.profile.findMany({ where: { role: "CIVIL_ENGINEER", active: true }, select: personSel, take: 20 });
+  if (!people.length) people = await prisma.profile.findMany({ where: { role: "ESTATE_MANAGER", active: true }, select: personSel, take: 20 });
+  return due.flatMap((d) =>
+    people.map((p) => ({
+      profileId: p.id,
+      userId: p.userId,
+      kind: "system" as const,
+      level: "IMPORTANT" as const,
+      title: "Vehicle hour complete",
+      body: `${d.number} · hour ${d.block} done · take the photo`,
+      link: "/estate/vehicles",
+      dedupeKey: `vehicle:${d.id}:${d.block}`,
+    })),
+  );
+}
+
 /** Runs every job once; a failing job never stops the others. Returns counts sent per job. */
 export async function runNotifyTick() {
   const now = new Date();
@@ -332,6 +376,7 @@ export async function runNotifyTick() {
     ["morningSummary", () => morningSummary(cfg, now, today)],
     ["approverReminders", () => approverReminders(now)],
     ["estateToVerify", () => estateToVerify(now, today)],
+    ["vehicleHourDue", () => vehicleHourDue(now)],
   ];
   for (const [name, run] of jobs) {
     try {

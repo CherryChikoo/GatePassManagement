@@ -29,6 +29,7 @@ import {
   billStateOf,
   type BillState,
 } from "@/lib/registers/definitions";
+import { VEHICLE_BOOK, VEHICLE_KIND, vehicleEventsOf, vehicleState, type VehicleEvent, type VehicleSource, type VehicleState } from "@/lib/registers/work-vehicle";
 import {
   buildSearchText,
   effectiveData,
@@ -1579,6 +1580,225 @@ export async function markBillPaid(entryId: string, input: { amount: unknown; da
     console.error("[markBillPaid] failed:", err?.message);
     return { error: "Could not save the changes. Please try again." };
   }
+}
+
+// ──────────────────────────────────────────────────────────────
+// Work Vehicles Book: the hourly work timer (Civil Engineer / Estate Manager)
+// ──────────────────────────────────────────────────────────────
+
+const VEHICLE_ROLES = ["ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN"] as const;
+const PHOTO_PATH_RE = /^registers\/[A-Za-z0-9_\-./]+$/;
+const VEHICLE_LOOKBACK_DAYS = 60;
+const VEHICLE_SCAN_CAP = 500;
+
+/** What the timer reads from a record (In / Out times, the day Out was recorded) */
+function vehicleSourceOf(
+  entryDate: Date,
+  current: RegisterData,
+  supplements: { kind: string; data: unknown; createdAt: Date | string }[],
+): VehicleSource {
+  const time = (k: string) => (typeof current[k] === "string" && current[k] ? (current[k] as string) : null);
+  const out = supplements
+    .filter((s) => s.kind === "COMPLETION" && s.data && typeof s.data === "object" && (s.data as Record<string, unknown>).timeOut)
+    .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))[0];
+  return {
+    entryDay: istDateString(entryDate),
+    timeIn: time("timeIn"),
+    timeOut: time("timeOut"),
+    outDay: out ? istDateString(new Date(out.createdAt)) : null,
+  };
+}
+
+type VehicleStep = { event: Omit<VehicleEvent, "at" | "by">; reason: string };
+
+/** One timer event on a work-vehicle record: checked against the record's state, saved once (token), under the record's lock. */
+async function saveVehicleEvent(
+  user: AuthUser,
+  entryId: string,
+  clientToken: string,
+  build: (state: VehicleState) => { error: string } | VehicleStep,
+) {
+  if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
+  if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
+  if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
+  try {
+    const access = await getRegisterAccess(user);
+    const res = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"register-entry:" + entryId}))`;
+      const original = await tx.registerEntry.findFirst({
+        where: { id: entryId, kind: "ORIGINAL", register: VEHICLE_BOOK },
+        select: { id: true, entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+      });
+      if (!original) return { error: "Record not found" };
+      const def = await getEntryRegister(VEHICLE_BOOK, tx);
+      if (!def) return { error: "Unknown register" };
+      if (!access.canView(def.key)) return { error: "You do not have access to this register" };
+      const current = effectiveData(def, original.data as RegisterData, original.supplements);
+      const state = vehicleState(vehicleSourceOf(original.entryDate, current, original.supplements), vehicleEventsOf(original.supplements), Date.now());
+      if (!state) return { error: "This record has no In time" };
+      const step = build(state);
+      if ("error" in step) return { error: step.error };
+      const data = { ...step.event, at: new Date().toISOString(), by: user.name };
+      await tx.registerEntry.create({
+        data: {
+          register: VEHICLE_BOOK,
+          kind: VEHICLE_KIND,
+          parentId: original.id,
+          entryDate: original.entryDate,
+          data: data as unknown as Prisma.InputJsonValue,
+          reason: step.reason,
+          clientToken,
+          ...(await recorderSnapshot(user)),
+        },
+      });
+      return { success: true as const };
+    });
+    if ("success" in res) revalidateRegisters(VEHICLE_BOOK);
+    return res;
+  } catch (err: any) {
+    if (err?.code === "P2002") return { success: true as const, duplicate: true };
+    console.error("[vehicleEvent] failed:", err?.message);
+    return { error: "Could not save. Please try again." };
+  }
+}
+
+const cleanRemark = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const cleanPhoto = (v: unknown) => (typeof v === "string" && PHOTO_PATH_RE.test(v) && !v.includes("..") ? v : null);
+const missingText = (n: number) => (n === 1 ? "1 hour photo is missing. Take it first." : `${n} hour photos are missing. Take them first.`);
+
+/** Stop the work clock (rain, break, waiting for material); no working time counts until Resume. */
+export async function pauseVehicle(entryId: string, remark: unknown, clientToken: string) {
+  const user = await requireRole(...VEHICLE_ROLES);
+  const note = cleanRemark(remark);
+  if (note.length > 300) return { error: "Remark: at most 300 characters" };
+  return saveVehicleEvent(user, entryId, clientToken, (s) => {
+    if (s.endAt !== null) return { error: "The work is already finished" };
+    if (s.paused) return { error: "The work is already paused" };
+    return { event: { event: "PAUSE", remark: note || null }, reason: "Work paused" };
+  });
+}
+
+export async function resumeVehicle(entryId: string, clientToken: string) {
+  const user = await requireRole(...VEHICLE_ROLES);
+  return saveVehicleEvent(user, entryId, clientToken, (s) => {
+    if (s.endAt !== null) return { error: "The work is already finished" };
+    if (!s.paused) return { error: "The work is not paused" };
+    return { event: { event: "RESUME" }, reason: "Work resumed" };
+  });
+}
+
+/** The vehicle photo of a completed hour (also after the work ended, for hours that were missed) */
+export async function addVehicleHourPhoto(entryId: string, block: unknown, photo: unknown, clientToken: string) {
+  const user = await requireRole(...VEHICLE_ROLES);
+  const photoPath = cleanPhoto(photo);
+  if (!photoPath) return { error: "Take the photo again" };
+  const n = Number(block);
+  return saveVehicleEvent(user, entryId, clientToken, (s) => {
+    if (!Number.isInteger(n) || n < 1 || n > s.blocksDone) return { error: "This hour is not complete yet" };
+    if (s.photos[n]) return { error: "This hour already has its photo" };
+    return { event: { event: "HOUR_PHOTO", block: n, photo: photoPath }, reason: `Hour ${n} photo` };
+  });
+}
+
+/** The work is done: a final photo (required) and an optional remark. Blocked while an hour photo is missing. */
+export async function finishVehicleWork(entryId: string, photo: unknown, remark: unknown, clientToken: string) {
+  const user = await requireRole(...VEHICLE_ROLES);
+  const photoPath = cleanPhoto(photo);
+  if (!photoPath) return { error: "Take the final photo" };
+  const note = cleanRemark(remark);
+  if (note.length > 300) return { error: "Remark: at most 300 characters" };
+  return saveVehicleEvent(user, entryId, clientToken, (s) => {
+    if (s.finish) return { error: "The work is already finished" };
+    if (s.missing.length) return { error: missingText(s.missing.length) };
+    return { event: { event: "FINISH", photo: photoPath, remark: note || null }, reason: "Work finished" };
+  });
+}
+
+/** Civil Engineer (and Admin): the vehicle's work is paid, once, after the work ended and every hour photo is in. */
+export async function markVehiclePaid(entryId: string, input: { amount: unknown; mode: unknown; date: unknown; remark?: unknown }, clientToken: string) {
+  const user = await requireRole("CIVIL_ENGINEER", "ADMIN");
+  const amount = Number(typeof input?.amount === "string" ? input.amount.replace(/[,\s₹]/g, "") : input?.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) return { error: "Amount: enter a valid amount" };
+  const date = typeof input?.date === "string" ? input.date.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { error: "Date: enter a valid date" };
+  if (date > istDateString()) return { error: "Date cannot be in the future" };
+  const mode = typeof input?.mode === "string" ? input.mode : "";
+  if (!(BILL_PAY_MODES as readonly string[]).includes(mode)) return { error: "Mode: choose how it was paid" };
+  const note = cleanRemark(input?.remark);
+  if (note.length > 300) return { error: "Remark: at most 300 characters" };
+  return saveVehicleEvent(user, entryId, clientToken, (s) => {
+    if (s.paid) return { error: "This vehicle is already marked paid" };
+    if (s.endAt === null) return { error: "Finish the work first" };
+    if (s.missing.length) return { error: missingText(s.missing.length) };
+    return { event: { event: "PAID", amount, mode, date, remark: note || null }, reason: note ? `Paid — ${note}` : "Paid" };
+  });
+}
+
+export type VehicleRow = {
+  id: string;
+  number: string | null;
+  details: string | null;
+  workArea: string | null;
+  photo: string | null;
+  src: VehicleSource;
+  events: VehicleEvent[];
+};
+export type VehicleBoard =
+  | {
+      success: true;
+      working: VehicleRow[];
+      finished: VehicleRow[];
+      total: number;
+      page: number;
+      pageSize: number;
+      counts: { working: number; photoDue: number; unpaid: number };
+    }
+  | { error: string };
+
+/**
+ * The Work vehicles screen: every vehicle still working (not finished, not out),
+ * and the finished ones (last 60 days) one page at a time. The browser works out
+ * the live timers from the times and events (no polling).
+ */
+export async function getVehicleBoard(pageParam?: number): Promise<VehicleBoard> {
+  const user = await requireRole(...VEHICLE_ROLES);
+  const [def, access, rows] = await Promise.all([
+    getEntryRegister(VEHICLE_BOOK),
+    getRegisterAccess(user),
+    prisma.registerEntry.findMany({
+      where: { register: VEHICLE_BOOK, kind: "ORIGINAL", createdAt: { gte: new Date(Date.now() - VEHICLE_LOOKBACK_DAYS * 86_400_000) } },
+      orderBy: { createdAt: "desc" },
+      take: VEHICLE_SCAN_CAP,
+      select: { id: true, entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+    }),
+  ]);
+  if (!def || !access.canView(def.key)) return { error: "You do not have access to this register" };
+  const now = Date.now();
+  const working: VehicleRow[] = [];
+  const done: VehicleRow[] = [];
+  const counts = { working: 0, photoDue: 0, unpaid: 0 };
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  for (const r of rows) {
+    const current = effectiveData(def, r.data as RegisterData, r.supplements);
+    const src = vehicleSourceOf(r.entryDate, current, r.supplements);
+    const events = vehicleEventsOf(r.supplements);
+    const state = vehicleState(src, events, now);
+    if (!state) continue;
+    const photo = Array.isArray(current.vehiclePhoto) ? str(current.vehiclePhoto[0]) : str(current.vehiclePhoto);
+    const row: VehicleRow = { id: r.id, number: str(current.vehicleNumber), details: str(current.vehicleDetails), workArea: str(current.workArea), photo, src, events };
+    if (state.endAt === null) {
+      working.push(row);
+      counts.working++;
+      if (state.missing.length) counts.photoDue++;
+    } else {
+      done.push(row);
+      if (!state.paid) counts.unpaid++;
+    }
+  }
+  // Longest working first
+  working.sort((a, b) => a.src.entryDay.localeCompare(b.src.entryDay) || String(a.src.timeIn).localeCompare(String(b.src.timeIn)));
+  const page = Math.max(1, Math.floor(Number(pageParam) || 1));
+  return { success: true, working, finished: done.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), total: done.length, page, pageSize: PAGE_SIZE, counts };
 }
 
 export type BillRow = {
