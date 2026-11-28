@@ -1012,8 +1012,9 @@ export function EntryRegisterView({
           single?.onClose();
         }}
         title={def.title}
-        className="max-w-2xl md:max-w-[min(92vw,1000px)] border-2 border-orange-500/80"
-        frosted
+        // Civil Engineer / Estate Manager: the portal's clean white pop-up (the heavy orange frame is for Security tablets)
+        className={canEstateEdit ? "max-w-2xl md:max-w-[min(92vw,1000px)]" : "max-w-2xl md:max-w-[min(92vw,1000px)] border-2 border-orange-500/80"}
+        frosted={!canEstateEdit}
       >
         {selected && (
           <EntryDetails
@@ -1435,14 +1436,14 @@ function EstateDetailsEditor({
   };
   const emptyCount = fields.filter((f) => isEmpty(values[f.key])).length;
   const box =
-    "flex h-12 w-full rounded-2xl border-[1.5px] border-zinc-600 bg-zinc-950 px-4 text-base text-zinc-100 outline-none focus:border-orange-500 focus:bg-zinc-900";
+    "field-box flex h-12 w-full rounded-2xl border px-4 text-base text-zinc-100 outline-none sm:text-sm";
   const set = (key: string, v: string | string[]) => setDraft((d) => ({ ...d, [key]: v }));
 
   return (
-    <section className="space-y-3 rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900 p-4 shadow-card">
+    <section className="space-y-3.5 rounded-3xl border border-orange-500/10 bg-white p-4 shadow-[0_12px_30px_-22px_rgba(16,24,40,0.35)] sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-base font-bold text-zinc-100">
-          <span className="icon-tile flex h-8 w-8 items-center justify-center rounded-xl">
+        <h3 className="flex items-center gap-2.5 text-[15px] font-semibold text-zinc-100">
+          <span className="icon-tile flex h-9 w-9 items-center justify-center rounded-xl">
             <PencilLine className="h-4 w-4" aria-hidden="true" />
           </span>
           {t("Fill details")}
@@ -1451,14 +1452,14 @@ function EstateDetailsEditor({
           <button
             type="button"
             onClick={start}
-            className="inline-flex h-11 items-center gap-2 rounded-full border-2 border-orange-500 bg-orange-50 px-4 text-sm font-bold text-orange-700 hover:bg-orange-100"
+            className="inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
           >
             <PencilLine className="h-4 w-4" aria-hidden="true" /> {t(emptyCount ? "Fill details" : "Change details")}
           </button>
         )}
       </div>
       {!open ? (
-        <p className="text-sm font-medium text-zinc-400">
+        <p className="text-sm leading-relaxed text-zinc-500">
           {emptyCount ? t("{n} details not filled yet.", { n: emptyCount }) + " " : ""}
           {within
             ? t("Filled details can be changed until {when}, with a remark.", { when: formatInstant(new Date(until).toISOString()) })
@@ -1541,13 +1542,13 @@ function EstateDetailsEditor({
               className={cn(box, "h-auto min-h-[72px] resize-none py-3")}
             />
           </label>
-          {error && <p role="alert" className="rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-base font-bold text-red-700">{registerMessage(t, error)}</p>}
+          {error && <p role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm font-semibold text-red-600">{registerMessage(t, error)}</p>}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => setOpen(false)}
               disabled={busy}
-              className="h-12 rounded-full border-2 border-red-500 bg-red-50 text-base font-bold text-red-600 hover:bg-red-100 disabled:opacity-60"
+              className="h-11 rounded-full border border-zinc-800 bg-white text-sm font-semibold text-zinc-300 transition-colors hover:bg-zinc-950 disabled:opacity-60"
             >
               {t("Cancel")}
             </button>
@@ -1555,7 +1556,7 @@ function EstateDetailsEditor({
               type="button"
               onClick={save}
               disabled={busy}
-              className="flex h-12 items-center justify-center gap-2 rounded-full bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="flex h-12 items-center justify-center gap-2 rounded-full text-sm font-semibold bg-gradient-to-b from-[#34d399] to-[#059669] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(5,150,105,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
             >
               {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-5 w-5" aria-hidden="true" />} {t("Save")}
             </button>
@@ -1596,7 +1597,7 @@ function BillSection({
   const dateText = (v: unknown) => formatFieldValue({ key: "d", label: "", type: "date" }, v);
   const attachedBy = str(cur.billAttachedBy);
   const paidBy = str(cur.billPaidBy);
-  const field = "flex h-12 w-full rounded-2xl border-[1.5px] border-zinc-600 bg-zinc-950 px-4 text-base text-zinc-100 outline-none focus:border-orange-500 focus:bg-zinc-900";
+  const field = "field-box flex h-12 w-full rounded-2xl border px-4 text-base text-zinc-100 outline-none sm:text-sm";
   const run = async (fn: () => Promise<string | null>) => {
     setBusy(true);
     setError(null);
@@ -1615,7 +1616,7 @@ function BillSection({
     if (state !== "PAID") return null;
   }
   const paidCard = state === "PAID" && (
-    <div className="space-y-2 rounded-2xl border-[1.5px] border-emerald-500/40 bg-emerald-500/10 px-4 py-3">
+    <div className="space-y-1.5 rounded-2xl bg-emerald-500/[0.07] px-4 py-3">
       <p className="flex items-center gap-2 text-base font-bold text-emerald-800">
         <BadgeCheck className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
         {t("Paid by {name}", { name: paidBy ?? "—" })} · {dateText(cur.billPaidAt ? istDay(String(cur.billPaidAt)) : cur.billPaidDate)}
@@ -1629,24 +1630,24 @@ function BillSection({
   if (!canEdit) return <section>{paidCard}</section>;
 
   return (
-    <section className="space-y-3 rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900 p-4 shadow-card">
+    <section className="space-y-3.5 rounded-3xl border border-orange-500/10 bg-white p-4 shadow-[0_12px_30px_-22px_rgba(16,24,40,0.35)] sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-base font-bold text-zinc-100">
-          <span className="icon-tile flex h-8 w-8 items-center justify-center rounded-xl">
+        <h3 className="flex items-center gap-2.5 text-[15px] font-semibold text-zinc-100">
+          <span className="icon-tile flex h-9 w-9 items-center justify-center rounded-xl">
             <Receipt className="h-4 w-4" aria-hidden="true" />
           </span>
           {t("Bill")}
         </h3>
         {state === "NONE" ? (
-          <span className="inline-flex items-center gap-1 rounded-lg border-[1.5px] border-amber-500/60 bg-amber-500/15 px-2.5 py-1 text-sm font-bold text-amber-700">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-3 py-1 text-xs font-semibold text-amber-700">
             <Clock className="h-4 w-4" aria-hidden="true" /> {t("No bill attached")}
           </span>
         ) : state === "UNPAID" ? (
-          <span className="inline-flex items-center gap-1 rounded-lg border-[1.5px] border-sky-500/50 bg-sky-500/10 px-2.5 py-1 text-sm font-bold text-sky-700">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-700">
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> {t("Attached, not paid")}
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-sm font-bold text-white">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700">
             <BadgeCheck className="h-4 w-4" aria-hidden="true" /> {t("Paid")}
           </span>
         )}
@@ -1667,7 +1668,7 @@ function BillSection({
             setError(null);
             setMode("attach");
           }}
-          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-orange-600 text-base font-bold text-white hover:bg-orange-700 sm:w-auto sm:px-6"
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold sm:w-auto sm:px-6 bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
         >
           <Paperclip className="h-5 w-5" aria-hidden="true" /> {t("Attach bill")}
         </button>
@@ -1679,7 +1680,7 @@ function BillSection({
             setError(null);
             setMode("pay");
           }}
-          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 sm:w-auto sm:px-6"
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold sm:w-auto sm:px-6 bg-gradient-to-b from-[#34d399] to-[#059669] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(5,150,105,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
         >
           <BadgeCheck className="h-5 w-5" aria-hidden="true" /> {t("Mark bill paid")}
         </button>
@@ -1694,9 +1695,9 @@ function BillSection({
             </span>
             <textarea value={remark} rows={2} maxLength={300} onChange={(e) => setRemark(e.target.value)} className={cn(field, "h-auto min-h-[72px] resize-none py-3")} />
           </label>
-          {error && <p role="alert" className="rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-base font-bold text-red-700">{registerMessage(t, error)}</p>}
+          {error && <p role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm font-semibold text-red-600">{registerMessage(t, error)}</p>}
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={busy} onClick={() => setMode(null)} className="h-12 rounded-full border-2 border-red-500 bg-red-50 text-base font-bold text-red-600 hover:bg-red-100 disabled:opacity-60">
+            <button type="button" disabled={busy} onClick={() => setMode(null)} className="h-11 rounded-full border border-zinc-800 bg-white text-sm font-semibold text-zinc-300 transition-colors hover:bg-zinc-950 disabled:opacity-60">
               {t("Cancel")}
             </button>
             <button
@@ -1707,7 +1708,7 @@ function BillSection({
                 if (remark.trim().length < 3) return setError(t("Write a remark for the change"));
                 void run(() => onAttach(photos, remark.trim()));
               }}
-              className="flex h-12 items-center justify-center gap-2 rounded-full bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="flex h-12 items-center justify-center gap-2 rounded-full text-sm font-semibold bg-gradient-to-b from-[#34d399] to-[#059669] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(5,150,105,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
             >
               {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-5 w-5" aria-hidden="true" />} {t("Save")}
             </button>
@@ -1743,16 +1744,16 @@ function BillSection({
             </span>
             <textarea value={remark} rows={2} maxLength={300} onChange={(e) => setRemark(e.target.value)} className={cn(field, "h-auto min-h-[72px] resize-none py-3")} />
           </label>
-          {error && <p role="alert" className="rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-base font-bold text-red-700">{registerMessage(t, error)}</p>}
+          {error && <p role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm font-semibold text-red-600">{registerMessage(t, error)}</p>}
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={busy} onClick={() => setMode(null)} className="h-12 rounded-full border-2 border-red-500 bg-red-50 text-base font-bold text-red-600 hover:bg-red-100 disabled:opacity-60">
+            <button type="button" disabled={busy} onClick={() => setMode(null)} className="h-11 rounded-full border border-zinc-800 bg-white text-sm font-semibold text-zinc-300 transition-colors hover:bg-zinc-950 disabled:opacity-60">
               {t("Cancel")}
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={() => void run(() => onPay({ amount, date, mode: how, remark: remark.trim() }))}
-              className="flex h-12 items-center justify-center gap-2 rounded-full bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="flex h-12 items-center justify-center gap-2 rounded-full text-sm font-semibold bg-gradient-to-b from-[#34d399] to-[#059669] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(5,150,105,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
             >
               {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-5 w-5" aria-hidden="true" />} {t("Mark bill paid")}
             </button>
