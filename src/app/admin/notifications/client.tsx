@@ -69,13 +69,21 @@ export function NotificationsClient({ initial }: { initial: NotificationTimers }
       {msg && (
         <div
           role={msg.tone === "error" ? "alert" : "status"}
+          // A compact white card (not a full-width tinted strip): coloured icon tile + message
           className={cn(
-            "flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm",
-            msg.tone === "error" ? "border-red-500/20 bg-red-500/10 text-red-500" : "border-emerald-500/20 bg-emerald-500/10 text-emerald-600"
+            "flex w-fit max-w-full items-center gap-3 rounded-2xl border bg-white py-2.5 pl-2.5 pr-5 text-sm shadow-[0_12px_28px_-18px_rgba(16,24,40,0.35)] animate-in fade-in-0 slide-in-from-top-2 duration-200",
+            msg.tone === "error" ? "border-red-500/20 text-red-600" : "border-emerald-500/20 text-emerald-700"
           )}
         >
-          {msg.tone === "error" ? <TriangleAlert className="h-4 w-4" /> : <Check className="h-4 w-4" />}
-          <span className="font-medium">{msg.text}</span>
+          <span
+            className={cn(
+              "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white",
+              msg.tone === "error" ? "bg-gradient-to-b from-[#ff6b5e] to-[#d92d20]" : "bg-gradient-to-b from-[#34d399] to-[#059669]"
+            )}
+          >
+            {msg.tone === "error" ? <TriangleAlert className="h-4 w-4" /> : <Check className="h-4 w-4" />}
+          </span>
+          <span className="font-semibold">{msg.text}</span>
         </div>
       )}
 

@@ -282,9 +282,11 @@ html.security-text .glass:not(.loading-pill) {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 2px;
-  background: linear-gradient(90deg, #f2492f, #b82c18);
-  opacity: 0.55;
+  height: 3px;
+  border-radius: 0 3px 3px 0;
+  /* the message colour (green for saved, red for errors…), not always coral */
+  background: currentColor;
+  opacity: 0.35;
   transform-origin: left center;
   transform: scaleX(1);
   pointer-events: none;
