@@ -301,7 +301,7 @@ export function DashboardLayout({
         <div
           aria-hidden="true"
           className={cn(
-            "fixed inset-0 z-40 bg-black/30 transition-opacity duration-300 ease-out lg:hidden",
+            "fixed inset-0 z-40 bg-black/30 transition-opacity duration-200 ease-out lg:hidden",
             sidebarOpen ? "opacity-100" : "pointer-events-none opacity-0"
           )}
           onClick={() => setSidebarOpen(false)}
@@ -313,7 +313,7 @@ export function DashboardLayout({
         <aside
           className={cn(
             // Solid (not frosted): it slides over the page, where a blur would cost the most
-            "fixed inset-y-0 left-0 z-50 flex flex-col glass-solid duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] lg:duration-[500ms]",
+            "fixed inset-y-0 left-0 z-50 flex flex-col glass-solid duration-200 ease-out lg:duration-[500ms] lg:ease-[cubic-bezier(0.22,0.61,0.36,1)]",
             // Phones: the drawer slides on the graphics card (its own layer, ready before the tap)
             "max-lg:will-change-transform",
             motionReady && "transition-[translate,width]",
