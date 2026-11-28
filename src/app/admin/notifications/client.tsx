@@ -20,9 +20,10 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 /** One setting: coral icon tile, a one-line name, its control on the right */
-function Row({ icon: Icon, label, children, dim }: { icon: LucideIcon; label: string; children: React.ReactNode; dim?: boolean }) {
+function Row({ icon: Icon, label, children, dim, inline }: { icon: LucideIcon; label: string; children: React.ReactNode; dim?: boolean; inline?: boolean }) {
   return (
-    <div className={cn("flex flex-col gap-3 px-5 py-4 @[28rem]:flex-row @[28rem]:items-center", dim && "opacity-50")}>
+    // A switch (inline) always sits on the right of its name; wider controls drop under it in a narrow card
+    <div className={cn("flex gap-3 px-5 py-4", inline ? "flex-row items-center" : "flex-col @[28rem]:flex-row @[28rem]:items-center", dim && "opacity-50")}>
       <span className="flex min-w-0 flex-1 items-center gap-3">
         <span className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl">
           <Icon className="h-[18px] w-[18px]" />
@@ -78,7 +79,7 @@ export function NotificationsClient({ initial }: { initial: NotificationTimers }
         </div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
       <section className="space-y-3">
         <SectionLabel>{t("Visitors")}</SectionLabel>
         <Card>
@@ -122,7 +123,7 @@ export function NotificationsClient({ initial }: { initial: NotificationTimers }
         <SectionLabel>{t("Summaries")}</SectionLabel>
         <Card>
           <CardContent className="@container divide-y divide-zinc-800/70 p-0">
-            <Row icon={CalendarClock} label={t("Morning summary")}>
+            <Row icon={CalendarClock} label={t("Morning summary")} inline>
               <Switch on={v.summariesOn} onChange={(x) => setV({ ...v, summariesOn: x })} label={t("Morning summary")} />
             </Row>
             <Row icon={BellRing} label={t("Send at")} dim={!v.summariesOn}>
@@ -130,7 +131,7 @@ export function NotificationsClient({ initial }: { initial: NotificationTimers }
                 <Time12Input value={v.summaryTime} onChange={(x) => setV({ ...v, summaryTime: x || v.summaryTime })} required />
               </div>
             </Row>
-            <Row icon={Users} label={t("Mentee alerts")}>
+            <Row icon={Users} label={t("Mentee alerts")} inline>
               <Switch on={v.menteeAlertsOn} onChange={(x) => setV({ ...v, menteeAlertsOn: x })} label={t("Mentee alerts")} />
             </Row>
           </CardContent>
