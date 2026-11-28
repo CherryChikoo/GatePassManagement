@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { RecordPopup } from "@/components/registers/register-pages";
 import { BadgeCheck, ChevronRight, HardHat, Users, Wallet } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { StatCard } from "@/components/ui/primitives";
@@ -24,7 +24,9 @@ const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kol
 type Book = "ALL" | (typeof COOLIE_BOOKS)[number];
 type State = "ALL" | "UNPAID" | "PAID";
 
-export function CooliePaymentsView({ canPay }: { canPay: boolean }) {
+export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: string }) {
+  // A tapped row opens its record right here (pop-up), not the whole book
+  const [openRecord, setOpenRecord] = useState<{ key: string; id: string; date: string } | null>(null);
   const t = useT();
   const [date, setDate] = useState(today);
   const [book, setBook] = useState<Book>("ALL");
@@ -52,6 +54,9 @@ export function CooliePaymentsView({ canPay }: { canPay: boolean }) {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 sm:space-y-6">
+      {openRecord && (
+        <RecordPopup registerKey={openRecord.key} id={openRecord.id} date={openRecord.date} estateRole={role} onClose={() => setOpenRecord(null)} />
+      )}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Coolie payments")}</h1>
         <label className="block space-y-1">
@@ -128,9 +133,10 @@ export function CooliePaymentsView({ canPay }: { canPay: boolean }) {
             const def = REGISTER_BY_KEY[r.book as RegisterKey];
             return (
               <li key={`${r.entryId}-${r.index}`}>
-                <Link
-                  href={`/estate/registers/${slugForKey(r.book)}?date=${date}&record=${r.entryId}`}
-                  className="glass-card group flex items-center gap-3 rounded-3xl p-4 transition-transform duration-200 active:scale-[0.99] sm:gap-4 sm:p-5"
+                <button
+                  type="button"
+                  onClick={() => setOpenRecord({ key: r.book, id: r.entryId, date: date })}
+                  className="w-full text-left glass-card group flex items-center gap-3 rounded-3xl p-4 transition-transform duration-200 active:scale-[0.99] sm:gap-4 sm:p-5"
                 >
                   <span className="icon-tile flex h-11 min-w-11 shrink-0 items-center justify-center rounded-2xl px-2 text-base font-bold tabular-nums">
                     {r.no ?? <HardHat className="h-5 w-5" aria-hidden="true" />}
@@ -157,7 +163,7 @@ export function CooliePaymentsView({ canPay }: { canPay: boolean }) {
                     </span>
                   )}
                   <ChevronRight className="h-5 w-5 shrink-0 text-orange-500 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
-                </Link>
+                </button>
               </li>
             );
           })}

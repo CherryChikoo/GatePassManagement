@@ -768,3 +768,36 @@ export function RegisterPage({
     </div>
   );
 }
+
+/**
+ * One record of a book as a pop-up, opened right where the person is (Bills, Coolie payments):
+ * the same record view and actions as inside the book, without leaving the screen.
+ */
+export function RecordPopup({
+  registerKey,
+  id,
+  date,
+  estateRole,
+  onClose,
+}: {
+  registerKey: string;
+  id: string;
+  date: string;
+  estateRole?: string;
+  onClose: () => void;
+}) {
+  const def = REGISTER_BY_KEY[registerKey as RegisterKey];
+  if (!def || !isEntryRegister(def)) return null;
+  return (
+    <EntryRegisterView
+      key={id}
+      def={def}
+      canCreate={false}
+      canVerify
+      canEstateEdit
+      canCoolieOut={estateRole !== "CIVIL_SUPERVISOR"}
+      canCooliePay={estateRole === "CIVIL_ENGINEER"}
+      single={{ id, date, onClose }}
+    />
+  );
+}

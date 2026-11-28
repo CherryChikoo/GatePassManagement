@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { RecordPopup } from "@/components/registers/register-pages";
 import { BadgeCheck, ChevronRight, FileX, Paperclip, Receipt } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { StatCard } from "@/components/ui/primitives";
@@ -24,7 +24,9 @@ const TABS: { state: BillState; title: string; icon: React.ReactNode }[] = [
   { state: "PAID", title: "Paid", icon: <BadgeCheck /> },
 ];
 
-export function BillsView() {
+export function BillsView({ role }: { role?: string }) {
+  // A tapped row opens its record right here (pop-up), not the whole book
+  const [openRecord, setOpenRecord] = useState<{ key: string; id: string; date: string } | null>(null);
   const t = useT();
   const [state, setState] = useState<BillState>("NONE");
   const [page, setPage] = useState(1);
@@ -42,6 +44,9 @@ export function BillsView() {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 sm:space-y-6">
+      {openRecord && (
+        <RecordPopup registerKey={openRecord.key} id={openRecord.id} date={openRecord.date} estateRole={role} onClose={() => setOpenRecord(null)} />
+      )}
       <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Bills")}</h1>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4" role="tablist">
@@ -79,9 +84,10 @@ export function BillsView() {
             const amount = money(r.state === "PAID" ? r.paidAmount ?? r.billAmount : r.billAmount);
             return (
               <li key={r.id}>
-                <Link
-                  href={`/estate/registers/${slugForKey(r.register)}?date=${r.day}&record=${r.id}`}
-                  className="glass-card group flex items-center gap-3 rounded-3xl p-4 transition-transform duration-200 active:scale-[0.99] sm:gap-4 sm:p-5"
+                <button
+                  type="button"
+                  onClick={() => setOpenRecord({ key: r.register, id: r.id, date: r.day })}
+                  className="w-full text-left glass-card group flex items-center gap-3 rounded-3xl p-4 transition-transform duration-200 active:scale-[0.99] sm:gap-4 sm:p-5"
                 >
                   <span className="icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
                     <Receipt className="h-5 w-5" aria-hidden="true" />
@@ -95,7 +101,7 @@ export function BillsView() {
                   </span>
                   {amount && <span className="shrink-0 text-lg font-semibold tabular-nums text-zinc-100">{amount}</span>}
                   <ChevronRight className="h-5 w-5 shrink-0 text-orange-500 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
-                </Link>
+                </button>
               </li>
             );
           })}

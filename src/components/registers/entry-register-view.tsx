@@ -97,6 +97,7 @@ export function EntryRegisterView({
   canCooliePay = false,
   insideOnly = false,
   onInsideTotal,
+  single,
 }: {
   def: EntryRegister;
   canCreate: boolean;
@@ -122,9 +123,11 @@ export function EntryRegisterView({
   insideOnly?: boolean;
   /** Inside now: how many are inside (the screen's title count), after every load */
   onInsideTotal?: (total: number) => void;
+  /** Just one record as a pop-up (from the Bills / Coolie payments lists): no list is shown */
+  single?: { id: string; date: string; onClose: () => void };
 }) {
   const t = useT();
-  const filters = useRegisterFilters();
+  const filters = useRegisterFilters(single?.date);
   const [data, setData] = useState<{ entries: Entry[]; total: number; pageSize: number; canOverrideVisit?: boolean } | null>(null);
   const insideTotal = insideOnly ? data?.total : undefined;
   useEffect(() => {
@@ -146,7 +149,9 @@ export function EntryRegisterView({
   // Opened with ?record=<id> (from the Bills / Coolie payments lists): that record opens by itself
   const wantRecord = useRef<string | null>(null);
   useEffect(() => {
-    wantRecord.current = new URLSearchParams(window.location.search).get("record");
+    wantRecord.current = single?.id ?? new URLSearchParams(window.location.search).get("record");
+    // Once, on open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // ...as soon as the day's list holds it (first load included)
   useEffect(() => {
@@ -682,6 +687,16 @@ export function EntryRegisterView({
 
   return (
     <div className="space-y-4">
+      {/* Just one record: a small loading pop-up until it arrives */}
+      {single && !selected && mode === null && (
+        <Modal open onClose={single.onClose} title={def.title} className="max-w-md">
+          <p className="flex items-center justify-center gap-2 py-8 text-sm text-zinc-500">
+            <Loader2 className="h-4 w-4 animate-spin" /> {t("Loading…")}
+          </p>
+        </Modal>
+      )}
+      {!single && (
+      <>
       {!insideOnly && (
       <RegisterToolbar
         filters={filters}
@@ -986,10 +1001,16 @@ export function EntryRegisterView({
 
       {data && <PagerBar page={filters.page} pageSize={data.pageSize} total={data.total} onPageChange={filters.setPage} itemLabel={t("records")} />}
 
+      </>
+      )}
+
       {/* Details */}
       <Modal
         open={!!selected && mode === null}
-        onClose={() => setSelected(null)}
+        onClose={() => {
+          setSelected(null);
+          single?.onClose();
+        }}
         title={def.title}
         className="max-w-2xl md:max-w-[min(92vw,1000px)] border-2 border-orange-500/80"
         frosted

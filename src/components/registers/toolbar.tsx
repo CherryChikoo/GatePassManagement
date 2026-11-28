@@ -10,8 +10,8 @@ import { istDateString } from "@/lib/time/ist";
 export type RegisterFilters = ReturnType<typeof useRegisterFilters>;
 
 /** Date (default today, or all dates), debounced search and page. */
-export function useRegisterFilters() {
-  const [date, setDateState] = useState(() => istDateString());
+export function useRegisterFilters(initialDate?: string) {
+  const [date, setDateState] = useState(() => initialDate ?? istDateString());
   const [allDates, setAllDatesState] = useState(false);
   const [qInput, setQInput] = useState("");
   const [q, setQ] = useState("");
