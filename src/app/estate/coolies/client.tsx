@@ -130,8 +130,13 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
       )}
       {ok?.cut && <p className="rounded-2xl bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-700">{t("This day has very many entries; only the first ones are shown.")}</p>}
 
-      <div ref={listRef} className="scroll-mt-4 space-y-5 sm:space-y-6" aria-busy={kept.stale}>
-      {kept.stale && <Loader2 className="mx-auto h-5 w-5 animate-spin text-orange-500" aria-label={t("Loading…")} />}
+      <div ref={listRef} className="relative scroll-mt-4 space-y-5 sm:space-y-6" aria-busy={kept.stale}>
+      {/* Refreshing: a small floating sign (it never pushes the list down) */}
+      {kept.stale && (
+        <span className="absolute -top-3 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-card">
+          <Loader2 className="h-4 w-4 animate-spin text-orange-500" aria-label={t("Loading…")} />
+        </span>
+      )}
       {ok && shown.length === 0 && <p className="glass-card rounded-3xl px-5 py-8 text-center text-base font-medium text-zinc-400">{t("No coolies here.")}</p>}
 
       {pageRows.length > 0 && (

@@ -79,9 +79,9 @@ export function BillsView({ role }: { role?: string }) {
                 setState(tab.state);
                 setPage(1);
               }}
-              className={cn("min-w-0 rounded-3xl text-left transition-transform active:scale-[0.98]", on && "ring-2 ring-orange-500 ring-offset-2 ring-offset-transparent")}
+              className={cn("min-w-0 rounded-3xl text-left transition-transform active:scale-[0.98]", on && "ring-2 ring-orange-500/60 ring-offset-2 ring-offset-zinc-950")}
             >
-              <StatCard title={t(tab.title)} value={ok ? ok.counts[tab.state] : 0} icon={tab.icon} tone={tab.state === "NONE" ? "waiting" : tab.state === "UNPAID" ? "info" : "done"} />
+              <StatCard title={t(tab.title)} value={ok ? ok.counts[tab.state] : "…"} icon={tab.icon} tone={tab.state === "NONE" ? "waiting" : tab.state === "UNPAID" ? "info" : "done"} />
             </button>
           );
         })}
@@ -90,8 +90,13 @@ export function BillsView({ role }: { role?: string }) {
       {error && !kept.shown && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>}
       {kept.shown && "error" in kept.shown && !kept.stale && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>}
 
-      <div ref={listRef} className="scroll-mt-4 space-y-5 sm:space-y-6" aria-busy={kept.stale}>
-      {kept.stale && <Loader2 className="mx-auto h-5 w-5 animate-spin text-orange-500" aria-label={t("Loading…")} />}
+      <div ref={listRef} className="relative scroll-mt-4 space-y-5 sm:space-y-6" aria-busy={kept.stale}>
+      {/* Refreshing: a small floating sign (it never pushes the list down) */}
+      {kept.stale && (
+        <span className="absolute -top-3 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-card">
+          <Loader2 className="h-4 w-4 animate-spin text-orange-500" aria-label={t("Loading…")} />
+        </span>
+      )}
       {ok && ok.rows.length === 0 && (
         <p className="glass-card rounded-3xl px-5 py-8 text-center text-base font-medium text-zinc-400">{t("No records here.")}</p>
       )}

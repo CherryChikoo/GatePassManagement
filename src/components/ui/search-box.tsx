@@ -51,7 +51,7 @@ export function ToolbarDate({ value, onChange, max, allowAll }: { value: string;
           if (!v && !allowAll) return;
           onChange(v);
         }}
-        className={cn("h-12 min-w-0 flex-1 sm:h-12 lg:w-56 lg:flex-none", allowAll && value && "pr-20")}
+        className={cn("h-12 min-w-0 flex-1 rounded-full! border-zinc-800! bg-zinc-900! sm:h-12 lg:w-56 lg:flex-none", allowAll && value && "pr-20")}
       />
       {/* A day is chosen: a small ✕ inside the box goes back to all dates */}
       {allowAll && value && (
