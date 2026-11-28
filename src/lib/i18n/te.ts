@@ -1975,4 +1975,5 @@ export const te: Record<string, string> = {
   Book: "పుస్తకం",
   "Came on": "వచ్చిన సమయం",
   Amount: "మొత్తం",
+  "See finished vehicles": "పూర్తైన వాహనాలు చూడండి",
 };

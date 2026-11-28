@@ -93,7 +93,13 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
         <StatCard title={t("Finished, not paid")} value={ok ? ok.counts.unpaid : 0} icon={<Wallet />} tone="waiting" />
       </div>
 
-      <div role="tablist" className="flex w-full sm:w-fit gap-1 overflow-x-auto rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] scrollbar-none">
+      <div role="tablist" className="relative isolate grid w-full grid-cols-2 gap-1.5 rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] sm:w-[380px]">
+        {/* The red-orange pill slides under the chosen tab */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-1.5 left-1.5 top-1.5 -z-10 w-[calc((100%-18px)/2)] rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+          style={{ transform: view === "working" ? "translateX(0)" : "translateX(calc(100% + 6px))" }}
+        />
         {([
           ["working", t("Working now"), ok?.counts.working],
           ["finished", t("Finished"), ok?.total],
@@ -103,15 +109,11 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
             type="button"
             role="tab"
             aria-selected={view === key}
-            onClick={() => {
-              setTab(key);
-              setPage(1);
-            }}
+            // Only the view changes (both lists are already loaded): no reload, no spinner
+            onClick={() => setTab(key)}
             className={cn(
-              "h-10 flex-1 shrink-0 whitespace-nowrap rounded-full px-5 text-sm font-semibold transition-[background-color,color,box-shadow] sm:flex-none",
-              view === key
-                ? "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)]"
-                : "text-zinc-400 hover:bg-orange-500/5 hover:text-zinc-100"
+              "h-10 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors duration-300",
+              view === key ? "text-white" : "text-zinc-400 hover:text-zinc-100"
             )}
           >
             {title} · {n ?? 0}
@@ -124,11 +126,31 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
       ) : null}
       {error && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-medium text-red-600">{registerMessage(t, error)}</p>}
 
-      <div ref={listRef} className="scroll-mt-4 space-y-3" aria-busy={kept.stale}>
-      {kept.stale && <Loader2 className="mx-auto h-5 w-5 animate-spin text-orange-500" aria-label={t("Loading…")} />}
+      <div ref={listRef} className="relative scroll-mt-4 space-y-3" aria-busy={kept.stale}>
+      {kept.stale && (
+        <span className="absolute -top-3 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-card">
+          <Loader2 className="h-4 w-4 animate-spin text-orange-500" aria-label={t("Loading…")} />
+        </span>
+      )}
       {view === "working" && (
       <section className="space-y-3">
-        {ok && ok.working.length === 0 && <p className="glass-card rounded-3xl px-5 py-8 text-center text-base font-medium text-zinc-400">{t("No vehicle is working now.")}</p>}
+        {ok && ok.working.length === 0 && (
+          <div className="glass-card flex flex-col items-center gap-3 rounded-3xl px-5 py-10 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-500">
+              <Truck className="h-7 w-7" aria-hidden="true" />
+            </span>
+            <p className="text-base font-semibold text-zinc-100">{t("No vehicle is working now.")}</p>
+            {ok.total > 0 && (
+              <button
+                type="button"
+                onClick={() => setTab("finished")}
+                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-orange-500/25 bg-orange-500/5 px-4 text-sm font-semibold text-orange-600 transition-colors hover:bg-orange-500/10"
+              >
+                {t("See finished vehicles")} <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
           {ok?.working.map((row) => {
             const st = vehicleState(row.src, row.events, now);
