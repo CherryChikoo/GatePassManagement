@@ -1229,6 +1229,12 @@ const ROLE_TAG: Record<string, string> = {
   CIVIL_SUPERVISOR: "Civil Supervisor",
 };
 
+/** "Verified by Civil Engineer" / "Verified by Estate Manager" / "Verified by Admin": who really verified */
+function verifiedText(t: Translate, role: string): string {
+  const who = role === "CIVIL_ENGINEER" ? "Civil Engineer" : role === "ADMIN" ? "Admin" : "Estate Manager";
+  return t(`Verified by ${who}`);
+}
+
 /** One photo, or several side by side (e.g. the stock photos) */
 function RegisterPhotos({ value, small = false }: { value: unknown; small?: boolean }) {
   const list = photoList(value);
@@ -1937,7 +1943,7 @@ function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep &
       if (m && dir === "OUT") return { text: t("{side} recorded", { side: t(m.out.label) }), ...OUT };
       return { text: t("Recorded"), tone: "bg-orange-500/10 text-orange-700", icon: FilePlus2 };
     }
-    if (step.kind === "VERIFICATION") return { text: t("Verified by Estate Manager"), tone: "bg-emerald-600 text-white", icon: ShieldCheck };
+    if (step.kind === "VERIFICATION") return { text: verifiedText(t, step.recordedByRole), tone: "bg-emerald-600 text-white", icon: ShieldCheck };
     if (step.kind === "CORRECTION") return { text: t("Correction"), tone: "bg-amber-500/15 text-amber-700", icon: PencilLine };
     // Labour books: a group went out (the last group also records the Out time)
     if (m && Array.isArray(step.data?.exits) && step.data.exits.length) {
@@ -2156,7 +2162,7 @@ function VerifyChip({ entry }: { entry: Entry }) {
   const v = verificationOf(entry);
   return v ? (
     <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 py-1 text-sm font-bold text-white shadow-sm">
-      <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" /> {t("Verified by Estate Manager")}
+      <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" /> {verifiedText(t, v.recordedByRole)}
     </span>
   ) : (
     <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-sm font-semibold text-amber-700">
@@ -2176,7 +2182,7 @@ function VerificationCard({ entry, onVerify }: { entry: Entry; onVerify?: () => 
       <section className="flex items-start gap-3 rounded-2xl border-[1.5px] border-emerald-500/40 bg-emerald-500/10 px-4 py-3 shadow-card">
         <ShieldCheck className="mt-0.5 h-7 w-7 shrink-0 text-emerald-600" aria-hidden="true" />
         <div className="min-w-0">
-          <p className="text-base font-bold text-emerald-800">{t("Verified by Estate Manager")}</p>
+          <p className="text-base font-bold text-emerald-800">{verifiedText(t, v.recordedByRole)}</p>
           <p className="text-sm font-medium text-emerald-700">
             {v.recordedByName} · {formatInstant(v.createdAt)}
           </p>

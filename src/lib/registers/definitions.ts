@@ -284,21 +284,22 @@ export const ADD_LATER_ROLES: readonly string[] = ["ESTATE_MANAGER", "CIVIL_ENGI
 export const CHECKER_ROLES = ["ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR"] as const;
 export const isChecker = (role: string) => (CHECKER_ROLES as readonly string[]).includes(role);
 
+/** The Civil Engineer login is live: Admin can make the account; it sees every estate book, like the Estate Manager */
+export const CIVIL_ENGINEER_LIVE = true;
+
 /**
- * Civil logins are on hold (their requirements come first). Until this is
- * true the Estate Manager keeps every book, Siros stock included, and the
- * Civil roles cannot be chosen when making an account.
+ * The Civil Supervisor login stays on hold (no new powers, cannot be chosen
+ * when making an account). Switch to true when its requirements are known.
  */
-export const CIVIL_LIVE = false;
+export const CIVIL_SUPERVISOR_LIVE = false;
 
 /** Siros stock bills: checked by the Civil Engineer (or the Civil Supervisor when the engineer is not there) */
 export const CIVIL_BOOKS: readonly string[] = ["SIROS_STOCK"];
 
-/** The books a login checks: Civil → Siros stock; Estate Manager → the rest; Admin → all */
+/** The books a login checks: Civil Engineer, Estate Manager and Admin → every estate book; Civil Supervisor (on hold) → Siros stock */
 export function checkerBooks(role: string): readonly string[] {
-  if (role === "CIVIL_ENGINEER" || role === "CIVIL_SUPERVISOR") return CIVIL_BOOKS;
-  if (role === "ESTATE_MANAGER") return CIVIL_LIVE ? ESTATE_BOOKS.filter((k) => !CIVIL_BOOKS.includes(k)) : ESTATE_BOOKS;
-  if (role === "ADMIN") return ESTATE_BOOKS;
+  if (role === "CIVIL_SUPERVISOR") return CIVIL_BOOKS;
+  if (role === "CIVIL_ENGINEER" || role === "ESTATE_MANAGER" || role === "ADMIN") return ESTATE_BOOKS;
   return [];
 }
 

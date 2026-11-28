@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell, CheckCircle2, ChevronRight, Clock, X } from "lucide-react";
+import { GreetingHero } from "@/components/dashboard/greeting-hero";
 import { useT } from "@/components/providers/language-provider";
 import { REGISTER_ICON } from "@/components/registers/register-pages";
 import { slugForKey } from "@/lib/registers/custom";
@@ -17,13 +18,13 @@ type Counts = { success?: true; counts?: Record<string, number>; books?: string[
 // Any save in one of the books (by Security) or a verification refreshes the counts
 const LIVE = [...ESTATE_BOOKS.map((k) => `reg:${k}`), "estate"];
 
-export function EstateHome() {
+export function EstateHome({ name }: { name: string }) {
   const t = useT();
   const { data, error } = useGateData<Counts>("estate-counts", () => callGate("getEstateCounts", [], 15_000) as Promise<Counts>, LIVE);
   // Keeps the live connection open on this screen (the counts refresh by themselves)
   useLiveTopics(LIVE, () => {});
   const counts = data?.counts ?? {};
-  // The books this login checks (Siros stock for Civil; the rest for the Estate Manager)
+  // The books this login checks (every estate book, for the Estate Manager and the Civil Engineer)
   const books = data?.books ?? [];
   const total = books.reduce((n, k) => n + (counts[k] ?? 0), 0);
 
@@ -43,6 +44,8 @@ export function EstateHome() {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 sm:space-y-6">
+      <GreetingHero name={name} />
+
       {/* Title, with the total still to verify */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Books to verify")}</h1>

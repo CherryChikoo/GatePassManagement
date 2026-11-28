@@ -52,7 +52,7 @@ import { PagerBar } from "@/components/ui/pager-bar";
 import { dt, PersonCell, RowActions, IconAction } from "@/components/ui/data-table";
 import { getDepartmentCode, getDepartmentFullName } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import { CIVIL_LIVE } from "@/lib/registers/definitions";
+import { CIVIL_ENGINEER_LIVE, CIVIL_SUPERVISOR_LIVE } from "@/lib/registers/definitions";
 
 interface Props {
   user: { name: string; email: string; role: string };
@@ -262,7 +262,7 @@ export function UserManagementClient({
     setAssigning(false);
   }
 
-  const ROLES = ["STUDENT", "FACULTY", "FACULTY_ADMIN", "DIRECTOR", "DEAN", "WARDEN", "SECURITY", "SECURITY_SUPERVISOR", "ESTATE_MANAGER", ...(CIVIL_LIVE ? ["CIVIL_ENGINEER", "CIVIL_SUPERVISOR"] : []), "ADMIN"];
+  const ROLES = ["STUDENT", "FACULTY", "FACULTY_ADMIN", "DIRECTOR", "DEAN", "WARDEN", "SECURITY", "SECURITY_SUPERVISOR", "ESTATE_MANAGER", ...(CIVIL_ENGINEER_LIVE ? ["CIVIL_ENGINEER"] : []), ...(CIVIL_SUPERVISOR_LIVE ? ["CIVIL_SUPERVISOR"] : []), "ADMIN"];
 
   const filteredUsers = usersData.users.filter((u: any) => {
     const q = searchQuery.toLowerCase().trim();
