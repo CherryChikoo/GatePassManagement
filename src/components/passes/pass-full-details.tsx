@@ -8,6 +8,7 @@ import { formatDateTime } from "@/lib/utils";
 import { facultyRequestTypeLabel } from "@/lib/registers/definitions";
 import { getPassFullDetails } from "@/server/actions/pass-details";
 import { studyLabel } from "@/lib/students/study";
+import { ZoomablePhoto } from "@/components/ui/zoomable-photo";
 
 type Details = Exclude<Awaited<ReturnType<typeof getPassFullDetails>>, { error: string }>;
 
@@ -266,7 +267,7 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
               <li key={m.id} className="flex items-start gap-3 rounded-2xl bg-zinc-950 p-3">
                 {m.photoUrl ? (
                    
-                  <img src={m.photoUrl} alt="" width={80} height={80} loading="lazy" decoding="async" className="h-20 w-20 shrink-0 rounded-xl border border-zinc-800 object-cover" />
+                  <ZoomablePhoto src={m.photoUrl} alt={m.type === "EXIT" ? t("Exit") : t("Entry")} className="h-20 w-20 shrink-0 rounded-xl border border-zinc-800 object-cover" />
                 ) : (
                   <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${m.type === "EXIT" ? "bg-sky-500/10 text-sky-500" : "bg-emerald-500/10 text-emerald-500"}`}>
                     {m.type === "EXIT" ? <LogOut className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}

@@ -508,7 +508,15 @@ export function Modal({ open, onClose, title, children, className, scrollTopKey,
             )}
           </div>
         )}
-        <div ref={bodyRef} className="min-h-0 flex-1 p-4 sm:p-6 overflow-y-auto overscroll-contain min-w-0 scroll-pb-32">{children}</div>
+        {/* The scrolling area is solid (same colour as the popup) and its own GPU layer: a see-through
+            scroller can not be scrolled on the graphics card, so every scroll step repainted all of its
+            content (tiles, shadows, photos) on the main processor — the lag in long popups */}
+        <div
+          ref={bodyRef}
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-b-3xl bg-inherit p-4 scroll-pb-32 will-change-scroll sm:p-6"
+        >
+          {children}
+        </div>
       </div>
     </div>,
     document.body
