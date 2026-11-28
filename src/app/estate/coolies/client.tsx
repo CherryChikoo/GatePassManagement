@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { SearchBox } from "@/components/ui/search-box";
+import { useDebounced } from "@/hooks/use-paged-list";
 import { RecordPopup } from "@/components/registers/register-pages";
 import { BadgeCheck, ChevronRight, HardHat, Users, Wallet, CalendarDays } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
@@ -33,12 +35,17 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
   const [book, setBook] = useState<Book>("ALL");
   const [state, setState] = useState<State>("ALL");
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const q = useDebounced(search, 300).slice(0, 100).toLowerCase();
   const { data, error } = useGateData<CoolieDay>(`estate-coolies|${date}`, () => callGate("getCoolieDay", [date], 15_000) as Promise<CoolieDay>, LIVE);
   // Keeps the live connection open on this screen (the day refreshes by itself)
   useLiveTopics(LIVE, () => {});
   const ok = data && "success" in data ? data : null;
 
-  const inBook = ok ? ok.rows.filter((r) => book === "ALL" || r.book === book) : [];
+  const found = ok && q
+    ? ok.rows.filter((r) => [r.no, r.name, r.contractor, REGISTER_BY_KEY[r.book as RegisterKey]?.title].some((v) => v && v.toLowerCase().includes(q)))
+    : ok?.rows ?? [];
+  const inBook = found.filter((r) => book === "ALL" || r.book === book);
   const paidCount = inBook.filter((r) => r.paid).length;
   const shown = inBook.filter((r) => state === "ALL" || (state === "PAID") === !!r.paid);
   const pageRows = shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -60,6 +67,7 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
       )}
       {/* Title, then one bar: the books as a segmented switch and the day picker on the right */}
       <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Coolie payments")}</h1>
+      <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search coolies…")} />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <div role="tablist" className="flex w-full gap-1 overflow-x-auto rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] scrollbar-none lg:w-auto">
         {bookTabs.map((b) => {

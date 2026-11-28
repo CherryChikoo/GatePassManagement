@@ -1763,7 +1763,8 @@ export type VehicleBoard =
  * and the finished ones (last 60 days) one page at a time. The browser works out
  * the live timers from the times and events (no polling).
  */
-export async function getVehicleBoard(pageParam?: number): Promise<VehicleBoard> {
+export async function getVehicleBoard(pageParam?: number, q?: string): Promise<VehicleBoard> {
+  const needle = (typeof q === "string" ? q.trim().slice(0, 100) : "").toLowerCase();
   const user = await requireRole(...VEHICLE_ROLES);
   const [def, access, rows] = await Promise.all([
     getEntryRegister(VEHICLE_BOOK),
@@ -1789,12 +1790,13 @@ export async function getVehicleBoard(pageParam?: number): Promise<VehicleBoard>
     if (!state) continue;
     const photo = Array.isArray(current.vehiclePhoto) ? str(current.vehiclePhoto[0]) : str(current.vehiclePhoto);
     const row: VehicleRow = { id: r.id, number: str(current.vehicleNumber), details: str(current.vehicleDetails), workArea: str(current.workArea), photo, src, events };
+    const hit = !needle || [row.number, row.details, row.workArea].some((v) => v && v.toLowerCase().includes(needle));
     if (state.endAt === null) {
-      working.push(row);
+      if (hit) working.push(row);
       counts.working++;
       if (state.missing.length) counts.photoDue++;
     } else {
-      done.push(row);
+      if (hit) done.push(row);
       if (!state.paid) counts.unpaid++;
     }
   }
@@ -1830,7 +1832,8 @@ const BILL_SCAN_CAP = 800;
  * 120 days by where their bill stands, newest first, one page at a time. One
  * read of the latest correction per record; the three counts come from the same pass.
  */
-export async function listEstateBills(state: string, pageParam?: number): Promise<BillsPage> {
+export async function listEstateBills(state: string, pageParam?: number, q?: string): Promise<BillsPage> {
+  const needle = (typeof q === "string" ? q.trim().slice(0, 100) : "").toLowerCase();
   const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
   const want: BillState = state === "PAID" ? "PAID" : state === "UNPAID" ? "UNPAID" : "NONE";
   const books = BILL_BOOKS.filter((k) => checkerBooks(user.role).includes(k));
@@ -1860,6 +1863,10 @@ export async function listEstateBills(state: string, pageParam?: number): Promis
     if (s === "NONE" && cur.noBill !== true) continue;
     counts[s]++;
     if (s !== want) continue;
+    if (needle) {
+      const book = REGISTER_BY_KEY[r.register as RegisterKey]?.title ?? "";
+      if (![cur.itemName, cur.supplierName, cur.billNumber, book].some((v) => typeof v === "string" && v.toLowerCase().includes(needle))) continue;
+    }
     mine.push({
       id: r.id,
       register: r.register,

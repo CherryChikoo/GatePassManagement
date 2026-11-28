@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { SearchBox } from "@/components/ui/search-box";
+import { useDebounced } from "@/hooks/use-paged-list";
 import { RecordPopup } from "@/components/registers/register-pages";
 import { BadgeCheck, ChevronRight, FileX, Paperclip, Receipt, CalendarClock } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
@@ -30,7 +32,9 @@ export function BillsView({ role }: { role?: string }) {
   const t = useT();
   const [state, setState] = useState<BillState>("NONE");
   const [page, setPage] = useState(1);
-  const { data, error } = useGateData<BillsPage>(`estate-bills|${state}|${page}`, () => callGate("listEstateBills", [state, page], 15_000) as Promise<BillsPage>, LIVE);
+  const [search, setSearch] = useState("");
+  const q = useDebounced(search, 300).slice(0, 100);
+  const { data, error } = useGateData<BillsPage>(`estate-bills|${state}|${page}|${q}`, () => callGate("listEstateBills", [state, page, q], 15_000) as Promise<BillsPage>, LIVE);
   // Keeps the live connection open on this screen (the lists refresh by themselves)
   useLiveTopics(LIVE, () => {});
   const ok = data && "success" in data ? data : null;
@@ -48,6 +52,7 @@ export function BillsView({ role }: { role?: string }) {
         <RecordPopup registerKey={openRecord.key} id={openRecord.id} date={openRecord.date} estateRole={role} onClose={() => setOpenRecord(null)} />
       )}
       <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Bills")}</h1>
+      <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search bills…")} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4" role="tablist">
         {TABS.map((tab) => {

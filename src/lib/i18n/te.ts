@@ -471,6 +471,9 @@ export const te: Record<string, string> = {
   // ─── Security home, quick entry, scan, pager ──────────────
   Scan: "స్కాన్",
   "Search registers…": "రిజిస్టర్లను వెతకండి…",
+  "Search bills…": "బిల్లులను వెతకండి…",
+  "Search vehicles…": "వాహనాలను వెతకండి…",
+  "Search coolies…": "కూలీలను వెతకండి…",
   "Tap + to add an entry straight away, or open a register to see its records.":
     "వెంటనే నమోదు చేయడానికి + నొక్కండి, లేదా రికార్డులు చూడటానికి రిజిస్టర్‌ను తెరవండి.",
   "No register matches your search.": "మీ శోధనకు సరిపోయే రిజిస్టర్ లేదు.",
