@@ -2932,6 +2932,7 @@ function VerifyChip({ entry }: { entry: Entry }) {
 
 /** In the record: verified by whom and when — or "Not verified yet", with ✓ Verify for the Estate Manager */
 function VerificationCard({ entry, onVerify }: { entry: Entry; onVerify?: () => Promise<string | null> }) {
+  const securityView = useSecurityLook();
   const t = useT();
   const v = verificationOf(entry);
   const [busy, setBusy] = useState(false);
@@ -2946,6 +2947,38 @@ function VerificationCard({ entry, onVerify }: { entry: Entry; onVerify?: () => 
             {v.recordedByName} · {formatInstant(v.createdAt)}
           </p>
         </div>
+      </section>
+    );
+  }
+  if (!securityView) {
+    // Office logins: one premium row — status on the left, the green Verify button on the right
+    return (
+      <section className="space-y-2 rounded-3xl border border-amber-500/20 bg-white px-4 py-3.5 shadow-[0_12px_30px_-22px_rgba(16,24,40,0.35)] sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="flex items-center gap-2.5 text-[15px] font-semibold text-zinc-100">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600">
+              <Clock className="h-4 w-4" aria-hidden="true" />
+            </span>
+            {t("Not verified yet")}
+          </p>
+          {onVerify && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError(null);
+                const err = await onVerify();
+                setBusy(false);
+                if (err) setError(err);
+              }}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold disabled:opacity-60 bg-gradient-to-b from-[#34d399] to-[#059669] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(5,150,105,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} {t("Verify")}
+            </button>
+          )}
+        </div>
+        {error && <p role="alert" className="text-sm font-medium text-red-600">{registerMessage(t, error)}</p>}
       </section>
     );
   }

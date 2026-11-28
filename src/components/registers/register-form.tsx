@@ -1057,6 +1057,7 @@ export function MultiPhotoInput({
   /** Also offer "From device": pick image files already on the phone / computer (not only the camera) */
   gallery?: boolean;
 }) {
+  const securityLook = useSecurityLook();
   const t = useT();
   const galleryRef = useRef<HTMLInputElement>(null);
   // What was just taken, shown at once (saved paths from a kept draft show as "added")
@@ -1113,12 +1114,14 @@ export function MultiPhotoInput({
 
   const full = value.length + busy >= max;
   const empty = value.length === 0 && busy === 0;
+  // Office logins: the portal's premium look (Security tablets keep the big solid buttons)
+  const office = !securityLook;
   return (
-    <div className={cn("space-y-3", bare ? "px-3 py-3 sm:px-4" : "rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900 p-3")}>
+    <div className={cn("space-y-3", bare ? "px-3 py-3 sm:px-4" : office ? "rounded-2xl border border-zinc-800/80 bg-white p-3.5" : "rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900 p-3")}>
       {/* The name and count, and the button on the same line */}
       {/* Wraps on narrow screens, so the button is never cut off */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-base font-bold leading-snug text-zinc-100">
+        <p className={cn("flex min-w-0 flex-wrap items-baseline gap-x-1.5 leading-snug text-zinc-100", office ? "text-[15px] font-semibold" : "text-base font-bold")}>
           <span className="min-w-0 break-words">{t(label)}</span>
           {required && <span className="leading-none text-orange-500" aria-hidden="true">*</span>}
           <span
@@ -1136,7 +1139,12 @@ export function MultiPhotoInput({
             <button
               type="button"
               onClick={() => galleryRef.current?.click()}
-              className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border-2 border-orange-500 bg-orange-50 px-4 text-sm font-bold text-orange-700 transition-[background-color,transform] hover:bg-orange-100 active:scale-[0.97]"
+              className={cn(
+                "inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm transition-[background-color,transform] active:scale-[0.97]",
+                office
+                  ? "h-10 border border-zinc-800 bg-white font-semibold text-zinc-200 hover:border-orange-500/40 hover:text-orange-600 [&>svg]:text-orange-500"
+                  : "h-11 border-2 border-orange-500 bg-orange-50 font-bold text-orange-700 hover:bg-orange-100"
+              )}
             >
               <ImagePlus className="h-[18px] w-[18px]" aria-hidden="true" />
               {t("From device")}
@@ -1147,10 +1155,14 @@ export function MultiPhotoInput({
             id={id}
             onClick={openCamera}
             className={cn(
-              "inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-bold transition-[background-color,transform] active:scale-[0.97]",
-              empty
-                ? "bg-orange-600 text-white shadow-[0_6px_14px_-8px_rgba(207,62,37,0.7)] hover:bg-orange-700"
-                : "border-2 border-orange-500 bg-orange-50 text-orange-700 hover:bg-orange-100"
+              "inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm transition-[background-color,transform] active:scale-[0.97]",
+              office
+                ? empty
+                  ? "h-10 font-semibold bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
+                  : "h-10 border border-zinc-800 bg-white font-semibold text-zinc-200 hover:border-orange-500/40 hover:text-orange-600 [&>svg]:text-orange-500"
+                : empty
+                ? "h-11 font-bold bg-orange-600 text-white shadow-[0_6px_14px_-8px_rgba(207,62,37,0.7)] hover:bg-orange-700"
+                : "h-11 font-bold border-2 border-orange-500 bg-orange-50 text-orange-700 hover:bg-orange-100"
             )}
           >
             {empty ? <Camera className="h-[18px] w-[18px]" aria-hidden="true" /> : <Plus className="h-[18px] w-[18px]" aria-hidden="true" />}
