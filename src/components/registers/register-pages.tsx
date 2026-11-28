@@ -631,9 +631,12 @@ export function RegisterPage({
   viewer,
   canCreate,
   register,
+  estateRole,
 }: {
   registerKey: string;
   viewer: RegisterViewer;
+  /** The estate login's own role (Civil Engineer marks coolies paid; Estate Manager does not) */
+  estateRole?: string;
   /** May add entries (decided on the server, e.g. attendance = Head Security / Admin) */
   canCreate: boolean;
   /** The definition when it isn't built in (portal-created registers) */
@@ -727,6 +730,8 @@ export function RegisterPage({
           canVerify={viewer === "ESTATE_MANAGER"}
           canAddDetails={viewer !== "SECURITY" && viewer !== "ESTATE_MANAGER"}
           canEstateEdit={viewer === "ESTATE_MANAGER"}
+          canCoolieOut={(viewer === "ESTATE_MANAGER" && estateRole !== "CIVIL_SUPERVISOR") || viewer === "ADMIN"}
+          canCooliePay={estateRole === "CIVIL_ENGINEER" || viewer === "ADMIN"}
           insideOnly={insideView}
         />
         )}

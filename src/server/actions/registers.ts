@@ -26,11 +26,12 @@ import {
   ESTATE_CHANGE_HOURS,
   BILL_BOOKS,
   COOLIE_BOOKS,
-  isCoolieBook,
+  coolieListOfRow,
   BILL_PAY_MODES,
   billStateOf,
   type BillState,
 } from "@/lib/registers/definitions";
+import { PAYMENT_KIND, coolieSupplementPayments } from "@/lib/registers/coolie-pay";
 import { VEHICLE_BOOK, VEHICLE_KIND, vehicleEventsOf, vehicleState, type VehicleEvent, type VehicleSource, type VehicleState } from "@/lib/registers/work-vehicle";
 import {
   buildSearchText,
@@ -2372,4 +2373,217 @@ export async function getVehicleOptions(registerKey: string): Promise<VehicleOpt
     purposes: [...purposes.values()].slice(0, VEHICLE_OPTION_CAP),
     people: [],
   };
+}
+
+// ──────────────────────────────────────────────────────────────
+// Coolie books: a coolie goes out alone (CE / EM), coolie payments (CE), the day screen
+// ──────────────────────────────────────────────────────────────
+
+const COOLIE_OUT_ROLES = ["ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN"] as const;
+const COOLIE_PAY_ROLES = ["CIVIL_ENGINEER", "ADMIN"] as const;
+
+/** Whole numbers only, each once, within the coolies of the record */
+function cleanIndexes(v: unknown, count: number): number[] | null {
+  if (!Array.isArray(v)) return null;
+  const list = [...new Set(v.map(Number))];
+  if (list.length === 0 || list.length > 500 || list.some((i) => !Number.isInteger(i) || i < 0 || i >= count)) return null;
+  return list;
+}
+
+/**
+ * Civil Engineer / Estate Manager: mark one or more coolies Out now (they leave
+ * before the contractor). The remark is required; who and when are kept on the
+ * coolie's row and in the record history.
+ */
+export async function markCoolieOut(entryId: string, indexes: unknown, remark: unknown, clientToken: string) {
+  const user = await requireRole(...COOLIE_OUT_ROLES);
+  if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
+  if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
+  if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
+  const note = cleanRemark(remark);
+  if (!note) return { error: "Remark: enter why they go out now" };
+  if (note.length > 200) return { error: "Remark: at most 200 characters" };
+  try {
+    const res = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"register-entry:" + entryId}))`;
+      const original = await tx.registerEntry.findFirst({
+        where: { id: entryId, kind: "ORIGINAL" },
+        select: { id: true, register: true, data: true, entryDate: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+      });
+      if (!original || !COOLIE_BOOKS.includes(original.register) || !checkerBooks(user.role).includes(original.register)) return { error: "Record not found" };
+      const def = await getEntryRegister(original.register, tx);
+      if (!def) return { error: "Unknown register" };
+      const current = effectiveData(def, original.data as RegisterData, original.supplements);
+      const rows = Array.isArray(current.workers) ? current.workers.length : 0;
+      const picked = cleanIndexes(indexes, rows);
+      if (!picked) return { error: "Choose the coolies first" };
+      const checked = await validateCompletion(def, current, { groupMarks: { workers: picked }, workerRemark: note }, new Date(), user.name);
+      if ("error" in checked) return { error: checked.error === "Nothing selected to record" ? "These coolies are already out" : checked.error };
+      await tx.registerEntry.create({
+        data: {
+          register: def.key,
+          kind: "COMPLETION",
+          parentId: original.id,
+          entryDate: original.entryDate,
+          data: checked.data as Prisma.InputJsonValue,
+          reason: note,
+          clientToken,
+          ...(await recorderSnapshot(user)),
+        },
+      });
+      return { success: true as const, register: def.key };
+    });
+    if ("success" in res) revalidateRegisters(res.register);
+    return res;
+  } catch (err: any) {
+    if (err?.code === "P2002") return { success: true as const, duplicate: true };
+    console.error("[markCoolieOut] failed:", err?.message);
+    return { error: "Could not save. Please try again." };
+  }
+}
+
+/**
+ * Civil Engineer: mark coolies paid for this entry's day (amount optional, how
+ * it was paid, remark optional). One row per coolie, once per entry: a coolie
+ * already paid is refused (the row's own token is unique too).
+ */
+export async function markCooliesPaid(entryId: string, indexes: unknown, input: { amount?: unknown; mode: unknown; remark?: unknown }) {
+  const user = await requireRole(...COOLIE_PAY_ROLES);
+  if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
+  const rawAmount = typeof input?.amount === "string" ? input.amount.replace(/[,\s₹]/g, "") : input?.amount;
+  let amount: number | null = null;
+  if (rawAmount !== undefined && rawAmount !== null && rawAmount !== "") {
+    amount = Number(rawAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return { error: "Amount: enter a valid amount" };
+  }
+  const mode = typeof input?.mode === "string" ? input.mode : "";
+  if (!(BILL_PAY_MODES as readonly string[]).includes(mode)) return { error: "Mode: choose how it was paid" };
+  const note = cleanRemark(input?.remark);
+  if (note.length > 300) return { error: "Remark: at most 300 characters" };
+  try {
+    const res = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"register-entry:" + entryId}))`;
+      const original = await tx.registerEntry.findFirst({
+        where: { id: entryId, kind: "ORIGINAL" },
+        select: { id: true, register: true, data: true, entryDate: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+      });
+      if (!original || !COOLIE_BOOKS.includes(original.register) || !checkerBooks(user.role).includes(original.register)) return { error: "Record not found" };
+      const def = await getEntryRegister(original.register, tx);
+      if (!def) return { error: "Unknown register" };
+      const current = effectiveData(def, original.data as RegisterData, original.supplements);
+      const workers = Array.isArray(current.workers) ? (current.workers as Record<string, unknown>[]) : [];
+      const picked = cleanIndexes(indexes, workers.length);
+      if (!picked) return { error: "Choose the coolies first" };
+      const paid = coolieSupplementPayments(original.supplements);
+      if (picked.some((i) => paid.has(i))) return { error: "Some of these coolies are already marked paid" };
+      const who = await recorderSnapshot(user);
+      const day = istDateString(original.entryDate);
+      await tx.registerEntry.createMany({
+        data: picked.map((i) => ({
+          register: def.key,
+          kind: PAYMENT_KIND,
+          parentId: original.id,
+          entryDate: original.entryDate,
+          data: {
+            group: "workers",
+            index: i,
+            no: workers[i]?.no ?? null,
+            list: coolieListOfRow(def.key, workers[i]),
+            amount,
+            mode,
+            remark: note || null,
+            date: day,
+          } as Prisma.InputJsonValue,
+          reason: note ? `Coolie paid - ${note}` : "Coolie paid",
+          // Once per coolie per entry (the database refuses a second one)
+          clientToken: `pay-${original.id}-${i}`,
+          ...who,
+        })),
+      });
+      return { success: true as const, register: def.key };
+    });
+    if ("success" in res) revalidateRegisters(res.register);
+    return res;
+  } catch (err: any) {
+    if (err?.code === "P2002") return { error: "Some of these coolies are already marked paid" };
+    console.error("[markCooliesPaid] failed:", err?.message);
+    return { error: "Could not save. Please try again." };
+  }
+}
+
+export type CoolieDayRow = {
+  entryId: string;
+  book: string;
+  index: number;
+  no: string | null;
+  list: "SIROS" | "COLLEGE";
+  name: string;
+  contractor: string | null;
+  inTime: string | null;
+  outTime: string | null;
+  paid: { amount: number | null; mode: string; by: string; at: string } | null;
+};
+export type CoolieDay =
+  | {
+      success: true;
+      date: string;
+      /** Per book: coolies that day and how many are paid */
+      books: Record<string, { total: number; paid: number }>;
+      rows: CoolieDayRow[];
+      /** True when the day had more entries than were read */
+      cut: boolean;
+    }
+  | { error: string };
+
+const COOLIE_DAY_ENTRIES = 300;
+
+/**
+ * "Coolie payments" screen: every coolie of one day (both books) with paid or
+ * not. One read of that day's coolie entries; the browser filters and pages.
+ */
+export async function getCoolieDay(dateParam?: string): Promise<CoolieDay> {
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
+  const books = COOLIE_BOOKS.filter((k) => checkerBooks(user.role).includes(k));
+  const { start, end, dateStr } = istDayRangeFromParam(dateParam);
+  const rows = await prisma.registerEntry.findMany({
+    where: { register: { in: books }, kind: "ORIGINAL", entryDate: { gte: start, lt: end } },
+    orderBy: { createdAt: "asc" },
+    take: COOLIE_DAY_ENTRIES + 1,
+    select: {
+      id: true,
+      register: true,
+      data: true,
+      entryDate: true,
+      supplements: { select: { kind: true, data: true, createdAt: true, recordedByName: true } },
+    },
+  });
+  const cut = rows.length > COOLIE_DAY_ENTRIES;
+  const summary: Record<string, { total: number; paid: number }> = Object.fromEntries(books.map((k) => [k, { total: 0, paid: 0 }]));
+  const out: CoolieDayRow[] = [];
+  for (const r of rows.slice(0, COOLIE_DAY_ENTRIES)) {
+    const def = REGISTER_BY_KEY[r.register as RegisterKey];
+    if (!def || !isEntryRegister(def)) continue;
+    const current = effectiveData(def, (r.data ?? {}) as RegisterData, r.supplements);
+    const payments = coolieSupplementPayments(r.supplements);
+    const workers = Array.isArray(current.workers) ? (current.workers as Record<string, unknown>[]) : [];
+    const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+    workers.forEach((w, i) => {
+      const p = payments.get(i);
+      summary[r.register].total++;
+      if (p) summary[r.register].paid++;
+      out.push({
+        entryId: r.id,
+        book: r.register,
+        index: i,
+        no: w.no === undefined || w.no === null || w.no === "" ? null : String(w.no),
+        list: coolieListOfRow(r.register, w),
+        name: text(w.name) ?? `${i + 1}`,
+        contractor: text(current.contractorName),
+        inTime: text(w.inTime),
+        outTime: text(w.outTime),
+        paid: p ? { amount: p.amount, mode: p.mode, by: p.by, at: p.at } : null,
+      });
+    });
+  }
+  return { success: true, date: dateStr, books: summary, rows: out, cut };
 }

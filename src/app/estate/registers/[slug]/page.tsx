@@ -11,5 +11,5 @@ export default async function RegisterDetailPage({ params }: { params: Promise<{
   const def = await getRegisterBySlug(slug);
   const access = await getRegisterAccess(user);
   if (!def || !access.canView(def.key)) notFound();
-  return <RegisterPage registerKey={def.key} register={def} viewer="ESTATE_MANAGER" canCreate={false} />;
+  return <RegisterPage registerKey={def.key} register={def} viewer="ESTATE_MANAGER" estateRole={user.role} canCreate={false} />;
 }

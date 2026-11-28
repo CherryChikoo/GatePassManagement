@@ -15,7 +15,7 @@ import { ContractorInput, CooliePicker, SirosPersonDialog, contractorItems, useS
 import { ComboInput, useVehicleOptions, type ComboItem } from "./combo-input";
 import { compressPhoto } from "@/lib/images/compress-photo";
 import type { Direction, EntryRegister, FieldDef, GroupDef } from "@/lib/registers/definitions";
-import { coolieListOfBook, isFieldRequired, pendingActions, yesNoWords } from "@/lib/registers/definitions";
+import { coolieListOfBook, isCoolieBook, isFieldRequired, pendingActions, yesNoWords } from "@/lib/registers/definitions";
 import { workersInside } from "@/lib/registers/validate";
 import { cn, formatDate } from "@/lib/utils";
 import { Modal } from "@/components/ui/primitives";
@@ -2327,7 +2327,7 @@ export function MovementForm({
   visit?: { hostName: string; open: boolean; locked: boolean } | null;
   canOverrideVisit?: boolean;
   busy: boolean;
-  onSubmit: (payload: { markMovement: boolean; reading?: string; reason?: string; groupMarks: Record<string, number[]>; exitCounts?: Record<string, number> } & VisitExitInput) => void;
+  onSubmit: (payload: { markMovement: boolean; reading?: string; reason?: string; groupMarks: Record<string, number[]>; workerRemark?: string; exitCounts?: Record<string, number> } & VisitExitInput) => void;
 }) {
   const t = useT();
   // Wake the server while the form is filled, so Save answers quickly
@@ -2338,6 +2338,9 @@ export function MovementForm({
   const [reason, setReason] = useState("");
   const [reasonMissing, setReasonMissing] = useState(false);
   const [marks, setMarks] = useState<Record<string, number[]>>({});
+  // Coolie books: why the ticked coolies go out now (optional)
+  const [outNote, setOutNote] = useState("");
+  const coolieBook = isCoolieBook(def.key);
   // Labour books: workers may go out in groups; each type starts at those still inside
   const countsGroup = def.movement?.exitCounts;
   const inside = workersInside(def, current).filter((w) => w.inside > 0);
@@ -2373,6 +2376,7 @@ export function MovementForm({
           reading,
           ...(askReason ? { reason: reason.trim() } : {}),
           groupMarks: marks,
+          ...(coolieBook && outNote.trim() ? { workerRemark: outNote.trim() } : {}),
           ...(needsCode ? visitInput : {}),
           ...(countsGroup && next?.direction === "OUT" ? { exitCounts: Object.fromEntries(Object.entries(exitCounts).map(([k, v]) => [k, Number(v) || 0])) } : {}),
         });
@@ -2498,15 +2502,19 @@ export function MovementForm({
       {pending.groups.map(({ group, open }) => {
         const rowsData = (current[group.key] as Record<string, any>[]) ?? [];
         const selected = marks[group.key] ?? [];
-        const toggle = (i: number) =>
-          setMarks((s) => ({ ...s, [group.key]: selected.includes(i) ? selected.filter((x) => x !== i) : [...selected, i] }));
+        // Coolie books: ticking coolies means only those go out (the whole record is not marked Out)
+        const pick = (list: number[]) => {
+          setMarks((s) => ({ ...s, [group.key]: list }));
+          if (coolieBook && next) setMark(list.length === 0);
+        };
+        const toggle = (i: number) => pick(selected.includes(i) ? selected.filter((x) => x !== i) : [...selected, i]);
         return (
           <div key={group.key} className="space-y-3 rounded-2xl border border-zinc-800 p-3 sm:p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-medium text-zinc-100">{t("Mark {group} out now", { group: group.label })}</p>
               <button
                 type="button"
-                onClick={() => setMarks((s) => ({ ...s, [group.key]: selected.length === open.length ? [] : open }))}
+                onClick={() => pick(selected.length === open.length ? [] : open)}
                 className="inline-flex h-10 shrink-0 items-center rounded-full border border-zinc-800 bg-zinc-900 px-4 text-sm font-medium text-zinc-200 transition-colors hover:bg-zinc-950"
               >
                 {selected.length === open.length ? t("Clear") : t("Select all")}
@@ -2516,7 +2524,7 @@ export function MovementForm({
               {open.map((i) => (
                 <label
                   key={i}
-                  className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-sm transition-colors ${
+                  className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-3.5 py-2.5 transition-colors ${coolieBook ? "min-h-14 text-lg font-semibold" : "min-h-12 text-sm"} ${
                     selected.includes(i)
                       ? "border-emerald-500/40 bg-emerald-500/10 text-zinc-100"
                       : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-950"
@@ -2524,11 +2532,26 @@ export function MovementForm({
                 >
                   <input type="checkbox" checked={selected.includes(i)} onChange={() => toggle(i)} className="accent-emerald-500 h-5 w-5 shrink-0" />
                   <span className="min-w-0 break-words">
-                    {group.itemLabel} {i + 1}: {displayValue(group.fields[0], rowsData[i]?.[group.fields[0].key], t)}
+                    {coolieBook
+                      ? `${rowsData[i]?.no ? `${rowsData[i].no} · ` : ""}${rowsData[i]?.name ?? `${group.itemLabel} ${i + 1}`}`
+                      : `${group.itemLabel} ${i + 1}: ${displayValue(group.fields[0], rowsData[i]?.[group.fields[0].key], t)}`}
                   </span>
                 </label>
               ))}
             </div>
+            {coolieBook && selected.length > 0 && (
+              <label className="block space-y-1.5">
+                <span className="text-base font-bold text-zinc-100">{t("Remark (optional)")}</span>
+                <input
+                  type="text"
+                  autoComplete="off"
+                  maxLength={200}
+                  value={outNote}
+                  onChange={(e) => setOutNote(e.target.value)}
+                  className={inputCls}
+                />
+              </label>
+            )}
           </div>
         );
       })}
