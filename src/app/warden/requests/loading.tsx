@@ -1,6 +1,6 @@
 export default function WardenRequestsLoading() {
   return (
-    <div className="mx-auto max-w-5xl space-y-6 lg:space-y-8" aria-busy="true" aria-label="Loading">
+    <div className="mx-auto max-w-7xl space-y-6 lg:space-y-8" aria-busy="true" aria-label="Loading">
       <div className="space-y-3">
         <div className="h-4 w-32 rounded-full bg-zinc-800/60 animate-pulse" />
         <div className="h-8 w-56 rounded-full bg-zinc-800/60 animate-pulse" />

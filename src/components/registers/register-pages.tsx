@@ -262,7 +262,7 @@ export function RegistersHub({
     : visible;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className={isSecurity ? "mx-auto max-w-3xl space-y-5" : "mx-auto max-w-7xl space-y-5"}>
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           {!isSecurity && <BackButton href={base} label={t("Back to Dashboard")} />}

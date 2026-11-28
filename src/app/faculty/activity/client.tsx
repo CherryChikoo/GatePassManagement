@@ -91,7 +91,7 @@ export function FacultyActivityClient({
   return (
     <>
       <LoadingPill active={navigating} />
-      <div className="mx-auto max-w-5xl space-y-6 lg:space-y-8">
+      <div className="mx-auto max-w-7xl space-y-6 lg:space-y-8">
 
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="min-w-0">

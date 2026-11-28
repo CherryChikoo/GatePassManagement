@@ -188,7 +188,7 @@ export function WardenRequestsClient({ user }: Props) {
 
   return (
     <>
-      <div className="mx-auto max-w-5xl space-y-6 lg:space-y-8">
+      <div className="mx-auto max-w-7xl space-y-6 lg:space-y-8">
         {notice && (
           <div
             role={notice.tone === "error" ? "alert" : "status"}

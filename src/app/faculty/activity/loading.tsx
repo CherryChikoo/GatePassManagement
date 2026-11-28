@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function FacultyActivityLoading() {
   return (
-    <div className="mx-auto max-w-5xl space-y-6 lg:space-y-8">
+    <div className="mx-auto max-w-7xl space-y-6 lg:space-y-8">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-2.5">
           <Skeleton className="h-8 w-28 rounded-full" />
