@@ -1760,7 +1760,7 @@ function BillSection({
           </div>
         </div>
       )}
-      {mode === null && error && <p role="alert" className="text-sm font-medium text-red-600">{registerMessage(t, error)}</p>}
+      {mode === null && error && <FormAlert>{registerMessage(t, error)}</FormAlert>}
     </section>
   );
 }
@@ -2344,7 +2344,7 @@ function UpdatableSection({
           )}
         </>
       )}
-      {error && <p role="alert" className="text-sm text-red-400">{registerMessage(t, error)}</p>}
+      {error && <FormAlert>{registerMessage(t, error)}</FormAlert>}
     </section>
   );
 }
@@ -2827,7 +2827,7 @@ function QuickTextSection({ field, value, onSave }: { field: FieldDef; value: un
           )}
         </div>
       )}
-      {error && <p role="alert" className="text-sm font-medium text-red-600">{registerMessage(t, error)}</p>}
+      {error && <FormAlert>{registerMessage(t, error)}</FormAlert>}
     </section>
   );
 }
@@ -2905,7 +2905,7 @@ function TakenSection({
       ) : (
         <p className="text-base font-semibold text-zinc-300">{saved || t("Not taken yet")}</p>
       )}
-      {error && <p role="alert" className="text-sm font-medium text-red-600">{registerMessage(t, error)}</p>}
+      {error && <FormAlert>{registerMessage(t, error)}</FormAlert>}
     </section>
   );
 }
@@ -2978,7 +2978,7 @@ function VerificationCard({ entry, onVerify }: { entry: Entry; onVerify?: () => 
             </button>
           )}
         </div>
-        {error && <p role="alert" className="text-sm font-medium text-red-600">{registerMessage(t, error)}</p>}
+        {error && <FormAlert>{registerMessage(t, error)}</FormAlert>}
       </section>
     );
   }
@@ -3003,7 +3003,7 @@ function VerificationCard({ entry, onVerify }: { entry: Entry; onVerify?: () => 
           {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <CheckCircle2 className="h-5 w-5" />} {t("Verify")}
         </button>
       )}
-      {error && <p role="alert" className="text-sm font-medium text-red-600">{registerMessage(t, error)}</p>}
+      {error && <FormAlert>{registerMessage(t, error)}</FormAlert>}
     </section>
   );
 }
@@ -3208,7 +3208,7 @@ function PhotoLaterSection({
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> {t("Saving…")}
         </p>
       )}
-      {error && <p role="alert" className="text-sm font-medium text-red-600">{registerMessage(t, error)}</p>}
+      {error && <FormAlert>{registerMessage(t, error)}</FormAlert>}
     </section>
   );
 }
