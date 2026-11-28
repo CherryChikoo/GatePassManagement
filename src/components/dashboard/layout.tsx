@@ -1,6 +1,5 @@
 "use client";
 
-import { lockPageScroll } from "@/lib/ui/scroll-lock";
 import React, { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useKeepHeightOnFilter } from "@/lib/ui/keep-height";
 import { useBarSpace, useGlassSupport } from "@/lib/ui/bar-space";
@@ -237,11 +236,8 @@ export function DashboardLayout({
   const bottomNavItems =
     role === "SECURITY" ? navItems.filter((i) => i.href !== "/security/scan" && i.href !== "/settings") : navItems;
 
-  // Lock body scroll when mobile drawer is open
-  useEffect(() => {
-    if (!sidebarOpen) return;
-    return lockPageScroll();
-  }, [sidebarOpen]);
+  // (No page-scroll lock for the phone drawer: the page never scrolls behind its full-screen
+  // overlay, and locking it re-styled the whole page in the first frame of the slide — the stutter)
 
   // Auto-close sidebar on route change
   useEffect(() => {
@@ -301,7 +297,7 @@ export function DashboardLayout({
         <div
           aria-hidden="true"
           className={cn(
-            "fixed inset-0 z-40 bg-black/30 transition-opacity duration-200 ease-out lg:hidden",
+            "fixed inset-0 z-40 bg-black/30 transition-opacity duration-200 ease-out will-change-[opacity] lg:hidden",
             sidebarOpen ? "opacity-100" : "pointer-events-none opacity-0"
           )}
           onClick={() => setSidebarOpen(false)}
