@@ -1976,4 +1976,11 @@ export const te: Record<string, string> = {
   "Came on": "వచ్చిన సమయం",
   Amount: "మొత్తం",
   "See finished vehicles": "పూర్తైన వాహనాలు చూడండి",
+  "Out {time}": "బయటకు {time}",
+  "Paid ₹{amount}": "చెల్లించారు ₹{amount}",
+  "Saved for {n} coolies": "{n} కూలీలకు సేవ్ అయింది",
+  "{ok} of {n} saved; {bad} failed: {reason}": "{n} లో {ok} సేవ్ అయ్యాయి; {bad} విఫలం: {reason}",
+  "Total ₹{amount}": "మొత్తం ₹{amount}",
+  "Tick coolies to mark them Out or paid.": "కూలీలను ఎంచుకుని బయటకు లేదా చెల్లించినట్లు నమోదు చేయండి.",
+  "Tick coolies to mark them Out. The Civil Engineer marks them paid.": "కూలీలను ఎంచుకుని బయటకు నమోదు చేయండి. చెల్లింపును సివిల్ ఇంజనీర్ నమోదు చేస్తారు.",
 };
