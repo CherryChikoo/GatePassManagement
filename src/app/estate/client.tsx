@@ -33,8 +33,8 @@ export function EstateHome({ name }: { name: string }) {
   // so opening them is instant (same keys and live topics as those screens use)
   useEffect(() => {
     const warm = () => {
-      prefetchGateData("estate-bills|NONE|1|", () => callGate("listEstateBills", ["NONE", 1], 15_000), [...BILL_BOOKS.map((k) => `reg:${k}`), "estate"]);
-      prefetchGateData("estate-vehicles|1|", () => callGate("getVehicleBoard", [1], 15_000), [`reg:${VEHICLE_BOOK}`]);
+      prefetchGateData("estate-bills|NONE|1||", () => callGate("listEstateBills", ["NONE", 1], 15_000), [...BILL_BOOKS.map((k) => `reg:${k}`), "estate"]);
+      prefetchGateData("estate-vehicles|1||", () => callGate("getVehicleBoard", [1], 15_000), [`reg:${VEHICLE_BOOK}`]);
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
       prefetchGateData(`estate-coolies|${today}`, () => callGate("getCoolieDay", [today], 15_000), COOLIE_BOOKS.map((k) => `reg:${k}`));
     };

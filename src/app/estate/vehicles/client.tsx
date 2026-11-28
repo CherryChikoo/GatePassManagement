@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { SearchBox } from "@/components/ui/search-box";
+import { SearchBox, ToolbarDate } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
 import { BadgeCheck, Camera, CheckCircle2, Clock, Loader2, Pause, Play, Timer, Truck, Wallet } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
@@ -41,10 +41,12 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const q = useDebounced(search, 300).slice(0, 100);
+  // "" = all dates (default); a day filters the Finished list only
+  const [day, setDay] = useState("");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { data, error: loadError, reload } = useGateData<VehicleBoard>(`estate-vehicles|${page}|${q}`, () => callGate("getVehicleBoard", [page, q], 15_000) as Promise<VehicleBoard>, LIVE);
+  const { data, error: loadError, reload } = useGateData<VehicleBoard>(`estate-vehicles|${page}|${q}|${day}`, () => callGate("getVehicleBoard", [page, q, day], 15_000) as Promise<VehicleBoard>, LIVE);
   useLiveTopics(LIVE, () => {});
   const ok = data && "success" in data ? data : null;
 
@@ -65,7 +67,10 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 sm:space-y-6">
       <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Work vehicles")}</h1>
-      <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search vehicles…")} />
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search vehicles…")} />
+        <ToolbarDate value={day} max={today()} allowAll onChange={(v) => { setDay(v); setPage(1); }} />
+      </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         <StatCard title={t("Working now")} value={ok ? ok.counts.working : "—"} icon={<Truck />} tone="entry" />

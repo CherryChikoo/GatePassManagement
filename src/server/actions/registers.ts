@@ -1763,7 +1763,9 @@ export type VehicleBoard =
  * and the finished ones (last 60 days) one page at a time. The browser works out
  * the live timers from the times and events (no polling).
  */
-export async function getVehicleBoard(pageParam?: number, q?: string): Promise<VehicleBoard> {
+export async function getVehicleBoard(pageParam?: number, q?: string, dateParam?: string): Promise<VehicleBoard> {
+  // Optional day (YYYY-MM-DD) for the Finished list; the working board is never filtered
+  const day = typeof dateParam === "string" && /^d{4}-d{2}-d{2}$/.test(dateParam) ? dateParam : "";
   const needle = (typeof q === "string" ? q.trim().slice(0, 100) : "").toLowerCase();
   const user = await requireRole(...VEHICLE_ROLES);
   const [def, access, rows] = await Promise.all([
@@ -1796,7 +1798,7 @@ export async function getVehicleBoard(pageParam?: number, q?: string): Promise<V
       counts.working++;
       if (state.missing.length) counts.photoDue++;
     } else {
-      if (hit) done.push(row);
+      if (hit && (!day || src.entryDay === day)) done.push(row);
       if (!state.paid) counts.unpaid++;
     }
   }
@@ -1832,7 +1834,9 @@ const BILL_SCAN_CAP = 800;
  * 120 days by where their bill stands, newest first, one page at a time. One
  * read of the latest correction per record; the three counts come from the same pass.
  */
-export async function listEstateBills(state: string, pageParam?: number, q?: string): Promise<BillsPage> {
+export async function listEstateBills(state: string, pageParam?: number, q?: string, dateParam?: string): Promise<BillsPage> {
+  // Optional entry day (YYYY-MM-DD, India); the counts follow it
+  const day = typeof dateParam === "string" && /^d{4}-d{2}-d{2}$/.test(dateParam) ? dateParam : "";
   const needle = (typeof q === "string" ? q.trim().slice(0, 100) : "").toLowerCase();
   const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
   const want: BillState = state === "PAID" ? "PAID" : state === "UNPAID" ? "UNPAID" : "NONE";
@@ -1861,6 +1865,7 @@ export async function listEstateBills(state: string, pageParam?: number, q?: str
     const s = billStateOf(cur);
     // "No bill": only records saved with No bill (older records without the bill fields are left out)
     if (s === "NONE" && cur.noBill !== true) continue;
+    if (day && r.entryDate.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) !== day) continue;
     // Searching: the counts show the matches too (the cards add up to what is found)
     if (needle) {
       const book = REGISTER_BY_KEY[r.register as RegisterKey]?.title ?? "";

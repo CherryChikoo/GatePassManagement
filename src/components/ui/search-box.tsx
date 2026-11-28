@@ -1,13 +1,14 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { CalendarDays, Search, X } from "lucide-react";
+import { DateField } from "@/components/ui/date-field";
 import { useT } from "@/components/providers/language-provider";
 
 /** The portal's rounded search box, with a clear button when something is typed. */
 export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   const t = useT();
   return (
-    <div className="relative w-full md:max-w-md">
+    <div className="relative w-full lg:min-w-0 lg:flex-1">
       <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden="true" />
       <input
         type="search"
@@ -26,6 +27,42 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
           className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-zinc-500 hover:text-zinc-200"
         >
           <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Toolbar day picker: coral calendar tile + the portal date box (same height as the search), with an optional "All dates" state and a reset chip. */
+export function ToolbarDate({ value, onChange, max, allowAll }: { value: string; onChange: (v: string) => void; max: string; allowAll?: boolean }) {
+  const t = useT();
+  return (
+    <div className="flex items-center gap-2.5 lg:shrink-0">
+      <span className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+        <CalendarDays className="h-4 w-4" aria-hidden="true" />
+      </span>
+      <DateField
+        value={value}
+        max={max}
+        placeholder={t("All dates")}
+        aria-label={t("All dates")}
+        required={!allowAll}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (!v && !allowAll) return;
+          onChange(v);
+        }}
+        className="h-12 min-w-0 flex-1 sm:h-12 lg:w-52 lg:flex-none"
+      />
+      {allowAll && value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label={t("All dates")}
+          className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 px-3 text-sm font-semibold text-orange-600 hover:bg-orange-500/15"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+          <span className="hidden sm:inline">{t("All dates")}</span>
         </button>
       )}
     </div>
