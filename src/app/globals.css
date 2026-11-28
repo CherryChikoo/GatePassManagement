@@ -332,6 +332,17 @@ html.security-text .glass:not(.loading-pill) {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 8px 18px -10px rgba(232, 73, 46, 0.55);
 }
 
+/* Keyboard focus (Tab through buttons, cards, links): one clean coral ring that follows the
+   rounded shape — instead of the browser's black outline on top of the coral "selected" edge.
+   A mouse / finger tap shows no ring. (Input boxes keep their own focus style.) */
+:where(button, a, [role="tab"], [role="button"], summary):focus {
+  outline: none;
+}
+:where(button, a, [role="tab"], [role="button"], summary):focus-visible {
+  outline: 2px solid rgba(242, 73, 47, 0.6);
+  outline-offset: 3px;
+}
+
 /* Signed out: the old screen never shows again (Back / swipe snapshots stay blank) */
 html.signed-out body {
   visibility: hidden !important;
