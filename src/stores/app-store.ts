@@ -415,7 +415,7 @@ export async function logoutAndClear(logout: () => Promise<unknown>) {
   // a session refresh. The server action `logout` is only the fallback.
   let ok = false;
   try {
-    const res = await fetch("/api/auth/logout", { method: "POST", credentials: "include", signal: timeoutSignal(10_000) });
+    const res = await fetch("/api/auth/logout", { method: "POST", credentials: "include", signal: timeoutSignal(4_000) });
     ok = res.ok;
   } catch {}
   if (!ok) await logout(); // throws on failure → caller re-enables the button

@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { invalidateProfileCache } from "@/lib/auth/helpers";
 
@@ -14,16 +14,21 @@ import { invalidateProfileCache } from "@/lib/auth/helpers";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  let userId: string | null = null;
-  try {
-    const supabase = await createServerSupabaseClient();
-    const { data } = await supabase.auth.getClaims();
-    userId = (data?.claims?.sub as string) || null;
-    // This device only (scope "local"): other signed-in devices stay signed in
-    await supabase.auth.signOut({ scope: "local" });
-  } catch {
-    // Already signed out / Auth unreachable: the cookies are cleared below anyway
-  }
+  // Answered at once (the cookies are cleared on this answer, so the device is signed out
+  // immediately); ending the login at Supabase runs right after the answer is sent — a slow
+  // Supabase reply no longer keeps the person waiting on "Signing out…"
+  after(async () => {
+    try {
+      const supabase = await createServerSupabaseClient();
+      const { data } = await supabase.auth.getClaims();
+      const userId = (data?.claims?.sub as string) || null;
+      // This device only (scope "local"): other signed-in devices stay signed in
+      await supabase.auth.signOut({ scope: "local" });
+      if (userId) invalidateProfileCache(userId);
+    } catch {
+      // Already signed out / Auth unreachable: the cookies were cleared on the answer anyway
+    }
+  });
 
   // Clear-Site-Data "cache": the browser drops its saved copies of this site's pages (also the
   // Back / swipe snapshots), so going back after signing out can never show the old screens
@@ -33,6 +38,5 @@ export async function POST(req: NextRequest) {
       res.cookies.set(c.name, "", { path: "/", maxAge: 0 });
     }
   }
-  if (userId) invalidateProfileCache(userId);
   return res;
 }
