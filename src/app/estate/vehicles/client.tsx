@@ -82,9 +82,9 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-        <StatCard title={t("Working now")} value={ok ? ok.counts.working : "—"} icon={<Truck />} tone="entry" />
-        <StatCard title={t("Photo due")} value={ok ? ok.counts.photoDue : "—"} icon={<Camera />} tone="alert" />
-        <StatCard title={t("Finished, not paid")} value={ok ? ok.counts.unpaid : "—"} icon={<Wallet />} tone="waiting" />
+        <StatCard title={t("Working now")} value={ok ? ok.counts.working : 0} icon={<Truck />} tone="entry" />
+        <StatCard title={t("Photo due")} value={ok ? ok.counts.photoDue : 0} icon={<Camera />} tone="alert" />
+        <StatCard title={t("Finished, not paid")} value={ok ? ok.counts.unpaid : 0} icon={<Wallet />} tone="waiting" />
       </div>
 
       <div role="tablist" className="flex w-full sm:w-fit gap-1 overflow-x-auto rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] scrollbar-none">
@@ -108,7 +108,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                 : "text-zinc-400 hover:bg-orange-500/5 hover:text-zinc-100"
             )}
           >
-            {title} · {n ?? "—"}
+            {title} · {n ?? 0}
           </button>
         ))}
       </div>
@@ -134,7 +134,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                 <div className="flex items-start gap-3">
                   <VehicleThumb photo={row.photo} />
                   <div className="min-w-0 flex-1">
-                    <p className="break-words text-xl font-semibold leading-tight text-zinc-100">{row.number ?? row.details ?? "—"}</p>
+                    <p className="break-words text-xl font-semibold leading-tight text-zinc-100">{row.number ?? row.details ?? ""}</p>
                     <p className="mt-0.5 break-words text-sm text-zinc-400">{[row.workArea, row.number ? row.details : null].filter(Boolean).join(" · ")}</p>
                     <p className="mt-0.5 text-sm font-medium text-zinc-500">{t("In at {time}", { time: clock(st.startedAt) })}</p>
                   </div>
@@ -199,10 +199,10 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                 <div className="flex items-start gap-3">
                   <VehicleThumb photo={row.photo} />
                   <div className="min-w-0 flex-1">
-                    <p className="break-words text-lg font-semibold leading-tight text-zinc-100">{row.number ?? row.details ?? "—"}</p>
+                    <p className="break-words text-lg font-semibold leading-tight text-zinc-100">{row.number ?? row.details ?? ""}</p>
                     <p className="mt-0.5 break-words text-sm text-zinc-400">{[row.workArea, formatFieldValue({ key: "d", label: "", type: "date" }, row.src.entryDay)].filter(Boolean).join(" · ")}</p>
                     <p className="mt-0.5 text-sm font-medium text-zinc-500">
-                      {clock(st.startedAt)} – {clock(st.endAt ?? st.startedAt)} · {st.endedBy === "OUT" ? t("Ended at Out") : t("Finished by {name}", { name: st.finish?.by ?? "—" })}
+                      {clock(st.startedAt)} – {clock(st.endAt ?? st.startedAt)} · {st.endedBy === "OUT" ? t("Ended at Out") : (st.finish?.by ? t("Finished by {name}", { name: st.finish.by }) : t("Finished"))}
                     </p>
                   </div>
                   <div className="text-right">
@@ -228,7 +228,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                   {st.paid ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1.5 text-sm font-semibold text-emerald-700">
                       <BadgeCheck className="h-4 w-4" aria-hidden="true" />
-                      {t("Paid by {name}", { name: st.paid.by ?? "—" })} · ₹{st.paid.amount} · {t(st.paid.mode ?? "Other")}
+                      {st.paid.by ? t("Paid by {name}", { name: st.paid.by }) : t("Paid")} · ₹{st.paid.amount} · {t(st.paid.mode ?? "Other")}
                     </span>
                   ) : st.missing.length > 0 ? (
                     <Button className="h-11" onClick={() => setDialog({ kind: "hour", row, state: st })}>

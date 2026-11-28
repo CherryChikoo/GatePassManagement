@@ -60,9 +60,9 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
     ...COOLIE_BOOKS.map((k) => ({ key: k as Book, title: t(REGISTER_BY_KEY[k as RegisterKey].title) })),
   ];
   const stateCards: { key: State; title: string; value: number | string; icon: React.ReactNode; tone: "info" | "waiting" | "done" }[] = [
-    { key: "ALL", title: t("Coolies"), value: ok ? inBook.length : "—", icon: <Users />, tone: "info" },
-    { key: "UNPAID", title: t("Not paid"), value: ok ? inBook.length - paidCount : "—", icon: <Wallet />, tone: "waiting" },
-    { key: "PAID", title: t("Paid"), value: ok ? paidCount : "—", icon: <BadgeCheck />, tone: "done" },
+    { key: "ALL", title: t("Coolies"), value: ok ? inBook.length : 0, icon: <Users />, tone: "info" },
+    { key: "UNPAID", title: t("Not paid"), value: ok ? inBook.length - paidCount : 0, icon: <Wallet />, tone: "waiting" },
+    { key: "PAID", title: t("Paid"), value: ok ? paidCount : 0, icon: <BadgeCheck />, tone: "done" },
   ];
 
   return (
@@ -155,7 +155,7 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
                     </span>
                     {r.paid && (
                       <span className="mt-0.5 block text-sm font-medium text-zinc-500">
-                        {t("Paid by {name}", { name: r.paid.by || "—" })} · {formatInstant(r.paid.at)}
+                        {r.paid.by ? t("Paid by {name}", { name: r.paid.by }) : t("Paid")} · {formatInstant(r.paid.at)}
                       </span>
                     )}
                   </span>

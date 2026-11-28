@@ -50,7 +50,7 @@ export function BillsView({ role }: { role?: string }) {
   const money = (v: number | null) => (v === null ? null : formatFieldValue({ key: "a", label: "Amount (₹)", type: "number" }, v));
 
   const line = (r: BillRow) => {
-    if (r.state === "PAID") return t("Paid by {name}", { name: r.paidBy ?? "—" }) + (r.paidAt ? ` · ${formatInstant(r.paidAt)}` : "");
+    if (r.state === "PAID") return t("Paid by {name}", { name: r.paidBy ?? "" }) + (r.paidAt ? ` · ${formatInstant(r.paidAt)}` : "");
     if (r.state === "UNPAID" && r.attachedBy) return t("Bill attached by {name}", { name: r.attachedBy }) + (r.attachedAt ? ` · ${formatInstant(r.attachedAt)}` : "");
     return formatInstant(r.createdAt);
   };
@@ -81,7 +81,7 @@ export function BillsView({ role }: { role?: string }) {
               }}
               className={cn("min-w-0 rounded-3xl text-left transition-transform active:scale-[0.98]", on && "ring-2 ring-orange-500 ring-offset-2 ring-offset-transparent")}
             >
-              <StatCard title={t(tab.title)} value={ok ? ok.counts[tab.state] : "—"} icon={tab.icon} tone={tab.state === "NONE" ? "waiting" : tab.state === "UNPAID" ? "info" : "done"} />
+              <StatCard title={t(tab.title)} value={ok ? ok.counts[tab.state] : 0} icon={tab.icon} tone={tab.state === "NONE" ? "waiting" : tab.state === "UNPAID" ? "info" : "done"} />
             </button>
           );
         })}
@@ -114,7 +114,7 @@ export function BillsView({ role }: { role?: string }) {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="break-words text-base font-semibold leading-snug text-zinc-100">{r.itemName ?? "—"}</span>
+                      <span className="break-words text-base font-semibold leading-snug text-zinc-100">{r.itemName ?? ""}</span>
                       <span
                         className={cn(
                           "rounded-full px-2.5 py-0.5 text-xs font-semibold",
@@ -125,8 +125,8 @@ export function BillsView({ role }: { role?: string }) {
                       </span>
                     </span>
                     <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2.5 lg:grid-cols-4">
-                      <Cell label={t("Supplier")} value={r.supplierName ?? "—"} />
-                      <Cell label={t("Book")} value={def ? t(def.title) : "—"} />
+                      <Cell label={t("Supplier")} value={r.supplierName ?? ""} />
+                      <Cell label={t("Book")} value={def ? t(def.title) : ""} />
                       <Cell label={t("Came on")} value={formatInstant(r.createdAt)} />
                       <Cell
                         label={r.state === "PAID" ? t("Paid") : r.state === "UNPAID" ? t("Bill attached") : t("Amount")}
@@ -134,8 +134,8 @@ export function BillsView({ role }: { role?: string }) {
                           r.state === "PAID"
                             ? [amount, r.paidBy, r.paidAt ? formatInstant(r.paidAt) : null].filter(Boolean).join(" · ")
                             : r.state === "UNPAID"
-                            ? [r.attachedBy, r.attachedAt ? formatInstant(r.attachedAt) : null].filter(Boolean).join(" · ") || "—"
-                            : amount ?? "—"
+                            ? [r.attachedBy, r.attachedAt ? formatInstant(r.attachedAt) : null].filter(Boolean).join(" · ")
+                            : amount ?? t("Not added")
                         }
                       />
                     </dl>
@@ -157,6 +157,8 @@ export function BillsView({ role }: { role?: string }) {
 
 /** One labelled value of a bill row */
 function Cell({ label, value }: { label: string; value: string }) {
+  // An empty value leaves the column out
+  if (!value) return null;
   return (
     <div className="min-w-0">
       <dt className="text-xs font-medium text-zinc-500">{label}</dt>
