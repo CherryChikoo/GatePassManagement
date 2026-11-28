@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { SearchBox, ToolbarDate } from "@/components/ui/search-box";
+import { useRef, useState } from "react";
+import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
 import { RecordPopup } from "@/components/registers/register-pages";
-import { BadgeCheck, ChevronRight, HardHat, Users, Wallet } from "lucide-react";
+import { Loader2, BadgeCheck, ChevronRight, HardHat, Users, Wallet } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { StatCard } from "@/components/ui/primitives";
 import { PagerBar } from "@/components/ui/pager-bar";
@@ -39,7 +39,13 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
   const { data, error } = useGateData<CoolieDay>(`estate-coolies|${date}`, () => callGate("getCoolieDay", [date], 15_000) as Promise<CoolieDay>, LIVE);
   // Keeps the live connection open on this screen (the day refreshes by itself)
   useLiveTopics(LIVE, () => {});
-  const ok = data && "success" in data ? data : null;
+  const kept = useKeepPrevious(data);
+  const ok = kept.shown && "success" in kept.shown ? kept.shown : null;
+  const listRef = useRef<HTMLDivElement>(null);
+  const goPage = (p: number) => {
+    setPage(p);
+    scrollListIntoView(listRef.current);
+  };
 
   const found = ok && q
     ? ok.rows.filter((r) => [r.no, r.name, r.contractor, REGISTER_BY_KEY[r.book as RegisterKey]?.title].some((v) => v && v.toLowerCase().includes(q)))
@@ -119,15 +125,17 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
         })}
       </div>
 
-      {((error && !data) || (data && "error" in data)) && (
+      {((error && !kept.shown) || (kept.shown && "error" in kept.shown && !kept.stale)) && (
         <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>
       )}
       {ok?.cut && <p className="rounded-2xl bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-700">{t("This day has very many entries; only the first ones are shown.")}</p>}
 
+      <div ref={listRef} className="scroll-mt-4 space-y-5 sm:space-y-6" aria-busy={kept.stale}>
+      {kept.stale && <Loader2 className="mx-auto h-5 w-5 animate-spin text-orange-500" aria-label={t("Loading…")} />}
       {ok && shown.length === 0 && <p className="glass-card rounded-3xl px-5 py-8 text-center text-base font-medium text-zinc-400">{t("No coolies here.")}</p>}
 
       {pageRows.length > 0 && (
-        <ul className="space-y-3">
+        <ul className={cn("space-y-3 transition-opacity", kept.stale && "opacity-60")}>
           {pageRows.map((r) => {
             const def = REGISTER_BY_KEY[r.book as RegisterKey];
             return (
@@ -169,7 +177,8 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
         </ul>
       )}
 
-      {ok && <PagerBar page={page} pageSize={PAGE_SIZE} total={shown.length} onPageChange={setPage} itemLabel={t("coolies")} />}
+      {ok && <PagerBar page={page} pageSize={PAGE_SIZE} total={shown.length} onPageChange={goPage} itemLabel={t("coolies")} />}
+      </div>
       <p className="px-1 text-xs text-zinc-500">
         {canPay ? t("Open the record to mark coolies paid.") : t("The Civil Engineer marks coolies paid in the record.")}
       </p>

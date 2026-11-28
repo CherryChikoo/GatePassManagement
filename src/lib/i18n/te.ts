@@ -1895,6 +1895,7 @@ export const te: Record<string, string> = {
   "Finished, not paid": "పూర్తయినవి, చెల్లించలేదు",
   "No vehicle is working now.": "ఇప్పుడు ఏ వాహనం పని చేయడం లేదు.",
   "No finished vehicles yet.": "ఇంకా పూర్తయిన వాహనాలు లేవు.",
+  "Finished": "పూర్తయినవి",
   "Finished vehicles": "పూర్తయిన వాహనాలు",
   "Finished vehicles show the last 60 days.": "పూర్తయిన వాహనాలు గత 60 రోజులవి చూపబడతాయి.",
   "In at {time}": "{time} కి లోపలికి",

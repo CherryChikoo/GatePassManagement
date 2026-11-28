@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { SearchBox, ToolbarDate } from "@/components/ui/search-box";
+import { useRef, useState } from "react";
+import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
 import { RecordPopup } from "@/components/registers/register-pages";
-import { BadgeCheck, ChevronRight, FileX, Paperclip, Receipt, CalendarClock } from "lucide-react";
+import { Loader2, BadgeCheck, ChevronRight, FileX, Paperclip, Receipt, CalendarClock } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { StatCard } from "@/components/ui/primitives";
 import { PagerBar } from "@/components/ui/pager-bar";
@@ -40,7 +40,13 @@ export function BillsView({ role }: { role?: string }) {
   const { data, error } = useGateData<BillsPage>(`estate-bills|${state}|${page}|${q}|${date}`, () => callGate("listEstateBills", [state, page, q, date], 15_000) as Promise<BillsPage>, LIVE);
   // Keeps the live connection open on this screen (the lists refresh by themselves)
   useLiveTopics(LIVE, () => {});
-  const ok = data && "success" in data ? data : null;
+  const kept = useKeepPrevious(data);
+  const ok = kept.shown && "success" in kept.shown ? kept.shown : null;
+  const listRef = useRef<HTMLDivElement>(null);
+  const goPage = (p: number) => {
+    setPage(p);
+    scrollListIntoView(listRef.current);
+  };
   const money = (v: number | null) => (v === null ? null : formatFieldValue({ key: "a", label: "Amount (₹)", type: "number" }, v));
 
   const line = (r: BillRow) => {
@@ -81,15 +87,17 @@ export function BillsView({ role }: { role?: string }) {
         })}
       </div>
 
-      {error && !data && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>}
-      {data && "error" in data && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>}
+      {error && !kept.shown && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>}
+      {kept.shown && "error" in kept.shown && !kept.stale && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>}
 
+      <div ref={listRef} className="scroll-mt-4 space-y-5 sm:space-y-6" aria-busy={kept.stale}>
+      {kept.stale && <Loader2 className="mx-auto h-5 w-5 animate-spin text-orange-500" aria-label={t("Loading…")} />}
       {ok && ok.rows.length === 0 && (
         <p className="glass-card rounded-3xl px-5 py-8 text-center text-base font-medium text-zinc-400">{t("No records here.")}</p>
       )}
 
       {ok && ok.rows.length > 0 && (
-        <ul className="space-y-3">
+        <ul className={cn("space-y-3 transition-opacity", kept.stale && "opacity-60")}>
           {ok.rows.map((r) => {
             const def = REGISTER_BY_KEY[r.register as RegisterKey];
             const amount = money(r.state === "PAID" ? r.paidAmount ?? r.billAmount : r.billAmount);
@@ -140,7 +148,8 @@ export function BillsView({ role }: { role?: string }) {
         </ul>
       )}
 
-      {ok && <PagerBar page={ok.page} pageSize={ok.pageSize} total={ok.total} onPageChange={setPage} itemLabel={t("records")} />}
+      {ok && <PagerBar page={ok.page} pageSize={ok.pageSize} total={ok.total} onPageChange={goPage} itemLabel={t("records")} />}
+      </div>
       <p className="px-1 text-xs text-zinc-500">{t("Bills show the last 120 days.")}</p>
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { CalendarDays, Search, X } from "lucide-react";
 import { DateField } from "@/components/ui/date-field";
 import { useT } from "@/components/providers/language-provider";
@@ -67,4 +68,18 @@ export function ToolbarDate({ value, onChange, max, allowAll }: { value: string;
       )}
     </div>
   );
+}
+
+/** Keeps the last loaded result while the next one loads, so only the list changes (no blank screen). */
+export function useKeepPrevious<T>(data: T | undefined): { shown: T | undefined; stale: boolean } {
+  const [last, setLast] = useState<T | undefined>(data);
+  if (data !== undefined && data !== last) setLast(data);
+  return { shown: data ?? last, stale: data === undefined && last !== undefined };
+}
+
+/** Scrolls the list into view smoothly, only when its top is off-screen (after a page change). */
+export function scrollListIntoView(el: HTMLElement | null) {
+  if (!el) return;
+  const top = el.getBoundingClientRect().top;
+  if (top < 0 || top > window.innerHeight * 0.8) el.scrollIntoView({ behavior: "smooth", block: "start" });
 }

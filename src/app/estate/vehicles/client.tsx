@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { SearchBox, ToolbarDate } from "@/components/ui/search-box";
+import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
 import { BadgeCheck, Camera, CheckCircle2, Clock, Loader2, Pause, Play, Timer, Truck, Wallet } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
@@ -48,7 +48,16 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const { data, error: loadError, reload } = useGateData<VehicleBoard>(`estate-vehicles|${page}|${q}|${day}`, () => callGate("getVehicleBoard", [page, q, day], 15_000) as Promise<VehicleBoard>, LIVE);
   useLiveTopics(LIVE, () => {});
-  const ok = data && "success" in data ? data : null;
+  const kept = useKeepPrevious(data);
+  const ok = kept.shown && "success" in kept.shown ? kept.shown : null;
+  // null = not chosen: Working now if any vehicle is working, else Finished
+  const [tab, setTab] = useState<"working" | "finished" | null>(null);
+  const view = tab ?? (!ok || ok.counts.working > 0 ? "working" : "finished");
+  const listRef = useRef<HTMLDivElement>(null);
+  const goPage = (p: number) => {
+    setPage(p);
+    scrollListIntoView(listRef.current);
+  };
 
   async function quick(row: VehicleRow, fn: "pauseVehicle" | "resumeVehicle") {
     if (busyId) return;
@@ -78,13 +87,41 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
         <StatCard title={t("Finished, not paid")} value={ok ? ok.counts.unpaid : "—"} icon={<Wallet />} tone="waiting" />
       </div>
 
-      {(loadError && !data) || (data && "error" in data) ? (
+      <div role="tablist" className="flex w-full sm:w-fit gap-1 overflow-x-auto rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] scrollbar-none">
+        {([
+          ["working", t("Working now"), ok?.counts.working],
+          ["finished", t("Finished"), ok?.total],
+        ] as const).map(([key, title, n]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={view === key}
+            onClick={() => {
+              setTab(key);
+              setPage(1);
+            }}
+            className={cn(
+              "h-10 flex-1 shrink-0 whitespace-nowrap rounded-full px-5 text-sm font-semibold transition-[background-color,color,box-shadow] sm:flex-none",
+              view === key
+                ? "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)]"
+                : "text-zinc-400 hover:bg-orange-500/5 hover:text-zinc-100"
+            )}
+          >
+            {title} · {n ?? "—"}
+          </button>
+        ))}
+      </div>
+
+      {(loadError && !kept.shown) || (kept.shown && "error" in kept.shown && !kept.stale) ? (
         <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>
       ) : null}
       {error && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-medium text-red-600">{registerMessage(t, error)}</p>}
 
+      <div ref={listRef} className="scroll-mt-4 space-y-3" aria-busy={kept.stale}>
+      {kept.stale && <Loader2 className="mx-auto h-5 w-5 animate-spin text-orange-500" aria-label={t("Loading…")} />}
+      {view === "working" && (
       <section className="space-y-3">
-        <h2 className="text-lg font-medium text-zinc-100">{t("Working now")}</h2>
         {ok && ok.working.length === 0 && <p className="glass-card rounded-3xl px-5 py-8 text-center text-base font-medium text-zinc-400">{t("No vehicle is working now.")}</p>}
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
           {ok?.working.map((row) => {
@@ -148,9 +185,10 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
           })}
         </div>
       </section>
+      )}
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium text-zinc-100">{t("Finished vehicles")}</h2>
+      {view === "finished" && (
+      <section className={cn("space-y-3 transition-opacity", kept.stale && "opacity-60")}>
         {ok && ok.finished.length === 0 && <p className="glass-card rounded-3xl px-5 py-8 text-center text-base font-medium text-zinc-400">{t("No finished vehicles yet.")}</p>}
         <ul className="space-y-3">
           {ok?.finished.map((row) => {
@@ -210,9 +248,11 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
             );
           })}
         </ul>
-        {ok && <PagerBar page={ok.page} pageSize={ok.pageSize} total={ok.total} onPageChange={setPage} itemLabel={t("records")} />}
+        {ok && <PagerBar page={ok.page} pageSize={ok.pageSize} total={ok.total} onPageChange={goPage} itemLabel={t("records")} />}
         <p className="px-1 text-xs text-zinc-500">{t("Finished vehicles show the last 60 days.")}</p>
       </section>
+      )}
+      </div>
 
       {dialog && (
         <ActionDialog
