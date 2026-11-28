@@ -742,6 +742,7 @@ export const estateNavItems: NavItem[] = [
   { label: "To verify", href: "/estate", icon: <ClipboardCheck className="h-5 w-5" /> },
   { label: "Bills", href: "/estate/bills", icon: <Receipt className="h-5 w-5" /> },
   { label: "Work vehicles", href: "/estate/vehicles", icon: <Truck className="h-5 w-5" /> },
+  { label: "Coolie payments", href: "/estate/coolies", icon: <HardHat className="h-5 w-5" /> },
   { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];
 

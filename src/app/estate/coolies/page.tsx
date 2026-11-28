@@ -1,0 +1,8 @@
+import { requireRole } from "@/lib/auth/helpers";
+import { CooliePaymentsView } from "./client";
+
+/** Civil Engineer / Estate Manager: the coolies of a day (Siros and College books), paid or not. The Civil Engineer marks them paid in the record. */
+export default async function CooliePaymentsPage() {
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER");
+  return <CooliePaymentsView canPay={user.role === "CIVIL_ENGINEER"} />;
+}

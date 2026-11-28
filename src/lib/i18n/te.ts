@@ -1954,4 +1954,11 @@ export const te: Record<string, string> = {
   "Choose the coolies first": "ముందుగా కూలీలను ఎంచుకోండి",
   "These coolies are already out": "ఈ కూలీలు ఇప్పటికే బయటకు వెళ్ళారు",
   "Some of these coolies are already marked paid": "ఈ కూలీలలో కొందరికి ఇప్పటికే చెల్లించినట్లు నమోదైంది",
+  "Coolie payments": "కూలీ చెల్లింపులు",
+  "All books": "అన్ని బుక్‌లు",
+  "This day has very many entries; only the first ones are shown.": "ఈ రోజు చాలా ఎంట్రీలు ఉన్నాయి; మొదటివి మాత్రమే చూపుతున్నాము.",
+  "No coolies here.": "ఇక్కడ కూలీలు లేరు.",
+  "Open the record to mark coolies paid.": "కూలీలకు చెల్లించినట్లు నమోదు చేయడానికి రికార్డు తెరవండి.",
+  "The Civil Engineer marks coolies paid in the record.": "సివిల్ ఇంజనీర్ రికార్డులో కూలీలకు చెల్లించినట్లు నమోదు చేస్తారు.",
+  "coolies": "కూలీలు",
 };
