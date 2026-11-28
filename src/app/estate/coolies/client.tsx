@@ -129,7 +129,7 @@ export function CooliePaymentsView({ canPay }: { canPay: boolean }) {
             return (
               <li key={`${r.entryId}-${r.index}`}>
                 <Link
-                  href={`/estate/registers/${slugForKey(r.book)}`}
+                  href={`/estate/registers/${slugForKey(r.book)}?date=${date}&record=${r.entryId}`}
                   className="glass-card group flex items-center gap-3 rounded-3xl p-4 transition-transform duration-200 active:scale-[0.99] sm:gap-4 sm:p-5"
                 >
                   <span className="icon-tile flex h-11 min-w-11 shrink-0 items-center justify-center rounded-2xl px-2 text-base font-bold tabular-nums">

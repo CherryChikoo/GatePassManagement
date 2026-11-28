@@ -80,7 +80,7 @@ export function BillsView() {
             return (
               <li key={r.id}>
                 <Link
-                  href={`/estate/registers/${slugForKey(r.register)}`}
+                  href={`/estate/registers/${slugForKey(r.register)}?date=${r.day}&record=${r.id}`}
                   className="glass-card group flex items-center gap-3 rounded-3xl p-4 transition-transform duration-200 active:scale-[0.99] sm:gap-4 sm:p-5"
                 >
                   <span className="icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">

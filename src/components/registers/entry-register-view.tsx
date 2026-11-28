@@ -143,6 +143,20 @@ export function EntryRegisterView({
   const [loading, setLoading] = useState(false);
   const [staff, setStaff] = useState<StaffOption[]>([]);
   const [selected, setSelected] = useState<Entry | null>(null);
+  // Opened with ?record=<id> (from the Bills / Coolie payments lists): that record opens by itself
+  const wantRecord = useRef<string | null>(null);
+  useEffect(() => {
+    wantRecord.current = new URLSearchParams(window.location.search).get("record");
+  }, []);
+  // ...as soon as the day's list holds it (first load included)
+  useEffect(() => {
+    const id = wantRecord.current;
+    if (!id || !data) return;
+    const hit = data.entries.find((e) => e.id === id);
+    if (!hit) return;
+    wantRecord.current = null;
+    setSelected(hit);
+  }, [data]);
   const [mode, setMode] = useState<null | "new" | "record" | "edit" | "close">(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -274,6 +288,14 @@ export function EntryRegisterView({
     setTimeout(() => loadRef.current(false, true).then((entries) => {
       // An open record shows its newest state (e.g. Out just recorded at another gate)
       if (entries) setSelected((cur) => (cur ? entries.find((e) => e.id === cur.id) ?? cur : cur));
+      // The record asked for in the address: opened once, when it arrives
+      if (entries && wantRecord.current) {
+        const hit = entries.find((e) => e.id === wantRecord.current);
+        if (hit) {
+          wantRecord.current = null;
+          setSelected(hit);
+        }
+      }
     }), wait);
   });
 

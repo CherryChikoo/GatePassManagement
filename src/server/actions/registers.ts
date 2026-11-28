@@ -1809,6 +1809,8 @@ export type BillRow = {
   register: string;
   state: BillState;
   createdAt: string;
+  /** The record's day (YYYY-MM-DD), to open it straight from the list */
+  day: string;
   itemName: string | null;
   supplierName: string | null;
   billAmount: number | null;
@@ -1841,6 +1843,7 @@ export async function listEstateBills(state: string, pageParam?: number): Promis
       id: true,
       register: true,
       createdAt: true,
+      entryDate: true,
       data: true,
       supplements: { where: { kind: "CORRECTION" }, orderBy: { createdAt: "desc" }, take: 1, select: { data: true } },
     },
@@ -1862,6 +1865,7 @@ export async function listEstateBills(state: string, pageParam?: number): Promis
       register: r.register,
       state: s,
       createdAt: r.createdAt.toISOString(),
+      day: r.entryDate.toISOString().slice(0, 10),
       itemName: str(cur.itemName),
       supplierName: str(cur.supplierName),
       billAmount: num(cur.billAmount),

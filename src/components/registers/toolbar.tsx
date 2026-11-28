@@ -19,6 +19,12 @@ export function useRegisterFilters() {
   /** Registers with a Shift field: "" = all shifts */
   const [shift, setShiftState] = useState("");
 
+  // Opened with ?date=YYYY-MM-DD (e.g. from the Bills list): that day's records
+  useEffect(() => {
+    const d = new URLSearchParams(window.location.search).get("date");
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) setDateState(d);
+  }, []);
+
   useEffect(() => {
     const t = setTimeout(() => {
       setQ(qInput.trim());
