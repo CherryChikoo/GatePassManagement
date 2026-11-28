@@ -30,6 +30,7 @@ import type { Translate } from "@/lib/i18n";
 import { RegisterToolbar, useRegisterFilters } from "./toolbar";
 import { fetchInsideEntries, invalidateInsideEntries, peekInsideEntries } from "./inside-entries";
 import { insideForLabel, useMinuteClock } from "@/components/visits/hub-tiles";
+import { vehicleEventsOf, vehicleState, workHours } from "@/lib/registers/work-vehicle";
 import { startsWithOut } from "@/lib/registers/inside-choice";
 import { ListEmpty, ListLoading, PersonCard, PersonCardAction } from "@/components/visits/person-card";
 
@@ -2235,6 +2236,50 @@ function MeetingSection({ visit }: { visit: Visit }) {
   );
 }
 
+/** Work Vehicles Book: the work timer in short (read only) — working time, pauses, hour photos, paid */
+function VehicleSummary({ entry }: { entry: Entry }) {
+  const t = useT();
+  const events = vehicleEventsOf(entry.supplements);
+  const out = [...entry.supplements].reverse().find((x) => x.kind === "COMPLETION" && x.data && (x.data as Record<string, unknown>).timeOut);
+  const src = {
+    entryDay: String(entry.entryDate).slice(0, 10),
+    timeIn: typeof entry.current.timeIn === "string" ? entry.current.timeIn : null,
+    timeOut: typeof entry.current.timeOut === "string" && entry.current.timeOut ? entry.current.timeOut : null,
+    outDay: out ? istDay(out.createdAt) : null,
+  };
+  const open = !src.timeOut && !events.some((e) => e.event === "FINISH");
+  const now = useMinuteClock(open);
+  const st = vehicleState(src, events, now);
+  if (!st) return null;
+  const mins = (ms: number) => {
+    const m = Math.floor(ms / 60_000);
+    return m >= 60 ? t("{h} h {m} min", { h: Math.floor(m / 60), m: m % 60 }) : t("{m} min", { m });
+  };
+  const photos = Object.keys(st.photos).length;
+  const facts: { label: string; value: string; tone?: string }[] = [
+    { label: t("Working time"), value: `${mins(st.workMs)} · ${workHours(st.workMs)} ${t("h")}` },
+    { label: t("Paused"), value: st.pausedMs > 0 ? mins(st.pausedMs) : "—" },
+    { label: t("Hour photos"), value: st.missing.length ? t("{n} taken, {m} due", { n: photos, m: st.missing.length }) : String(photos), tone: st.missing.length ? "text-red-600" : undefined },
+    { label: t("Payment"), value: st.paid ? t("Paid by {name}", { name: st.paid.by ?? "—" }) : t("Not paid"), tone: st.paid ? "text-emerald-700" : undefined },
+  ];
+  return (
+    <section className="glass-card space-y-3 rounded-3xl p-4 sm:p-5">
+      <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-zinc-500">
+        <Timer className="h-3.5 w-3.5" /> {t("Work timer")}
+        {st.endAt === null && <span className="ml-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal text-emerald-700">{st.paused ? t("Paused") : t("Working")}</span>}
+      </h3>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {facts.map((f) => (
+          <div key={f.label} className="min-w-0">
+            <dt className="text-xs font-medium text-zinc-500">{f.label}</dt>
+            <dd className={cn("mt-0.5 break-words text-base font-semibold text-zinc-100", f.tone)}>{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 function EntryDetails({
   def,
   entry,
@@ -2301,6 +2346,8 @@ function EntryDetails({
         duration={(() => { const tr = tripOf(def, entry); return tr && tr.minutes !== null ? durationText(t, tr.minutes) : null; })()}
         startedAt={tripOf(def, entry)?.startedAt ?? null}
       />
+
+      {def.key === "WORK_VEHICLES" && <VehicleSummary entry={entry} />}
 
       {onAddDetails && <DetailsEditor def={def} values={entry.current} onSave={onAddDetails} />}
       {onEstateSave && <EstateDetailsEditor def={def} entry={entry} onSave={onEstateSave} />}
@@ -2425,6 +2472,11 @@ function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep &
       if (m && dir === "OUT") return { text: t("{side} recorded", { side: t(m.out.label) }), ...OUT };
       return { text: t("Recorded"), tone: "bg-orange-500/10 text-orange-700", icon: FilePlus2 };
     }
+    if (step.kind === "VEHICLE") {
+      const ev = step.data?.event;
+      const text = ev === "PAUSE" ? t("Work paused") : ev === "RESUME" ? t("Work resumed") : ev === "FINISH" ? t("Work finished") : ev === "PAID" ? t("Paid") : t("Hour {n} photo", { n: step.data?.block ?? "" });
+      return { text, tone: ev === "PAID" ? "bg-emerald-500/15 text-emerald-700" : "bg-orange-500/10 text-orange-700", icon: Timer };
+    }
     if (step.kind === "VERIFICATION") return { text: verifiedText(t, step.recordedByRole), tone: "bg-emerald-600 text-white", icon: ShieldCheck };
     if (step.kind === "CORRECTION" && step.reason === "Bill paid") return { text: t("Bill paid"), tone: "bg-emerald-500/15 text-emerald-700", icon: BadgeCheck };
     if (step.kind === "CORRECTION" && step.reason?.startsWith("Bill paid — ")) return { text: t("Bill paid"), tone: "bg-emerald-500/15 text-emerald-700", icon: BadgeCheck };
@@ -2477,10 +2529,10 @@ function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep &
                 )}
               </div>
               </div>
-              {step.reason && (
+              {(step.kind === "VEHICLE" ? step.data?.remark : step.reason) && (
                 <div className="flex items-start gap-3 border-t border-zinc-800 px-4 py-2.5">
-                  <span className="w-16 shrink-0 text-sm font-medium text-zinc-500">{t("Reason")}</span>
-                  <span className="min-w-0 break-words text-base text-zinc-200">{t(step.reason)}</span>
+                  <span className="w-16 shrink-0 text-sm font-medium text-zinc-500">{t(step.kind === "VEHICLE" ? "Remark" : "Reason")}</span>
+                  <span className="min-w-0 break-words text-base text-zinc-200">{step.kind === "VEHICLE" ? String(step.data?.remark) : t(step.reason ?? "")}</span>
                 </div>
               )}
               {step.kind === "CORRECTION" && (() => {

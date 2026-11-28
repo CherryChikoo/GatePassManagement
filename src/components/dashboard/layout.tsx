@@ -46,6 +46,7 @@ import {
   HardHat,
   Warehouse,
   Receipt,
+  Truck,
 } from "lucide-react";
 import { securityTabFor } from "@/lib/security-tab";
 
@@ -740,6 +741,7 @@ export const deanNavItems: NavItem[] = [
 export const estateNavItems: NavItem[] = [
   { label: "To verify", href: "/estate", icon: <ClipboardCheck className="h-5 w-5" /> },
   { label: "Bills", href: "/estate/bills", icon: <Receipt className="h-5 w-5" /> },
+  { label: "Work vehicles", href: "/estate/vehicles", icon: <Truck className="h-5 w-5" /> },
   { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];
 
