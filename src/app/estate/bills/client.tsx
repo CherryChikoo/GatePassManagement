@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { RecordPopup } from "@/components/registers/register-pages";
-import { BadgeCheck, ChevronRight, FileX, Paperclip, Receipt } from "lucide-react";
+import { BadgeCheck, ChevronRight, FileX, Paperclip, Receipt, CalendarClock } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { StatCard } from "@/components/ui/primitives";
 import { PagerBar } from "@/components/ui/pager-bar";
@@ -94,10 +94,16 @@ export function BillsView({ role }: { role?: string }) {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-base font-semibold leading-snug text-zinc-100">{r.itemName ?? "—"}</span>
-                    <span className="mt-0.5 block break-words text-sm text-zinc-400">
-                      {[r.supplierName, def ? t(def.title) : null].filter(Boolean).join(" · ")}
+                    {/* Supplier, then the book as a small tag */}
+                    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      {r.supplierName && <span className="text-sm font-medium text-zinc-200">{r.supplierName}</span>}
+                      {def && <span className="rounded-full bg-zinc-950 px-2.5 py-0.5 text-xs font-medium text-zinc-400">{t(def.title)}</span>}
                     </span>
-                    <span className="mt-0.5 block text-sm font-medium text-zinc-500">{line(r)}</span>
+                    {/* When it came (and who attached / paid): clear, with an icon */}
+                    <span className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-orange-500/[0.07] px-2.5 py-1 text-[13px] font-semibold text-zinc-200">
+                      <CalendarClock className="h-3.5 w-3.5 shrink-0 text-orange-600" aria-hidden="true" />
+                      {line(r)}
+                    </span>
                   </span>
                   {amount && <span className="shrink-0 text-lg font-semibold tabular-nums text-zinc-100">{amount}</span>}
                   <ChevronRight className="h-5 w-5 shrink-0 text-orange-500 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
