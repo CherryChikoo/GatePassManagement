@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { RecordPopup } from "@/components/registers/register-pages";
-import { BadgeCheck, ChevronRight, HardHat, Users, Wallet } from "lucide-react";
+import { BadgeCheck, ChevronRight, HardHat, Users, Wallet, CalendarDays } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { StatCard } from "@/components/ui/primitives";
 import { PagerBar } from "@/components/ui/pager-bar";
@@ -14,6 +14,7 @@ import { useGateData } from "@/lib/gate-cache";
 import { callGate } from "@/lib/gate-call";
 import { useLiveTopics } from "@/lib/realtime/live";
 import { cn } from "@/lib/utils";
+import { DateField } from "@/components/ui/date-field";
 
 // A save in either coolie book (Security's entry or Out, or a payment) refreshes the day
 const LIVE = COOLIE_BOOKS.map((k) => `reg:${k}`);
@@ -57,25 +58,10 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
       {openRecord && (
         <RecordPopup registerKey={openRecord.key} id={openRecord.id} date={openRecord.date} estateRole={role} onClose={() => setOpenRecord(null)} />
       )}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Coolie payments")}</h1>
-        <label className="block space-y-1">
-          <span className="text-sm font-bold text-zinc-100">{t("Date")}</span>
-          <input
-            type="date"
-            value={date}
-            max={today()}
-            onChange={(e) => {
-              if (!e.target.value) return;
-              setDate(e.target.value);
-              setPage(1);
-            }}
-            className={cn(FIELD, "w-auto")}
-          />
-        </label>
-      </div>
-
-      <div role="tablist" className="flex flex-wrap gap-2">
+      {/* Title, then one bar: the books as a segmented switch and the day picker on the right */}
+      <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Coolie payments")}</h1>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div role="tablist" className="flex w-full gap-1 overflow-x-auto rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] scrollbar-none lg:w-auto">
         {bookTabs.map((b) => {
           const on = b.key === book;
           return (
@@ -89,14 +75,34 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
                 setPage(1);
               }}
               className={cn(
-                "min-h-11 rounded-full border-[1.5px] px-4 text-base font-bold transition-colors",
-                on ? "border-orange-600 bg-orange-600 text-white" : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-950"
+                "h-10 shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-[background-color,color,box-shadow]",
+                on
+                  ? "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)]"
+                  : "text-zinc-400 hover:bg-orange-500/5 hover:text-zinc-100"
               )}
             >
               {b.title}
             </button>
           );
         })}
+      </div>
+        {/* The day (today by default; later days can't be picked) */}
+        <div className="flex items-center gap-2.5 lg:shrink-0">
+          <span className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+            <CalendarDays className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <DateField
+            value={date}
+            max={today()}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (!v) return;
+              setDate(v);
+              setPage(1);
+            }}
+            className="w-full lg:w-52"
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4" role="tablist">
