@@ -15,7 +15,7 @@ import { ContractorInput, CooliePicker, SirosPersonDialog, contractorItems, useS
 import { ComboInput, useVehicleOptions, type ComboItem } from "./combo-input";
 import { compressPhoto } from "@/lib/images/compress-photo";
 import type { Direction, EntryRegister, FieldDef, GroupDef } from "@/lib/registers/definitions";
-import { isFieldRequired, pendingActions, yesNoWords } from "@/lib/registers/definitions";
+import { coolieListOfBook, isFieldRequired, pendingActions, yesNoWords } from "@/lib/registers/definitions";
 import { workersInside } from "@/lib/registers/validate";
 import { cn, formatDate } from "@/lib/utils";
 import { Modal } from "@/components/ui/primitives";
@@ -2210,6 +2210,7 @@ export function RegisterForm({
               rows={rows[g.key] ?? []}
               onChange={(list) => setRows((st) => ({ ...st, [g.key]: list }))}
               people={sirosPeople}
+              list={coolieListOfBook(def.key)}
               renderPhoto={(v, onPhoto) => <PhotoInput id="rf-siros-new-photo" value={v} onChange={onPhoto} registerKey={def.key} label={t("Photo")} required />}
             />
           );

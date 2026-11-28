@@ -25,6 +25,8 @@ import {
   estateEditFields,
   ESTATE_CHANGE_HOURS,
   BILL_BOOKS,
+  COOLIE_BOOKS,
+  isCoolieBook,
   BILL_PAY_MODES,
   billStateOf,
   type BillState,
@@ -305,13 +307,13 @@ export async function createRegisterEntry(registerKey: string, payload: RawPaylo
   const recorderLookup = recorderSnapshot(user);
   recorderLookup.catch(() => {});
   // Siros labour: who is inside, read while the entry is checked (not after)
-  const insideLookup = def.key === "SIROS_DAILY_LABOUR" ? sirosInside() : undefined;
+  const insideLookup = COOLIE_BOOKS.includes(def.key) ? sirosInside() : undefined;
   insideLookup?.catch(() => {});
   const result = await validateNewRecord(def, fields as RawPayload, resolveStaff);
   if ("error" in result) return { error: result.error };
   // Siros labour: a coolie / contractor still inside on another entry can't be added again until it is marked Out
-  if (def.key === "SIROS_DAILY_LABOUR") {
-    const busy = await sirosAlreadyInside(result.data as Record<string, unknown>, insideLookup);
+  if (COOLIE_BOOKS.includes(def.key)) {
+    const busy = await sirosAlreadyInside(result.data as Record<string, unknown>, def.key, insideLookup);
     if (busy) return { error: busy };
   }
   // Keys Book: the picked faculty / student's phone number and details, from their account
@@ -403,7 +405,7 @@ export async function completeRegisterEntry(entryId: string, payload: Completion
       if (!access.canCreate(def.key)) return { error: "You are not allowed to update this register" };
 
       const current = effectiveData(def, original.data as RegisterData, original.supplements);
-      const checked = await validateCompletion(def, current, payload);
+      const checked = await validateCompletion(def, current, payload, new Date(), user.name);
       if ("error" in checked) return { error: checked.error };
 
       // Leaving (Out, or closing the record) after meeting a faculty / staff member: the meeting code

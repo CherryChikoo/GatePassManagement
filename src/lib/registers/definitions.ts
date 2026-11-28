@@ -256,6 +256,7 @@ export const REGISTER_KEYS = [
   "COLLEGE_STOCK",
   "SIROS_LABOUR_CONTRACT",
   "SIROS_DAILY_LABOUR",
+  "COLLEGE_COOLIE",
   "COLLEGE_DAILY",
   "BOYS_HOSTEL_OUTING",
   "LADIES_HOSTEL_OUTING",
@@ -324,6 +325,7 @@ export const ESTATE_BOOKS: readonly string[] = [
   "DAILY_LABOUR",
   "LABOUR_CONTRACT",
   "SIROS_DAILY_LABOUR",
+  "COLLEGE_COOLIE",
   "WORK_VEHICLES",
 ];
 
@@ -391,6 +393,11 @@ const SIROS_LABOUR_INPUTS: Pick<EntryRegister, "required" | "movement" | "listFi
         { key: "inTime", label: "In-Time", type: "time" },
         { key: "outTime", label: "Out-Time", type: "time", completion: true },
         { key: "assignedBy", label: "Work Assigned By", type: "select", options: ["Supervisor", "Engineer"] },
+        // Which numbered list the coolie is from (SIROS or COLLEGE); older rows have none = the book's own list
+        { key: "list", label: "List", type: "select", options: ["SIROS", "COLLEGE"] },
+        // A coolie marked Out on his own (mid-day): the remark and who marked it
+        { key: "outRemark", label: "Out Remark", type: "text" },
+        { key: "outBy", label: "Out Marked By", type: "text" },
       ],
     },
   ],
@@ -400,9 +407,19 @@ const SIROS_LABOUR_INPUTS: Pick<EntryRegister, "required" | "movement" | "listFi
 /** Registers whose saved records Security may edit (every edit is kept as a correction) */
 export const SECURITY_EDITABLE_REGISTERS: readonly string[] = ["COOLI_BOOK"];
 
-export function isSirosLabour(key: string): boolean {
-  return key === "SIROS_LABOUR_CONTRACT" || key === "SIROS_DAILY_LABOUR";
+/** The coolie books: Siros Venture (and its retired contract book) and the College Coolie Book (same inputs and rules) */
+export function isCoolieBook(key: string): boolean {
+  return key === "SIROS_LABOUR_CONTRACT" || key === "SIROS_DAILY_LABOUR" || key === "COLLEGE_COOLIE";
 }
+
+/** The coolie books still in use (who is inside is checked across both) */
+export const COOLIE_BOOKS: readonly string[] = ["SIROS_DAILY_LABOUR", "COLLEGE_COOLIE"];
+
+/** A coolie's numbered list: each coolie book has its own (rows without a list belong to their book's own) */
+export type CoolieList = "SIROS" | "COLLEGE";
+export const coolieListOfBook = (key: string): CoolieList => (key === "COLLEGE_COOLIE" ? "COLLEGE" : "SIROS");
+export const coolieListOfRow = (key: string, row: Record<string, unknown> | null | undefined): CoolieList =>
+  row?.list === "COLLEGE" ? "COLLEGE" : row?.list === "SIROS" ? "SIROS" : coolieListOfBook(key);
 
 export const REGISTERS: RegisterDef[] = [
   {
@@ -696,8 +713,16 @@ export const REGISTERS: RegisterDef[] = [
     key: "SIROS_DAILY_LABOUR",
     number: 20,
     // The one Siros Venture labour book (daily and contract labour together)
-    title: "Siros Venture Daily Labour & Contract Book",
-    description: "Contractors and every worker under them (daily or contract labour): In when they come, Out on the same entry when they leave.",
+    title: "Siros Venture Coolie Book",
+    description: "Contractors and every coolie under them: In when they come, Out on the same entry when they leave (a coolie can also go out alone).",
+    ...SIROS_LABOUR_INPUTS,
+  },
+  {
+    kind: "entry",
+    key: "COLLEGE_COOLIE",
+    number: 24,
+    title: "College Coolie Book",
+    description: "College contractors and every coolie under them: In when they come, Out on the same entry when they leave (a coolie can also go out alone).",
     ...SIROS_LABOUR_INPUTS,
   },
   {
@@ -707,7 +732,7 @@ export const REGISTERS: RegisterDef[] = [
     // Joined into the Siros Venture Daily Labour & Contract Book (SIROS_DAILY_LABOUR): kept only so
     // its past records can still be read; no new entries (src/lib/registers/access.ts)
     title: "Old Siros Venture Labour Contract Book",
-    description: "Contract labour (old records only; new entries go in the Siros Venture Daily Labour & Contract Book).",
+    description: "Contract labour (old records only; new entries go in the Siros Venture Coolie Book).",
     ...SIROS_LABOUR_INPUTS,
   },
   {

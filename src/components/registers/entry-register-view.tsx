@@ -13,7 +13,7 @@ import { dt, IconAction, RowActions } from "@/components/ui/data-table";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { cn, withTimeout } from "@/lib/utils";
 import type { EntryRegister, FieldDef } from "@/lib/registers/definitions";
-import { isSirosLabour, pendingActions, updatableFields, yesNoWords, ESTATE_BOOKS, detailEditFields, estateEditFields, ESTATE_CHANGE_HOURS, BILL_PAY_MODES, billStateOf } from "@/lib/registers/definitions";
+import { isCoolieBook, coolieListOfBook, coolieListOfRow, type CoolieList, pendingActions, updatableFields, yesNoWords, ESTATE_BOOKS, detailEditFields, estateEditFields, ESTATE_CHANGE_HOURS, BILL_PAY_MODES, billStateOf } from "@/lib/registers/definitions";
 import { adminDeleteRegisterEntry, adminUpdateRegisterEntry, verifyRegisterEntry } from "@/server/actions/registers";
 import { fetchEntryList, invalidateEntryLists, markEntryListsStale, peekEntryList } from "./entry-list-cache";
 import { visitExitMessage } from "@/components/visits/visit-code";
@@ -1748,8 +1748,9 @@ function ValuesGrid({
   const securityView = useSecurityLook();
   const [showEmpty, setShowEmpty] = useState(false);
   // Siros labour: tap a coolie / the contractor for their full details
-  const sirosPeople = useSirosPeople(isSirosLabour(def.key));
-  const [personNo, setPersonNo] = useState<number | null>(null);
+  const sirosPeople = useSirosPeople(isCoolieBook(def.key));
+  const [personRef, setPersonRef] = useState<{ no: number; list: CoolieList } | null>(null);
+  const bookList = coolieListOfBook(def.key);
   const m = def.movement;
   const fieldOf = (key?: string) => (key ? def.fields.find((f) => f.key === key) : undefined);
   const show = (key?: string) => {
@@ -1846,7 +1847,7 @@ function ValuesGrid({
           const n = String(values.contractorName ?? "").trim().toLowerCase();
           const no = n ? sirosPeople?.people.find((p) => p.kind === "CONTRACTOR" && p.name.trim().toLowerCase() === n)?.no : undefined;
           return no ? (
-            <button type="button" onClick={() => setPersonNo(no)} className="flex items-center gap-2 text-left">
+            <button type="button" onClick={() => setPersonRef({ no, list: "SIROS" })} className="flex items-center gap-2 text-left">
               <span className="break-words text-2xl font-bold leading-snug text-zinc-100 underline decoration-zinc-400 decoration-2 underline-offset-4">{title ?? def.title}</span>
               <Info className="h-5 w-5 shrink-0 text-zinc-400" aria-hidden="true" />
             </button>
@@ -1971,7 +1972,7 @@ function ValuesGrid({
         // The title is the name (or, for items, the details): not repeated below
         const titleKey = g.fields.some((x) => x.key === "name") ? "name" : "description";
         const photoField = g.fields.find((f) => f.type === "photo");
-        const otherFields = g.fields.filter((f) => f.type !== "time" && f.type !== "photo" && f.key !== "no" && f.key !== titleKey);
+        const otherFields = g.fields.filter((f) => f.type !== "time" && f.type !== "photo" && f.key !== "no" && f.key !== titleKey && !(isCoolieBook(def.key) && ["list", "outRemark", "outBy"].includes(f.key)));
         return (
           <div key={g.key} className="space-y-3">
             <p className="flex items-center gap-2 border-t-2 border-zinc-700 pt-4 text-lg font-bold text-zinc-100">
@@ -1991,11 +1992,11 @@ function ValuesGrid({
                   return (
                     <li
                       key={i}
-                      onPointerDown={isSirosLabour(def.key) && !isEmpty(row.no) ? () => prefetchSirosPerson(row.no) : undefined}
-                      onClick={isSirosLabour(def.key) && !isEmpty(row.no) ? () => setPersonNo(Number(row.no)) : undefined}
+                      onPointerDown={isCoolieBook(def.key) && !isEmpty(row.no) ? () => prefetchSirosPerson(row.no, coolieListOfRow(def.key, row)) : undefined}
+                      onClick={isCoolieBook(def.key) && !isEmpty(row.no) ? () => setPersonRef({ no: Number(row.no), list: coolieListOfRow(def.key, row) }) : undefined}
                       className={cn(
                         "flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3",
-                        isSirosLabour(def.key) && !isEmpty(row.no) && "cursor-pointer transition-colors hover:bg-amber-500/10"
+                        isCoolieBook(def.key) && !isEmpty(row.no) && "cursor-pointer transition-colors hover:bg-amber-500/10"
                       )}
                     >
                       {/* One line: number, name, then the In / Out chips (they wrap under the name only on a narrow phone) */}
@@ -2006,6 +2007,11 @@ function ValuesGrid({
                         <span className="min-w-0 flex-1">
                           <span className="block break-words text-lg font-bold leading-snug text-zinc-100">{!isEmpty(row.name) ? String(row.name) : !isEmpty(row.description) ? String(row.description) : `${t(g.itemLabel)} ${i + 1}`}</span>
                           {meta.length > 0 && <span className="block text-base text-zinc-400">{meta.join(" · ")}</span>}
+                          {isCoolieBook(def.key) && coolieListOfRow(def.key, row) !== bookList && (
+                            <span className="mt-0.5 inline-block rounded-full bg-sky-500/15 px-2.5 py-0.5 text-sm font-semibold text-sky-700">
+                              {t(coolieListOfRow(def.key, row) === "COLLEGE" ? "College list" : "Siros list")} · #{String(row.no)}
+                            </span>
+                          )}
                         </span>
                       </div>
                       {photoField && photoList(row[photoField.key]).length > 0 && (
@@ -2036,7 +2042,7 @@ function ValuesGrid({
           </div>
         );
       })}
-      {personNo !== null && <SirosPersonDialog no={personNo} onClose={() => setPersonNo(null)} />}
+      {personRef !== null && <SirosPersonDialog no={personRef.no} list={personRef.list} onClose={() => setPersonRef(null)} />}
     </div>
   );
 }

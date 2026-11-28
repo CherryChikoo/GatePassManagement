@@ -3,7 +3,7 @@
  * definitions. Never trust the browser: every value is re-checked here, and
  * dates / times are always set from the server clock (IST).
  */
-import { firstDirection, isSirosLabour, pendingActions, type Direction, type EntryRegister, type FieldDef, isFieldRequired } from "./definitions";
+import { firstDirection, isCoolieBook, pendingActions, type Direction, type EntryRegister, type FieldDef, isFieldRequired } from "./definitions";
 import { istDateString } from "@/lib/time/ist";
 
 export type RawPayload = {
@@ -31,6 +31,8 @@ export type CompletionPayload = {
   exitCounts?: Record<string, unknown>;
   /** Group rows to mark out now, e.g. { workers: [0, 3] } */
   groupMarks?: Record<string, unknown>;
+  /** Coolie books: why the ticked coolies go out now (optional for Security, required for the Civil Engineer) */
+  workerRemark?: unknown;
   /** Meeting code the visitor got from the person they met (registers with a "Meeting" picker) */
   visitCode?: unknown;
   /** Head Security / Main Admin: let out without the code, with this reason */
@@ -304,7 +306,7 @@ export async function validateNewRecord(
     data.workerType = [...byType].map(([type, c]) => `${type} × ${c}`).join(", ");
   }
   // Siros Venture labour: the coolie count is the coolies added (never typed)
-  if (isSirosLabour(def.key)) data.totalWorkers = Array.isArray(data.workers) ? (data.workers as unknown[]).length : 0;
+  if (isCoolieBook(def.key)) data.totalWorkers = Array.isArray(data.workers) ? (data.workers as unknown[]).length : 0;
 
   if (details === 0) return { error: "Enter at least one detail" };
   for (const anyOf of def.requiredAny ?? []) {
@@ -314,7 +316,7 @@ export async function validateNewRecord(
     }
   }
 
-  if (isSirosLabour(def.key)) {
+  if (isCoolieBook(def.key)) {
     const total = typeof data.totalWorkers === "number" ? data.totalWorkers : null;
     const workers = Array.isArray(data.workers) ? data.workers.length : 0;
     if (total !== null && !Number.isInteger(total)) return { error: "Total workers must be a whole number" };
@@ -360,7 +362,9 @@ export async function validateCompletion(
   def: EntryRegister,
   current: RegisterData,
   payload: CompletionPayload,
-  now: Date = new Date()
+  now: Date = new Date(),
+  /** Who marks it (kept on coolies marked Out on their own) */
+  by?: string
 ): Promise<{ data: RegisterData } | { error: string }> {
   const pending = pendingActions(def, current);
   const time = istTimeNow(now);
@@ -423,7 +427,7 @@ export async function validateCompletion(
       }
     }
     // Siros Venture labour: Out is for everyone at once (the contractor and every coolie still in)
-    if (side.direction === "OUT" && isSirosLabour(def.key)) {
+    if (side.direction === "OUT" && isCoolieBook(def.key)) {
       for (const { group, field, open } of pending.groups) {
         if (field && open.length) data[group.key] = open.map((index) => ({ index, [field.key]: time }));
       }
@@ -444,11 +448,23 @@ export async function validateCompletion(
   }
 
   const marks = asRecord(payload?.groupMarks);
+  const outNote = typeof payload?.workerRemark === "string" ? payload.workerRemark.trim() : "";
+  if (outNote.length > 200) return { error: "Remark: at most 200 characters" };
   for (const { group, field, open } of pending.groups) {
     const raw = Array.isArray(marks[group.key]) ? (marks[group.key] as unknown[]) : [];
     const indices = [...new Set(raw.map(Number).filter((i) => Number.isInteger(i) && open.includes(i)))];
     if (indices.length === 0) continue;
-    data[group.key] = indices.map((index) => ({ index, [field!.key]: time }));
+    // Coolies marked Out on their own: who and why are kept on each row
+    const alone = isCoolieBook(def.key)
+      ? { ...(outNote ? { outRemark: outNote } : {}), ...(by ? { outBy: by } : {}) }
+      : {};
+    const already = data[group.key];
+    if (Array.isArray(already)) {
+      // The record's Out stamped everyone: the ticked ones also keep the remark
+      for (const u of already as unknown as Record<string, unknown>[]) if (indices.includes(Number(u.index))) Object.assign(u, alone);
+    } else {
+      data[group.key] = indices.map((index) => ({ index, [field!.key]: time, ...alone }));
+    }
     provided += indices.length;
   }
 
@@ -586,7 +602,7 @@ export async function validateAdminEdit(
     data[g.key] = rows;
   }
 
-  if (isSirosLabour(def.key)) {
+  if (isCoolieBook(def.key)) {
     const total = typeof data.totalWorkers === "number" ? data.totalWorkers : null;
     const workers = Array.isArray(data.workers) ? data.workers.length : 0;
     if (total !== null && workers > total) return { error: `You listed ${workers} workers but the total under the contractor is ${total}` };

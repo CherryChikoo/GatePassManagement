@@ -15,12 +15,14 @@ import { callGate } from "@/lib/gate-call";
 import { actionErrorMessage } from "@/lib/deployment";
 import { cn, formatDate } from "@/lib/utils";
 import { addSirosPerson, type SirosPerson } from "@/server/actions/siros-people";
+import { coolieKey } from "@/lib/registers/inside-key";
+import type { CoolieList } from "@/lib/registers/definitions";
 
 type Values = Record<string, string>;
 const PEOPLE_KEY = "siros-people";
 // The people list changes only when someone registers; "who is inside" when an entry is saved / marked Out
 const LIVE = ["reg:SIROS_PERSON"];
-const INSIDE_LIVE = ["reg:SIROS_DAILY_LABOUR"];
+const INSIDE_LIVE = ["reg:SIROS_DAILY_LABOUR", "reg:COLLEGE_COOLIE"];
 export type SirosPeopleData = { people: SirosPerson[]; inside: { coolies: string[]; contractors: string[] } };
 
 /** Everyone registered (shared by every box of the form; refreshed when someone registers). */
@@ -38,6 +40,9 @@ export function useSirosPeople(enabled: boolean): SirosPeopleData | null {
   );
   return data?.people ? { people: data.people, inside: inside.data?.inside ?? { coolies: [], contractors: [] } } : null;
 }
+
+/** Which list a coolie is from, in words: "Siros #12" / "College #12" */
+export const listTag = (list: CoolieList, no: number | string) => `${list === "COLLEGE" ? "College" : "Siros"} #${no}`;
 
 /** "12 · Ramu" style label (the number is what the person tells the guard) */
 const tag = (p: { no: number | string; name: string }) => `${p.no} · ${p.name}`;
@@ -60,11 +65,14 @@ export function CooliePicker({
   rows,
   onChange,
   people,
+  list,
   renderPhoto,
 }: {
   rows: Values[];
   onChange: (rows: Values[]) => void;
   people: SirosPeopleData | null;
+  /** This book's own numbered list (searched first; the other list is offered below) */
+  list: CoolieList;
   /** The photo box of the new-coolie form */
   renderPhoto: (value: string, onChange: (v: string) => void) => React.ReactNode;
 }) {
@@ -75,25 +83,78 @@ export function CooliePicker({
   const [newName, setNewName] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const q = query.trim().toLowerCase();
-  const coolies = (people?.people ?? []).filter((p) => p.kind === "COOLIE");
-  // On another entry not yet marked Out: can't be added until then
-  const isInside = (p: SirosPerson) => !!people?.inside.coolies.includes(String(p.no));
-  const isAdded = (p: SirosPerson) => added.some((r) => r.no === String(p.no));
-  // Nothing typed: every coolie by number; typing narrows the list
-  const shown = q
-    ? coolies.filter((p) => String(p.no).startsWith(q) || p.name.toLowerCase().includes(q)).slice(0, 30)
-    : [...coolies].sort((a, b) => Number(a.no) - Number(b.no));
+  const allCoolies = (people?.people ?? []).filter((p) => p.kind === "COOLIE");
+  const coolies = allCoolies.filter((p) => p.list === list);
+  // A row without a list belongs to this book's own list
+  const rowList = (r: Values): CoolieList => (r.list === "COLLEGE" ? "COLLEGE" : r.list === "SIROS" ? "SIROS" : list);
+  // On another entry (in either book) not yet marked Out: can't be added until then
+  const isInside = (p: SirosPerson) => !!people?.inside.coolies.includes(coolieKey(p.list, p.no));
+  const isAdded = (p: SirosPerson) => added.some((r) => r.no === String(p.no) && rowList(r) === p.list);
+  const matches = (p: SirosPerson) => String(p.no).startsWith(q) || p.name.toLowerCase().includes(q);
+  // Nothing typed: every coolie of this list by number; typing narrows the list
+  const shown = q ? coolies.filter(matches).slice(0, 30) : [...coolies].sort((a, b) => Number(a.no) - Number(b.no));
+  // Typing: also the other list's matches, clearly tagged ("Siros #12"), below
+  const others = q ? allCoolies.filter((p) => p.list !== list && matches(p)).slice(0, 15) : [];
   const exact = q !== "" && coolies.some((p) => p.name.trim().toLowerCase() === q || String(p.no) === q);
   const canAddNew = q !== "" && !/^\d+$/.test(q) && !exact;
-  const [viewNo, setViewNo] = useState<number | null>(null);
+  const [viewNo, setViewNo] = useState<{ no: number; list: CoolieList } | null>(null);
   const add = (p: SirosPerson) => {
-    onChange([...added, { no: String(p.no), name: p.name, gender: p.gender ?? "" }]);
+    onChange([...added, { no: String(p.no), name: p.name, gender: p.gender ?? "", list: p.list }]);
     // Ready for the next one
     setQuery("");
     requestAnimationFrame(() => searchRef.current?.focus());
   };
   const remove = (r: Values) => onChange(added.filter((x) => x !== r));
-  const removeNo = (no: number | string) => onChange(added.filter((x) => x.no !== String(no)));
+  const removeNo = (p: SirosPerson) => onChange(added.filter((x) => !(x.no === String(p.no) && rowList(x) === p.list)));
+
+  const renderRow = (p: SirosPerson) => {
+      const on = isAdded(p);
+      const away = !on && isInside(p);
+      return (
+        <li key={p.id} className={cn("flex min-h-16 items-center gap-3 px-3 py-2", on && "bg-emerald-50")}>
+          <NoBadge no={p.no} />
+          <span className="min-w-0 flex-1">
+            <span className="block break-words text-lg font-semibold text-zinc-100">{p.name}</span>
+            {p.list !== list && (
+              <span className="mt-1 mr-1.5 inline-block rounded-full bg-sky-500/15 px-2.5 py-0.5 text-sm font-semibold text-sky-700">
+                {t(p.list === "COLLEGE" ? "College list" : "Siros list")} · {listTag(p.list, p.no)}
+              </span>
+            )}
+            {away && (
+              <span className="mt-1 inline-block rounded-full bg-amber-500/15 px-2.5 py-0.5 text-sm font-semibold text-amber-700">
+                {t("Inside — mark Out first")}
+              </span>
+            )}
+          </span>
+          {on ? (
+            <button
+              type="button"
+              onClick={() => removeNo(p)}
+              className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-base font-bold text-white transition-colors hover:bg-red-700 active:scale-[0.98]"
+            >
+              <X className="h-5 w-5" aria-hidden="true" /> {t("Remove")}
+            </button>
+          ) : away ? null : (
+            <button
+              type="button"
+              onClick={() => add(p)}
+              className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-orange-600 px-4 text-base font-bold text-white transition-colors hover:bg-orange-700 active:scale-[0.98]"
+            >
+              <Plus className="h-5 w-5" aria-hidden="true" /> {t("Add")}
+            </button>
+          )}
+          <button
+            type="button"
+            onPointerDown={() => prefetchSirosPerson(p.no, p.list)}
+            onClick={() => setViewNo({ no: p.no, list: p.list })}
+            aria-label={`${t("Details")} — ${p.name}`}
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-600 text-white transition-colors hover:bg-sky-700"
+          >
+            <Info className="h-6 w-6" />
+          </button>
+        </li>
+      );
+    };
 
   return (
     <fieldset className="overflow-hidden rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900">
@@ -116,16 +177,17 @@ export function CooliePicker({
         <div className="max-h-80 overflow-y-auto overscroll-contain px-3 pb-1">
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {added.map((r) => (
-              <li key={r.no || r.name} className="flex min-h-12 items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 py-1.5 pl-1.5 pr-1.5">
+              <li key={`${rowList(r)}${r.no || r.name}`} className="flex min-h-12 items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 py-1.5 pl-1.5 pr-1.5">
                 {/* Tap for the coolie's full details */}
                 <button
                   type="button"
-                  onPointerDown={() => prefetchSirosPerson(r.no)}
-                  onClick={() => r.no && setViewNo(Number(r.no))}
+                  onPointerDown={() => prefetchSirosPerson(r.no, rowList(r))}
+                  onClick={() => r.no && setViewNo({ no: Number(r.no), list: rowList(r) })}
                   className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left"
                 >
                   <NoBadge no={r.no || "—"} />
                   <span className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-100">{r.name}</span>
+                  {rowList(r) !== list && <span className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-sm font-semibold text-sky-700">{listTag(rowList(r), r.no)}</span>}
                 </button>
                 <button
                   type="button"
@@ -167,9 +229,12 @@ export function CooliePicker({
             {added.length > 0 && (
               <ul className="max-h-[24dvh] divide-y divide-emerald-600/15 overflow-y-auto overscroll-contain border-t border-emerald-600/20 bg-white">
                 {[...added].reverse().map((r) => (
-                  <li key={r.no || r.name} className="flex min-h-16 items-center gap-3 px-3 py-2">
+                  <li key={`${rowList(r)}${r.no || r.name}`} className="flex min-h-16 items-center gap-3 px-3 py-2">
                     <NoBadge no={r.no || "—"} />
-                    <span className="min-w-0 flex-1 truncate text-lg font-semibold text-zinc-100">{r.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-lg font-semibold text-zinc-100">
+                      {r.name}
+                      {rowList(r) !== list && <span className="ml-2 rounded-full bg-sky-500/15 px-2 py-0.5 text-sm font-semibold text-sky-700">{listTag(rowList(r), r.no)}</span>}
+                    </span>
                     <button
                       type="button"
                       onClick={() => remove(r)}
@@ -199,7 +264,7 @@ export function CooliePicker({
                   if (e.key !== "Enter") return;
                   e.preventDefault();
                   // Enter: the only match is added
-                  const free = shown.filter((p) => !isAdded(p) && !isInside(p));
+                  const free = [...shown, ...others].filter((p) => !isAdded(p) && !isInside(p));
                   if (free.length === 1) add(free[0]);
                 }}
                 className="h-14 w-full rounded-2xl border-[1.5px] border-zinc-600 bg-zinc-950 pl-12 pr-4 text-lg text-zinc-100 outline-none focus:border-orange-500 focus:bg-zinc-900 focus:ring-4 focus:ring-orange-500/15"
@@ -214,52 +279,16 @@ export function CooliePicker({
                 <li className="flex items-center justify-center gap-2 px-4 py-5 text-base text-zinc-500">
                   <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> {t("Loading…")}
                 </li>
-              ) : shown.length === 0 && q !== "" ? (
+              ) : shown.length === 0 && others.length === 0 && q !== "" ? (
                 <li className="px-4 py-4 text-center text-base font-semibold text-zinc-400">{t("No coolie with this name or number.")}</li>
               ) : (
-                shown.map((p) => {
-                  const on = isAdded(p);
-                  const away = !on && isInside(p);
-                  return (
-                    <li key={p.id} className={cn("flex min-h-16 items-center gap-3 px-3 py-2", on && "bg-emerald-50")}>
-                      <NoBadge no={p.no} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block break-words text-lg font-semibold text-zinc-100">{p.name}</span>
-                        {away && (
-                          <span className="mt-1 inline-block rounded-full bg-amber-500/15 px-2.5 py-0.5 text-sm font-semibold text-amber-700">
-                            {t("Inside — mark Out first")}
-                          </span>
-                        )}
-                      </span>
-                      {on ? (
-                        <button
-                          type="button"
-                          onClick={() => removeNo(p.no)}
-                          className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-base font-bold text-white transition-colors hover:bg-red-700 active:scale-[0.98]"
-                        >
-                          <X className="h-5 w-5" aria-hidden="true" /> {t("Remove")}
-                        </button>
-                      ) : away ? null : (
-                        <button
-                          type="button"
-                          onClick={() => add(p)}
-                          className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-orange-600 px-4 text-base font-bold text-white transition-colors hover:bg-orange-700 active:scale-[0.98]"
-                        >
-                          <Plus className="h-5 w-5" aria-hidden="true" /> {t("Add")}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onPointerDown={() => prefetchSirosPerson(p.no)}
-                        onClick={() => setViewNo(p.no)}
-                        aria-label={`${t("Details")} — ${p.name}`}
-                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-600 text-white transition-colors hover:bg-sky-700"
-                      >
-                        <Info className="h-6 w-6" />
-                      </button>
-                    </li>
-                  );
-                })
+                <>
+                  {shown.map(renderRow)}
+                  {others.length > 0 && (
+                    <li className="bg-sky-50 px-4 py-2 text-base font-bold text-sky-800">{t("From the other list")}</li>
+                  )}
+                  {others.map(renderRow)}
+                </>
               )}
               {/* Not registered yet: register this name now (photo, gender) */}
               {canAddNew && people !== null && (
@@ -288,6 +317,7 @@ export function CooliePicker({
       </Modal>
       <NewSirosPersonDialog
         kind={newName !== null ? "COOLIE" : null}
+        list={list}
         initialName={newName ?? ""}
         renderPhoto={renderPhoto}
         onClose={() => setNewName(null)}
@@ -295,7 +325,7 @@ export function CooliePicker({
           add(p);
         }}
       />
-      <SirosPersonDialog no={viewNo} onClose={() => setViewNo(null)} />
+      <SirosPersonDialog no={viewNo?.no ?? null} list={viewNo?.list ?? list} onClose={() => setViewNo(null)} />
     </fieldset>
   );
 }
@@ -307,6 +337,7 @@ export function CooliePicker({
  */
 export function NewSirosPersonDialog({
   kind,
+  list = "SIROS",
   initialName = "",
   renderPhoto,
   onClose,
@@ -314,6 +345,8 @@ export function NewSirosPersonDialog({
 }: {
   /** Open for this kind; null = closed */
   kind: "COOLIE" | "CONTRACTOR" | null;
+  /** The coolie list the new coolie joins (contractors are always the one list) */
+  list?: CoolieList;
   initialName?: string;
   renderPhoto: (value: string, onChange: (v: string) => void) => React.ReactNode;
   onClose: () => void;
@@ -346,7 +379,7 @@ export function NewSirosPersonDialog({
     if (!kind || busy) return;
     setBusy(true);
     setError(null);
-    const res: any = await addSirosPerson({ kind, name, gender, phone, photoUrl: photo }).catch((e) => ({
+    const res: any = await addSirosPerson({ kind, name, gender, phone, photoUrl: photo, list }).catch((e) => ({
       error: actionErrorMessage(e, "Could not save. Please try again."),
     }));
     setBusy(false);
@@ -568,13 +601,13 @@ type PersonDetails = {
   inside: boolean;
 };
 
-const personKey = (no: number) => `siros-person|${no}`;
-const loadPerson = (no: number) => () =>
-  callGate("getSirosPersonDetails", [no], 15_000) as Promise<{ person?: PersonDetails; error?: string }>;
+const personKey = (no: number, list: CoolieList) => `siros-person|${list}|${no}`;
+const loadPerson = (no: number, list: CoolieList) => () =>
+  callGate("getSirosPersonDetails", [no, list], 15_000) as Promise<{ person?: PersonDetails; error?: string }>;
 /** Start loading a person's photo / registration before the details open (on touch). */
-export function prefetchSirosPerson(no: number | string | null | undefined) {
+export function prefetchSirosPerson(no: number | string | null | undefined, list: CoolieList = "SIROS") {
   const n = Number(no);
-  if (n > 0) prefetchGateData(personKey(n), loadPerson(n), LIVE);
+  if (n > 0) prefetchGateData(personKey(n, list), loadPerson(n, list), LIVE);
 }
 
 /**
@@ -582,22 +615,22 @@ export function prefetchSirosPerson(no: number | string | null | undefined) {
  * and "inside now" show at once (from the list already on the phone); the photo and
  * "registered on / by" load in the background.
  */
-export function SirosPersonDialog({ no, onClose }: { no: number | null; onClose: () => void }) {
+export function SirosPersonDialog({ no, list = "SIROS", onClose }: { no: number | null; list?: CoolieList; onClose: () => void }) {
   const t = useT();
-  const list = useSirosPeople(no !== null);
-  const known = no !== null ? list?.people.find((x) => x.no === no) ?? null : null;
+  const everyone = useSirosPeople(no !== null);
+  const known = no !== null ? everyone?.people.find((x) => x.no === no && x.list === list) ?? null : null;
   const { data, error, loading } = useGateData<{ person?: PersonDetails; error?: string }>(
-    no ? personKey(no) : null,
-    no ? loadPerson(no) : () => Promise.resolve({}),
+    no ? personKey(no, list) : null,
+    no ? loadPerson(no, list) : () => Promise.resolve({}),
     LIVE
   );
   const full = data?.person;
   const base = full ?? known;
   const inside =
-    base && list
+    base && everyone
       ? base.kind === "COOLIE"
-        ? list.inside.coolies.includes(String(base.no))
-        : list.inside.contractors.includes(base.name.trim().toLowerCase())
+        ? everyone.inside.coolies.includes(coolieKey(list, base.no))
+        : everyone.inside.contractors.includes(base.name.trim().toLowerCase())
       : !!full?.inside;
   const row = (label: string, value: React.ReactNode) => (
     <div className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-baseline gap-3 px-4 py-3">
@@ -637,6 +670,7 @@ export function SirosPersonDialog({ no, onClose }: { no: number | null; onClose:
           </div>
           <dl className="divide-y divide-zinc-800 overflow-hidden rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900">
             {row(t("Type"), base.kind === "CONTRACTOR" ? t("Contractor") : t("Coolie"))}
+            {base.kind === "COOLIE" && row(t("List"), t(list === "COLLEGE" ? "College list" : "Siros list"))}
             {base.gender && row(t("Gender"), t(base.gender))}
             {base.phone && row(t("Phone Number"), base.phone)}
             {row(t("Registered on"), full ? formatDate(full.registeredAt) : waiting)}

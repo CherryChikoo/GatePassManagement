@@ -1,34 +1,52 @@
 /**
- * Siros Venture labour: who is inside right now — the coolies (by number) and
- * contractors (by name) on entries of today or yesterday not yet marked Out.
- * They can't be put on another entry until that one is marked Out.
+ * Coolie books (Siros Venture and College): who is inside right now — the
+ * coolies (by list and number) and contractors (by name) on entries not yet
+ * marked Out. A coolie marked Out on his own (his row has an Out time) is no
+ * longer inside. Nobody can be put on another entry while inside; the check
+ * spans both books, so one person can't be inside twice.
+ *
+ * The window is the same as the "Still inside" count on the Registers screen
+ * (OPEN_LOOKBACK_DAYS), so the tile and this check always agree.
  */
 import { prisma } from "@/lib/db/prisma";
+import { COOLIE_BOOKS, REGISTER_BY_KEY, coolieListOfRow, isEntryRegister, type EntryRegister } from "@/lib/registers/definitions";
+import { OPEN_LOOKBACK_DAYS, isStillInside, openRecordWhere } from "@/lib/registers/list-entries";
+import { effectiveData, type RegisterData } from "@/lib/registers/validate";
+import { coolieKey } from "@/lib/registers/inside-key";
 import { istDateString, istDateToInstant } from "@/lib/time/ist";
 
-const BOOK = "SIROS_DAILY_LABOUR";
+export type InsideNow = { coolies: string[]; contractors: string[] };
 
-export async function sirosInside(): Promise<{ coolies: string[]; contractors: string[] }> {
-  const since = new Date(istDateToInstant(istDateString()).getTime() - 86_400_000);
+
+export async function sirosInside(): Promise<InsideNow> {
+  const since = new Date(istDateToInstant(istDateString()).getTime() - (OPEN_LOOKBACK_DAYS - 1) * 86_400_000);
+  const base = REGISTER_BY_KEY[COOLIE_BOOKS[0] as keyof typeof REGISTER_BY_KEY];
   const rows = await prisma.registerEntry.findMany({
-    where: { register: BOOK, kind: "ORIGINAL", entryDate: { gte: since } },
+    where: {
+      register: { in: [...COOLIE_BOOKS] },
+      kind: "ORIGINAL",
+      entryDate: { gte: since },
+      ...(isEntryRegister(base) ? openRecordWhere(base) : {}),
+    },
     orderBy: { createdAt: "desc" },
-    take: 500,
-    select: { data: true, supplements: { select: { data: true } } },
+    take: 2000,
+    select: { register: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
   });
   const coolies = new Set<string>();
   const contractors = new Set<string>();
   for (const r of rows) {
+    const def = REGISTER_BY_KEY[r.register as keyof typeof REGISTER_BY_KEY] as EntryRegister | undefined;
+    if (!def || !isEntryRegister(def)) continue;
+    const current = effectiveData(def, (r.data ?? {}) as RegisterData, r.supplements);
     // Marked Out (or closed): everyone on it has left
-    const out = r.supplements.some((s) => {
-      const d = (s.data ?? {}) as Record<string, unknown>;
-      return !!d.contractorOut || d.oneWay === true;
-    });
-    if (out) continue;
-    const d = (r.data ?? {}) as { contractorName?: unknown; workers?: unknown };
-    if (typeof d.contractorName === "string" && d.contractorName.trim()) contractors.add(d.contractorName.trim().toLowerCase());
-    for (const w of Array.isArray(d.workers) ? (d.workers as Record<string, unknown>[]) : []) {
-      if (w?.no !== undefined && w.no !== null && String(w.no).trim()) coolies.add(String(w.no).trim());
+    if (!isStillInside(def, current)) continue;
+    const name = current.contractorName;
+    if (typeof name === "string" && name.trim()) contractors.add(name.trim().toLowerCase());
+    for (const w of Array.isArray(current.workers) ? (current.workers as Record<string, unknown>[]) : []) {
+      if (w?.no === undefined || w.no === null || !String(w.no).trim()) continue;
+      // Marked Out on his own: gone
+      if (typeof w.outTime === "string" && w.outTime) continue;
+      coolies.add(coolieKey(coolieListOfRow(r.register, w), String(w.no)));
     }
   }
   return { coolies: [...coolies], contractors: [...contractors] };
@@ -37,8 +55,10 @@ export async function sirosInside(): Promise<{ coolies: string[]; contractors: s
 /** A new entry with someone already inside: the message to show, else null. */
 export async function sirosAlreadyInside(
   data: Record<string, unknown>,
+  /** The book this entry is for (its own list for rows without one) */
+  bookKey: string,
   /** Already started (read in parallel with the other checks) */
-  insideNow?: Promise<{ coolies: string[]; contractors: string[] }>
+  insideNow?: Promise<InsideNow>
 ): Promise<string | null> {
   const inside = await (insideNow ?? sirosInside());
   const name = typeof data.contractorName === "string" ? data.contractorName.trim() : "";
@@ -47,7 +67,7 @@ export async function sirosAlreadyInside(
   }
   for (const w of Array.isArray(data.workers) ? (data.workers as Record<string, unknown>[]) : []) {
     const no = w?.no !== undefined && w.no !== null ? String(w.no).trim() : "";
-    if (no && inside.coolies.includes(no)) {
+    if (no && inside.coolies.includes(coolieKey(coolieListOfRow(bookKey, w), no))) {
       return `Coolie ${no} (${String(w.name ?? "")}) is already inside on another entry. Mark that entry Out first.`;
     }
   }

@@ -22,6 +22,7 @@ import { notifyLive } from "@/lib/realtime/notify";
 import { istDateString, istDateToInstant } from "@/lib/time/ist";
 import { createSignedPhotoUrl, isSafeStoragePath } from "@/lib/storage/storage-admin";
 import { sirosInside } from "@/lib/registers/siros-inside";
+import type { CoolieList } from "@/lib/registers/definitions";
 
 const PEOPLE_KEY = "SIROS_PERSON";
 const LIVE_TOPIC = "reg:SIROS_PERSON";
@@ -35,14 +36,19 @@ export type SirosPerson = {
   name: string;
   gender: string | null;
   phone: string | null;
+  /** The numbered list: Siros Venture (also every contractor) or College */
+  list: CoolieList;
 };
 
-type PersonData = { no?: number; kind?: string; name?: string; gender?: string | null; phone?: string | null; photoUrl?: string };
+type PersonData = { no?: number; kind?: string; name?: string; gender?: string | null; phone?: string | null; photoUrl?: string; list?: string };
+
+/** Each list numbers on its own; the number is also in the record's unique token */
+const tokenPrefix = (list: CoolieList) => (list === "COLLEGE" ? "college-person-" : "siros-person-");
 
 function toPerson(r: { id: string; data: unknown }): SirosPerson | null {
   const d = (r.data ?? {}) as PersonData;
   if (typeof d.no !== "number" || !d.name || (d.kind !== "COOLIE" && d.kind !== "CONTRACTOR")) return null;
-  return { id: r.id, no: d.no, kind: d.kind, name: d.name, gender: d.gender ?? null, phone: d.phone ?? null };
+  return { id: r.id, no: d.no, kind: d.kind, name: d.name, gender: d.gender ?? null, phone: d.phone ?? null, list: d.list === "COLLEGE" ? "COLLEGE" : "SIROS" };
 }
 
 /** Everyone registered (coolies and contractors), by number. */
@@ -51,7 +57,7 @@ export async function listSirosPeople() {
   const rows = await prisma.registerEntry.findMany({
     where: { register: PEOPLE_KEY, kind: "ORIGINAL" },
     orderBy: { createdAt: "asc" },
-    take: 5000,
+    take: 8000,
     select: { id: true, data: true },
   });
   const people = rows.map(toPerson).filter((p): p is SirosPerson => !!p).sort((a, b) => a.no - b.no);
@@ -64,11 +70,13 @@ export async function getSirosInside() {
   return { success: true, inside: await sirosInside() };
 }
 
-/** Register a new coolie or contractor (with a photo); returns them with their new number. */
-export async function addSirosPerson(input: { kind: string; name: string; gender?: string; phone?: string; photoUrl: string }) {
+/** Register a new coolie or contractor (with a photo); returns them with their new number in their list. */
+export async function addSirosPerson(input: { kind: string; name: string; gender?: string; phone?: string; photoUrl: string; list?: string }) {
   const user = await requireRole("SECURITY", "ADMIN");
   const kind = input?.kind === "CONTRACTOR" ? "CONTRACTOR" : input?.kind === "COOLIE" ? "COOLIE" : null;
   if (!kind) return { error: "Choose coolie or contractor" };
+  // Contractors are one list (Siros); each coolie book has its own coolie list
+  const list: CoolieList = kind === "COOLIE" && input?.list === "COLLEGE" ? "COLLEGE" : "SIROS";
   const name = typeof input?.name === "string" ? input.name.trim().replace(/\s+/g, " ").slice(0, 100) : "";
   if (name.length < 2) return { error: "Enter the name" };
   const photoUrl = typeof input?.photoUrl === "string" ? input.photoUrl.trim() : "";
@@ -89,7 +97,7 @@ export async function addSirosPerson(input: { kind: string; name: string; gender
   // The newest person has the highest number (numbers only ever go up)
   for (let attempt = 0; attempt < 5; attempt++) {
     const last = await prisma.registerEntry.findFirst({
-      where: { register: PEOPLE_KEY, kind: "ORIGINAL" },
+      where: { register: PEOPLE_KEY, kind: "ORIGINAL", clientToken: { startsWith: tokenPrefix(list) } },
       orderBy: { createdAt: "desc" },
       select: { data: true },
     });
@@ -100,10 +108,10 @@ export async function addSirosPerson(input: { kind: string; name: string; gender
           register: PEOPLE_KEY,
           kind: "ORIGINAL",
           entryDate: istDateToInstant(istDateString()),
-          data: { no, kind, name, gender, phone, photoUrl },
+          data: { no, kind, name, gender, phone, photoUrl, list },
           searchText: `${no} ${name}`.toLowerCase(),
           // The number is unique: a second person can never get it
-          clientToken: `siros-person-${no}`,
+          clientToken: `${tokenPrefix(list)}${no}`,
           recordedById: user.profileId,
           recordedByName: user.name,
           recordedByRole: user.role,
@@ -111,7 +119,7 @@ export async function addSirosPerson(input: { kind: string; name: string; gender
         select: { id: true },
       });
       notifyLive(LIVE_TOPIC);
-      return { success: true, person: { id: row.id, no, kind, name, gender, phone } satisfies SirosPerson };
+      return { success: true, person: { id: row.id, no, kind, name, gender, phone, list } satisfies SirosPerson };
     } catch (err: any) {
       if (err?.code === "P2002") continue; // someone took this number a moment ago: the next one
       console.error("[addSirosPerson] failed:", err?.message);
@@ -122,12 +130,12 @@ export async function addSirosPerson(input: { kind: string; name: string; gender
 }
 
 /** One coolie / contractor by number: photo, details, who registered them and when, and whether inside now. */
-export async function getSirosPersonDetails(no: number) {
+export async function getSirosPersonDetails(no: number, list?: string) {
   await requireRole("SECURITY", "ADMIN", "SECURITY_SUPERVISOR", "ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR");
   const n = Math.floor(Number(no));
   if (!Number.isFinite(n) || n < 1) return { error: "Not found" };
   const row = await prisma.registerEntry.findUnique({
-    where: { clientToken: `siros-person-${n}` },
+    where: { clientToken: `${tokenPrefix(list === "COLLEGE" ? "COLLEGE" : "SIROS")}${n}` },
     select: { register: true, data: true, createdAt: true, recordedByName: true },
   });
   if (!row || row.register !== PEOPLE_KEY) return { error: "Not found" };
@@ -142,6 +150,7 @@ export async function getSirosPersonDetails(no: number) {
       no: n,
       kind,
       name,
+      list: d.list === "COLLEGE" ? "COLLEGE" : "SIROS",
       gender: d.gender ?? null,
       phone: d.phone ?? null,
       photo,

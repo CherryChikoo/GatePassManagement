@@ -80,7 +80,7 @@ const REGISTER_GROUPS: { title: string; keys: string[] }[] = [
   { title: "Visitors", keys: ["VISITORS", "ADMISSION"] },
   { title: "Vehicles", keys: ["CAR_BOOK", "AUTO_IN_OUT", "WORK_VEHICLES", "AUTO_BOOK"] },
   { title: "Stock & materials", keys: ["SIROS_STOCK", "COLLEGE_STOCK", "RETURNABLE"] },
-  { title: "Labour", keys: ["DAILY_LABOUR", "LABOUR_CONTRACT", "SIROS_DAILY_LABOUR", "SIROS_LABOUR_CONTRACT", "COOLI_BOOK"] },
+  { title: "Labour", keys: ["DAILY_LABOUR", "LABOUR_CONTRACT", "SIROS_DAILY_LABOUR", "COLLEGE_COOLIE", "SIROS_LABOUR_CONTRACT", "COOLI_BOOK"] },
   { title: "Daily & keys", keys: ["COLLEGE_DAILY", "KEYS"] },
   { title: "Staff", keys: ["SECURITY_DAILY", "SECURITY_ATTENDANCE"] },
 ];
@@ -118,6 +118,7 @@ export const REGISTER_ICON: Record<RegisterKey, LucideIcon> = {
   COLLEGE_STOCK: PackageOpen,
   SIROS_LABOUR_CONTRACT: UsersRound,
   SIROS_DAILY_LABOUR: HardHat,
+  COLLEGE_COOLIE: Shovel,
   COOLI_BOOK: Shovel,
   COLLEGE_DAILY: NotebookPen,
   BOYS_HOSTEL_OUTING: BedDouble,
