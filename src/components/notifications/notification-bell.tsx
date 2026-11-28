@@ -173,10 +173,15 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
             ref={panelRef}
             role="dialog"
             aria-label={t("Notifications")}
-            className="fixed inset-x-3 top-[4.75rem] z-[70] flex max-h-[min(70vh,560px)] flex-col overflow-hidden rounded-[26px] glass shadow-[0_24px_60px_-20px_rgba(16,24,40,0.35)] animate-scale-in sm:inset-x-auto sm:right-6 sm:w-[400px]"
+            className="fixed inset-x-3 top-[4.75rem] z-[70] flex max-h-[min(60dvh,460px)] flex-col overflow-hidden rounded-3xl border border-zinc-800/80 bg-white shadow-[0_24px_60px_-20px_rgba(16,24,40,0.35)] animate-scale-in sm:inset-x-auto sm:right-6 sm:max-h-[min(70vh,560px)] sm:w-[380px]"
           >
-            <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
-              <h2 className="text-base font-semibold text-zinc-100">{t("Notifications")}</h2>
+            <div className="flex items-center justify-between gap-3 border-b border-zinc-800/70 px-4 py-3">
+              <h2 className="flex items-center gap-2 text-[15px] font-semibold text-zinc-100">
+                {t("Notifications")}
+                {unread > 0 && (
+                  <span className="rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-bold tabular-nums text-orange-600">{unread}</span>
+                )}
+              </h2>
               {unread > 0 && (
                 <button
                   type="button"
@@ -203,7 +208,7 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
                 </button>
               </div>
             )}
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               {items.length === 0 ? (
                 <div className="flex flex-col items-center px-6 py-10 text-center">
                   <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-500">
@@ -212,7 +217,7 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
                   <p className="mt-3 text-sm font-medium text-zinc-400">{t("You're all caught up")}</p>
                 </div>
               ) : (
-                <ul className="space-y-1">
+                <ul className="divide-y divide-zinc-800/60">
                   {items.map((n) => {
                     const Icon = iconFor(n);
                     const unreadNote = !n.readAt;
@@ -222,26 +227,26 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
                           type="button"
                           onClick={() => openNote(n)}
                           className={cn(
-                            "flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left transition-colors",
-                            unreadNote ? "bg-orange-500/[0.06] hover:bg-orange-500/10" : "hover:bg-zinc-950"
+                            "flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors",
+                            unreadNote ? "bg-orange-500/[0.05] hover:bg-orange-500/10" : "hover:bg-zinc-950"
                           )}
                         >
                           <span
                             className={cn(
-                              "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl",
+                              "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl",
                               n.level === "URGENT" ? "bg-gradient-to-br from-[#f2492f] to-[#b82c18] text-white" : "bg-orange-500/10 text-orange-500"
                             )}
                           >
-                            <Icon className="h-[18px] w-[18px]" />
+                            <Icon className="h-4 w-4" />
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-baseline justify-between gap-2">
-                              <span className={cn("truncate text-sm", unreadNote ? "font-semibold text-zinc-100" : "font-medium text-zinc-300")}>{t(n.title)}</span>
+                              <span className={cn("truncate text-[13px]", unreadNote ? "font-semibold text-zinc-100" : "font-medium text-zinc-300")}>{t(n.title)}</span>
                               <span className="shrink-0 text-[11px] tabular-nums text-zinc-500">{ago(n.createdAt, now)}</span>
                             </span>
-                            {n.body && <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-zinc-500">{n.body}</span>}
+                            {n.body && <span className="block truncate text-xs leading-snug text-zinc-500">{n.body}</span>}
                           </span>
-                          {unreadNote && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-orange-500" aria-label="Unread" />}
+                          {unreadNote && <span className="h-2 w-2 shrink-0 rounded-full bg-orange-500" aria-label="Unread" />}
                         </button>
                       </li>
                     );
@@ -251,7 +256,7 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
             </div>
             {/* Test (every login except Security): arrives in 5 s — in the bell, and on the device if the portal is closed */}
             {showTest && (
-              <div className="border-t border-zinc-800/70 p-3">
+              <div className="border-t border-zinc-800/70 px-3 py-2.5">
                 <button
                   type="button"
                   disabled={testState === "sending"}
@@ -259,9 +264,9 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
                     setTestState("sending");
                     void push.test().finally(() => setTestState("sent"));
                   }}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(207,62,37,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98] disabled:opacity-70"
+                  className="flex h-9 w-full items-center justify-center gap-2 rounded-full border border-orange-500/25 bg-orange-500/5 text-xs font-semibold text-orange-600 transition-colors hover:bg-orange-500/10 disabled:opacity-70"
                 >
-                  {testState === "sending" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                  {testState === "sending" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                   {testState === "idle" ? t("Send a test notification") : testState === "sending" ? t("Arrives in 5 seconds…") : t("Test sent")}
                 </button>
               </div>
