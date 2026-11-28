@@ -6,11 +6,14 @@
  * spans both books, so one person can't be inside twice.
  *
  * The window is the same as the "Still inside" count on the Registers screen
- * (OPEN_LOOKBACK_DAYS), so the tile and this check always agree.
+ * (3 days, INSIDE_BLOCK_DAYS: an Out forgotten long ago never blocks the gate).
  */
 import { prisma } from "@/lib/db/prisma";
 import { COOLIE_BOOKS, REGISTER_BY_KEY, coolieListOfRow, isEntryRegister, type EntryRegister } from "@/lib/registers/definitions";
-import { OPEN_LOOKBACK_DAYS, isStillInside, openRecordWhere } from "@/lib/registers/list-entries";
+import { isStillInside, openRecordWhere } from "@/lib/registers/list-entries";
+
+/** How far back an open entry still blocks its coolies / contractor */
+const INSIDE_BLOCK_DAYS = 3;
 import { effectiveData, type RegisterData } from "@/lib/registers/validate";
 import { coolieKey } from "@/lib/registers/inside-key";
 import { istDateString, istDateToInstant } from "@/lib/time/ist";
@@ -19,7 +22,9 @@ export type InsideNow = { coolies: string[]; contractors: string[] };
 
 
 export async function sirosInside(): Promise<InsideNow> {
-  const since = new Date(istDateToInstant(istDateString()).getTime() - (OPEN_LOOKBACK_DAYS - 1) * 86_400_000);
+  // Entries from the last 3 days: an Out forgotten long ago never blocks a coolie at the gate
+  // (it still shows in "Still inside" so it can be closed)
+  const since = new Date(istDateToInstant(istDateString()).getTime() - (INSIDE_BLOCK_DAYS - 1) * 86_400_000);
   const base = REGISTER_BY_KEY[COOLIE_BOOKS[0] as keyof typeof REGISTER_BY_KEY];
   const rows = await prisma.registerEntry.findMany({
     where: {

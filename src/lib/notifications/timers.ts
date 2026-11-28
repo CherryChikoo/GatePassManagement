@@ -342,6 +342,8 @@ async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
     );
     // Still working, and an hour that is complete has no photo (the latest one is alerted)
     if (!st || st.endAt !== null || !st.missing.length) continue;
+    // 3 hours without a photo: probably never marked Out — no more alerts for it
+    if (st.missing.length > 3) continue;
     due.push({ id: r.id, number: time("vehicleNumber") ?? (typeof cur.vehicleDetails === "string" ? cur.vehicleDetails : "Vehicle"), block: st.missing[st.missing.length - 1] });
   }
   if (!due.length) return [];

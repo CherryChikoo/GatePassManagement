@@ -1853,6 +1853,8 @@ export async function listEstateBills(state: string, pageParam?: number): Promis
     // Bills are only on records that have the bill fields
     const cur = ((r.supplements[0]?.data ?? r.data) ?? {}) as Record<string, unknown>;
     const s = billStateOf(cur);
+    // "No bill": only records saved with No bill (older records without the bill fields are left out)
+    if (s === "NONE" && cur.noBill !== true) continue;
     counts[s]++;
     if (s !== want) continue;
     mine.push({

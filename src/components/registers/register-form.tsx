@@ -2502,10 +2502,11 @@ export function MovementForm({
       {pending.groups.map(({ group, open }) => {
         const rowsData = (current[group.key] as Record<string, any>[]) ?? [];
         const selected = marks[group.key] ?? [];
-        // Coolie books: ticking coolies means only those go out (the whole record is not marked Out)
+        // Coolie books: ticking some coolies means only those go out; ticking ALL of them
+        // (or none) marks the whole record Out — everyone has left, the contractor too
         const pick = (list: number[]) => {
           setMarks((s) => ({ ...s, [group.key]: list }));
-          if (coolieBook && next) setMark(list.length === 0);
+          if (coolieBook && next) setMark(list.length === 0 || list.length === open.length);
         };
         const toggle = (i: number) => pick(selected.includes(i) ? selected.filter((x) => x !== i) : [...selected, i]);
         return (
