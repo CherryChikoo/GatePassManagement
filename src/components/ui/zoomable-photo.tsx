@@ -28,7 +28,7 @@ export function ZoomablePhoto({ src, alt = "", className }: { src: string; alt?:
         className="group relative inline-block shrink-0 cursor-zoom-in rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-orange-500/30"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={alt} className={className} />
+        <img src={src} alt={alt} loading="lazy" decoding="async" className={className} />
       </button>
       {open && <PhotoViewer src={src} alt={alt} onClose={() => setOpen(false)} />}
     </>

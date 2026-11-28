@@ -26,7 +26,7 @@ const CATEGORY: Record<string, string> = { GUEST: "Guest", PARENT: "Parent / Gua
 function Avatar({ v, size = "sm" }: { v: MyVisit; size?: "sm" | "lg" }) {
   const box = size === "lg" ? "h-14 w-14 rounded-2xl text-lg" : "h-10 w-10 rounded-xl text-sm";
   if (v.photoUrl) {
-    return <img src={v.photoUrl} alt="" className={cn(box, "shrink-0 border border-zinc-800 object-cover")} />;
+    return <img src={v.photoUrl} alt="" loading="lazy" decoding="async" className={cn(box, "shrink-0 border border-zinc-800 object-cover")} />;
   }
   return (
     <span className={cn(box, "flex shrink-0 items-center justify-center bg-orange-500/10 font-semibold text-orange-500")}>

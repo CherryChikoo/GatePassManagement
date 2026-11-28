@@ -934,7 +934,7 @@ export function ActivityClient({ user }: Props) {
             <div className="flex items-center gap-4">
               <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 flex items-center justify-center">
                 {visitorPhoto ? (
-                  <img src={visitorPhoto} alt="Visitor" className="h-full w-full object-cover" />
+                  <img src={visitorPhoto} alt="Visitor" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                 ) : (
                   <User className="h-8 w-8 text-zinc-600" />
                 )}
@@ -1152,7 +1152,7 @@ export function ActivityClient({ user }: Props) {
                 <p className="text-[11px] uppercase tracking-wider text-zinc-500 mb-2">Captured Photo</p>
                 <div className="rounded-2xl overflow-hidden border border-zinc-800 bg-zinc-950 flex justify-center items-center max-h-64">
                   {signedPhotoUrl ? (
-                    <img src={signedPhotoUrl} alt="Captured Photo" className="max-h-full object-contain" />
+                    <img src={signedPhotoUrl} alt="Captured Photo" decoding="async" className="max-h-full object-contain" />
                   ) : (
                     <div className="animate-pulse bg-zinc-950 w-full h-full min-h-[120px] flex items-center justify-center">
                       <span className="text-xs text-zinc-500">Loading photo...</span>
