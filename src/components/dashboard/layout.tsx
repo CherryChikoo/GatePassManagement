@@ -295,10 +295,15 @@ export function DashboardLayout({
 
   return (
     <div className="flex h-[100dvh] bg-zinc-950 overflow-hidden">
-      {/* Mobile overlay */}
-      {sidebarOpen && (
+      {/* Mobile overlay: always there, fading in and out with the drawer (no blur: a blurred
+          full-screen layer is redrawn on every frame of the slide — the stutter on phones) */}
+      {hasSidebar && (
         <div
-          className={cn("fixed inset-0 z-40 lg:hidden animate-fade-in", role === "SECURITY" ? "bg-black/30" : "bg-black/25 backdrop-blur-[2px]")}
+          aria-hidden="true"
+          className={cn(
+            "fixed inset-0 z-40 bg-black/30 transition-opacity duration-300 ease-out lg:hidden",
+            sidebarOpen ? "opacity-100" : "pointer-events-none opacity-0"
+          )}
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -308,7 +313,9 @@ export function DashboardLayout({
         <aside
           className={cn(
             // Solid (not frosted): it slides over the page, where a blur would cost the most
-            "fixed inset-y-0 left-0 z-50 flex flex-col glass-solid duration-[500ms] ease-[cubic-bezier(0.22,0.61,0.36,1)]",
+            "fixed inset-y-0 left-0 z-50 flex flex-col glass-solid duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] lg:duration-[500ms]",
+            // Phones: the drawer slides on the graphics card (its own layer, ready before the tap)
+            "max-lg:will-change-transform",
             motionReady && "transition-[translate,width]",
             // Labels and icons inside stay still while the page opens too
             !motionReady && "[&_*]:transition-none!",
