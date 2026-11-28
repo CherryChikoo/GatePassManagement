@@ -5,7 +5,7 @@ import { LoadingPill } from "@/components/ui/loading-pill";
 import { useT } from "@/components/providers/language-provider";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BadgeCheck, Wallet, Paperclip, Receipt, CheckCircle2, ShieldCheck, Timer, ChevronDown, ChevronRight, Info, Clock, Eye, FilePlus2, FileText, History, KeyRound, Loader2, LogIn, LogOut, MapPin, PencilLine, Trash2, Users, XCircle } from "lucide-react";
+import { BadgeCheck, Wallet, Paperclip, Receipt, CheckCircle2, ShieldCheck, Timer, ChevronDown, ChevronRight, Info, Clock, Eye, FilePlus2, FileText, History, KeyRound, Loader2, LogIn, LogOut, MapPin, PencilLine, Trash2, Users, XCircle, AlertCircle } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/alert-dialog";
 import { Modal } from "@/components/ui/primitives";
 import { Card } from "@/components/ui/card";
@@ -1542,7 +1542,7 @@ function EstateDetailsEditor({
               className={cn(box, "h-auto min-h-[72px] resize-none py-3")}
             />
           </label>
-          {error && <p role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm font-semibold text-red-600">{registerMessage(t, error)}</p>}
+          {error && <FormAlert>{registerMessage(t, error)}</FormAlert>}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -1695,7 +1695,7 @@ function BillSection({
             </span>
             <textarea value={remark} rows={2} maxLength={300} onChange={(e) => setRemark(e.target.value)} className={cn(field, "h-auto min-h-[72px] resize-none py-3")} />
           </label>
-          {error && <p role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm font-semibold text-red-600">{registerMessage(t, error)}</p>}
+          {error && <FormAlert>{registerMessage(t, error)}</FormAlert>}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" disabled={busy} onClick={() => setMode(null)} className="h-11 rounded-full border border-zinc-800 bg-white text-sm font-semibold text-zinc-300 transition-colors hover:bg-zinc-950 disabled:opacity-60">
               {t("Cancel")}
@@ -1744,7 +1744,7 @@ function BillSection({
             </span>
             <textarea value={remark} rows={2} maxLength={300} onChange={(e) => setRemark(e.target.value)} className={cn(field, "h-auto min-h-[72px] resize-none py-3")} />
           </label>
-          {error && <p role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm font-semibold text-red-600">{registerMessage(t, error)}</p>}
+          {error && <FormAlert>{registerMessage(t, error)}</FormAlert>}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" disabled={busy} onClick={() => setMode(null)} className="h-11 rounded-full border border-zinc-800 bg-white text-sm font-semibold text-zinc-300 transition-colors hover:bg-zinc-950 disabled:opacity-60">
               {t("Cancel")}
@@ -3210,5 +3210,20 @@ function PhotoLaterSection({
       )}
       {error && <p role="alert" className="text-sm font-medium text-red-600">{registerMessage(t, error)}</p>}
     </section>
+  );
+}
+
+/** A form problem (e.g. "Add the bill photo"): a compact white card with a red warning tile */
+function FormAlert({ children }: { children: React.ReactNode }) {
+  return (
+    <p
+      role="alert"
+      className="flex w-fit max-w-full items-center gap-2.5 rounded-2xl border border-red-500/20 bg-white py-2 pl-2 pr-4 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.6)] animate-in fade-in-0 slide-in-from-top-1 duration-200"
+    >
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-[#ff6b5e] to-[#d92d20] text-white">
+        <AlertCircle className="h-4 w-4" aria-hidden="true" />
+      </span>
+      <span className="min-w-0 break-words">{children}</span>
+    </p>
   );
 }
