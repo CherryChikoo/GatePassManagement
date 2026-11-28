@@ -18,6 +18,28 @@ export function SignOutNotice() {
   const [left, setLeft] = useState(SIGN_OUT_SECONDS);
   const [leaving, setLeaving] = useState(false);
 
+  // Back / swipe after signing out: never show the old screen (reload → the server sends it to sign-in)
+  useEffect(() => {
+    const onLogin = window.location.pathname === "/login";
+    let signedOut = false;
+    try {
+      if (onLogin) sessionStorage.removeItem("gatepass:signed-out");
+      signedOut = sessionStorage.getItem("gatepass:signed-out") === "1";
+    } catch {}
+    if (onLogin) document.documentElement.classList.remove("signed-out");
+    else if (signedOut) {
+      document.documentElement.classList.add("signed-out");
+      window.location.replace("/login");
+    }
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted || window.location.pathname === "/login") return;
+      document.documentElement.classList.add("signed-out");
+      window.location.reload();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
   useEffect(() => {
     const open = (e: Event) => {
       setLeft(SIGN_OUT_SECONDS);

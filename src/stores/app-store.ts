@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { goToSignIn, resetActivity } from "@/lib/signed-out";
+import { goToSignIn, resetActivity, hideScreenForSignOut } from "@/lib/signed-out";
 import { timeoutSignal } from "@/lib/timeout-signal";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -420,6 +420,8 @@ export async function logoutAndClear(logout: () => Promise<unknown>) {
   } catch {}
   if (!ok) await logout(); // throws on failure → caller re-enables the button
   broadcastSessionEvent("logout");
+  // Blank the screen first: a Back / swipe snapshot of it shows nothing
+  hideScreenForSignOut();
   // Replace (not push) so Back/swipe cannot return to the signed-in screens
   hardNavigate("/login");
 }

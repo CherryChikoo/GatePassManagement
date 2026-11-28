@@ -25,7 +25,9 @@ export async function POST(req: NextRequest) {
     // Already signed out / Auth unreachable: the cookies are cleared below anyway
   }
 
-  const res = NextResponse.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
+  // Clear-Site-Data "cache": the browser drops its saved copies of this site's pages (also the
+  // Back / swipe snapshots), so going back after signing out can never show the old screens
+  const res = NextResponse.json({ success: true }, { headers: { "Cache-Control": "no-store", "Clear-Site-Data": '"cache"' } });
   for (const c of req.cookies.getAll()) {
     if (c.name.startsWith("sb-") && c.name.includes("auth-token")) {
       res.cookies.set(c.name, "", { path: "/", maxAge: 0 });

@@ -14,8 +14,17 @@ export const SIGN_OUT_SECONDS = 30;
 export const SIGN_OUT_EVENT = "gatepass:sign-out";
 let open = false;
 
+/** Signing out: the screen is blanked first, so a Back / swipe snapshot of it shows nothing */
+export function hideScreenForSignOut() {
+  try {
+    document.documentElement.classList.add("signed-out");
+    sessionStorage.setItem("gatepass:signed-out", "1");
+  } catch {}
+}
+
 /** Clears this device's login cookies (this device only), then the sign-in page */
 export function signOutNow(reason: SignOutReason) {
+  hideScreenForSignOut();
   fetch("/api/auth/logout", { method: "POST", credentials: "include", signal: timeoutSignal(5_000) })
     .catch(() => {})
     .finally(() => window.location.replace(`/login?${reason}=1`));
