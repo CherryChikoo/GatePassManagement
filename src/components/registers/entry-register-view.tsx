@@ -252,7 +252,7 @@ export function EntryRegisterView({
       }
       return;
     }
-    const params = { register: def.key, date: filters.dateParam, q: filters.q, page: filters.page, shift: filters.shift };
+    const params = { register: def.key, date: filters.dateParam, q: filters.q, page: filters.page, shift: filters.shift, ...(single ? { id: single.id } : {}) };
     if (fresh) invalidateEntryLists(def.key);
     // A list seen before shows at once; the fresh copy replaces it quietly
     const cached = fresh || silent ? null : peekEntryList(params);

@@ -1872,7 +1872,7 @@ export async function listEstateBills(state: string, pageParam?: number, q?: str
       register: r.register,
       state: s,
       createdAt: r.createdAt.toISOString(),
-      day: r.entryDate.toISOString().slice(0, 10),
+      day: r.entryDate.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
       itemName: str(cur.itemName),
       supplierName: str(cur.supplierName),
       billAmount: num(cur.billAmount),

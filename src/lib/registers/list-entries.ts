@@ -83,7 +83,7 @@ export async function countStillInside(books: Pick<EntryRegister, "key" | "movem
 /** Value of the "Shift" filter: one of the register's shifts, or "OTHER" (any typed shift). */
 const SHIFT_FILTER_OTHER = "OTHER";
 
-export type RegisterListParams = { register: string; date?: string; q?: string; page?: number; shift?: string };
+export type RegisterListParams = { register: string; date?: string; q?: string; page?: number; shift?: string; id?: string };
 
 export async function queryRegisterEntries(user: AuthUser, params: RegisterListParams) {
   // Register lookup and access check run together (one database trip, not two)
@@ -123,11 +123,15 @@ export async function queryRegisterEntries(user: AuthUser, params: RegisterListP
         ],
       }
     : null;
-  const where: Prisma.RegisterEntryWhereInput = {
-    register: def.key,
-    kind: "ORIGINAL",
-    AND: [dateWhere, shiftWhere, qWhere].filter((w): w is Prisma.RegisterEntryWhereInput => !!w),
-  };
+  // One record by its id (opened from the Bills / Coolie payments lists): no day / search filters
+  const oneId = typeof params.id === "string" && /^[0-9a-f-]{36}$/i.test(params.id) ? params.id : null;
+  const where: Prisma.RegisterEntryWhereInput = oneId
+    ? { register: def.key, kind: "ORIGINAL", id: oneId }
+    : {
+        register: def.key,
+        kind: "ORIGINAL",
+        AND: [dateWhere, shiftWhere, qWhere].filter((w): w is Prisma.RegisterEntryWhereInput => !!w),
+      };
 
   const select = entrySelect(def);
 

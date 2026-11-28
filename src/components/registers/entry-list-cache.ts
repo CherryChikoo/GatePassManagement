@@ -16,7 +16,7 @@ import { liveSince, onGatePing } from "@/lib/realtime/live";
 import { goToSignIn } from "@/lib/signed-out";
 import { timeoutSignal } from "@/lib/timeout-signal";
 
-export type EntryListParams = { register: string; date: string; q: string; page: number; shift: string };
+export type EntryListParams = { register: string; date: string; q: string; page: number; shift: string; id?: string };
 export type EntryListData = { entries: any[]; total: number; pageSize: number; canOverrideVisit?: boolean };
 
 /** at: when its request started (a change reported after that makes it stale) */
@@ -36,7 +36,7 @@ const inFlight = new Map<string, { req: Promise<EntryListData>; at: number }>();
 /** When each register (or "*": any) was last reported changed */
 const changedAt = new Map<string, number>();
 
-const keyOf = (p: EntryListParams) => [p.register, p.date, p.q, p.page, p.shift].join("|");
+const keyOf = (p: EntryListParams) => [p.register, p.date, p.q, p.page, p.shift, p.id ?? ""].join("|");
 const registerOf = (key: string) => key.slice(0, key.indexOf("|"));
 
 /** Still good without a request: no change reported since, and young enough. */
@@ -67,7 +67,7 @@ export function fetchEntryList(p: EntryListParams, useCache = false): Promise<En
   const changed = Math.max(changedAt.get(registerOf(key)) ?? 0, changedAt.get("*") ?? 0);
   if (running && running.at > changed) return running.req;
 
-  const qs = new URLSearchParams({ register: p.register, date: p.date, q: p.q, page: String(p.page), shift: p.shift });
+  const qs = new URLSearchParams({ register: p.register, date: p.date, q: p.q, page: String(p.page), shift: p.shift, ...(p.id ? { id: p.id } : {}) });
   const startedAt = Date.now();
   // Really cancelled after the time limit, so "Try again" sends a new request
   const get = () => fetch(`/api/registers/entries?${qs}`, { credentials: "include", cache: "no-store", signal: timeoutSignal(REQUEST_TIMEOUT_MS) });

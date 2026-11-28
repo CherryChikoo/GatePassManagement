@@ -31,6 +31,7 @@ export async function GET(req: Request) {
       q: sp.get("q") ?? undefined,
       page: Number(sp.get("page")) || 1,
       shift: sp.get("shift") ?? undefined,
+      id: sp.get("id") ?? undefined,
     });
     return NextResponse.json(res, { headers: NO_STORE });
   } catch (err: any) {
