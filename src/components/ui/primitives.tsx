@@ -442,7 +442,11 @@ export function Modal({ open, onClose, title, children, className, scrollTopKey,
   if (!open || !mounted) return null;
   // Blur behind the popup: other logins only. Security (tablets at the gate) gets a plain dim
   // backdrop — a full-screen blur is redrawn on every scroll of the popup and overloads tablets.
-  const lightBlur = !goBackStyle && (((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) > 4);
+  // ...and not on a device the portal measured as struggling with blur (html.no-blur): plain dim there
+  const lightBlur =
+    !goBackStyle &&
+    (((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) > 4) &&
+    !document.documentElement.classList.contains("no-blur");
 
   // Drawn over the whole page (not inside the page's scroll area), so only the
   // popup scrolls while it is open and the page is free again once it closes.
