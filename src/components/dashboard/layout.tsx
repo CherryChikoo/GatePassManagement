@@ -246,7 +246,7 @@ export function DashboardLayout({
     setSidebarOpen(false);
   }, [pathname]);
 
-  const ROOT_PATHS = ["/admin", "/faculty", "/faculty-admin", "/director", "/dean", "/supervisor", "/warden", "/student", "/security"];
+  const ROOT_PATHS = ["/admin", "/faculty", "/faculty-admin", "/director", "/dean", "/supervisor", "/warden", "/student", "/security", "/estate"];
   // Marked only once running in the browser: the server's page address can differ
   // from the browser's (e.g. after a redirect), and a different highlight in the
   // first paint is a hydration error. The first paint has none; it follows at once.

@@ -7,8 +7,9 @@ import { GreetingHero } from "@/components/dashboard/greeting-hero";
 import { useT } from "@/components/providers/language-provider";
 import { REGISTER_ICON } from "@/components/registers/register-pages";
 import { slugForKey } from "@/lib/registers/custom";
-import { ESTATE_BOOKS, REGISTER_BY_KEY, type RegisterKey } from "@/lib/registers/definitions";
-import { useGateData } from "@/lib/gate-cache";
+import { BILL_BOOKS, COOLIE_BOOKS, ESTATE_BOOKS, REGISTER_BY_KEY, type RegisterKey } from "@/lib/registers/definitions";
+import { prefetchGateData, useGateData } from "@/lib/gate-cache";
+import { VEHICLE_BOOK } from "@/lib/registers/work-vehicle";
 import { callGate } from "@/lib/gate-call";
 import { useLiveTopics } from "@/lib/realtime/live";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,19 @@ export function EstateHome({ name }: { name: string }) {
   // The books this login checks (every estate book, for the Estate Manager and the Civil Engineer)
   const books = data?.books ?? [];
   const total = books.reduce((n, k) => n + (counts[k] ?? 0), 0);
+
+  // The other sections (Bills, Work vehicles, Coolies) load quietly once this screen is shown,
+  // so opening them is instant (same keys and live topics as those screens use)
+  useEffect(() => {
+    const warm = () => {
+      prefetchGateData("estate-bills|NONE|1", () => callGate("listEstateBills", ["NONE", 1], 15_000), [...BILL_BOOKS.map((k) => `reg:${k}`), "estate"]);
+      prefetchGateData("estate-vehicles|1", () => callGate("getVehicleBoard", [1], 15_000), [`reg:${VEHICLE_BOOK}`]);
+      const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+      prefetchGateData(`estate-coolies|${today}`, () => callGate("getCoolieDay", [today], 15_000), COOLIE_BOOKS.map((k) => `reg:${k}`));
+    };
+    const id = setTimeout(warm, 600);
+    return () => clearTimeout(id);
+  }, []);
 
   // Alert when new entries arrive while this screen is open
   const last = useRef<number | null>(null);
