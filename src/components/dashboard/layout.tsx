@@ -86,7 +86,7 @@ interface DashboardLayoutProps {
 }
 
 /** College mark + "Gate Pass" + the role line (labels hide when the sidebar is collapsed). */
-function BrandMark({ compact = false, roleLine }: { compact?: boolean; roleLine: string }) {
+function BrandMark({ compact = false, roleLine, phoneLogoOnly = false }: { compact?: boolean; roleLine: string; phoneLogoOnly?: boolean }) {
   return (
     <div className="flex items-center min-w-0">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-zinc-900 border border-zinc-800 shadow-card">
@@ -95,7 +95,9 @@ function BrandMark({ compact = false, roleLine }: { compact?: boolean; roleLine:
       <div
         className={cn(
           "flex flex-col overflow-hidden whitespace-nowrap min-w-0 ml-3 transition-[opacity,width,margin] duration-[500ms] ease-[cubic-bezier(0.22,0.61,0.36,1)]",
-          compact && "lg:w-0 lg:opacity-0 lg:ml-0"
+          compact && "lg:w-0 lg:opacity-0 lg:ml-0",
+          // Phones (Security): just the logo, so the buttons have room
+          phoneLogoOnly && "max-sm:hidden"
         )}
       >
         {/* Just the name of the portal (the person's designation is in the top bar) */}
@@ -456,7 +458,7 @@ export function DashboardLayout({
             </button>
           ) : null}
           <div className={cn("min-w-0", hasSidebar ? "lg:hidden" : "")}>
-            <BrandMark roleLine={roleLine} />
+            <BrandMark roleLine={roleLine} phoneLogoOnly={role === "SECURITY"} />
           </div>
           {/* Desktop: the page you are on, with its icon */}
           {hasSidebar && activeItem && (
@@ -480,7 +482,7 @@ export function DashboardLayout({
                   aria-label={t("Settings")}
                   aria-current={pathname === "/settings" ? "page" : undefined}
                   className={cn(
-                    "flex h-10 w-10 items-center justify-center rounded-full border transition-colors",
+                    "flex h-11 w-11 items-center justify-center rounded-full border transition-colors",
                     pathname === "/settings"
                       ? "border-orange-500/20 bg-orange-500/10 text-orange-400"
                       : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:bg-zinc-950 hover:text-zinc-200"

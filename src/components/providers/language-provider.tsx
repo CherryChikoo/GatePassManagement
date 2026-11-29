@@ -71,7 +71,7 @@ export function LanguageToggle({ className }: { className?: string }) {
           aria-pressed={lang === l.code}
           lang={l.code}
           className={cn(
-            "rounded-full px-2.5 py-1.5 font-medium transition-colors",
+            "flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 font-semibold transition-colors",
             lang === l.code ? "bg-orange-500/10 text-orange-400" : "text-zinc-500 hover:text-zinc-200"
           )}
         >
@@ -81,7 +81,10 @@ export function LanguageToggle({ className }: { className?: string }) {
               <span className="hidden sm:inline">{l.label}</span>
             </>
           ) : (
-            l.label
+            <>
+              <span className="sm:hidden">తె</span>
+              <span className="hidden sm:inline">{l.label}</span>
+            </>
           )}
         </button>
       ))}
