@@ -278,24 +278,29 @@ export function DashboardLayout({
     glideFrom.current = null;
     const el = mainRef.current;
     if (from === null || !el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    // A tap during a glide: stop it, then measure the page's real new place (no leftover slide)
-    for (const a of el.getAnimations()) a.cancel();
+    const header = headerRef.current;
+    const content = contentRef.current;
+    // A tap during a glide: stop it first (no leftover animation)
+    for (const x of [header, content]) x?.getAnimations().forEach((an) => an.cancel());
     const dx = from - el.getBoundingClientRect().left;
     if (Math.abs(dx) < 1) return;
-    // Slide only (no fade: fading the area that holds the frosted top bar makes the browser
-    // rebuild it every frame — the stutter). Same time and curve as the sidebar.
-    el.animate([{ transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }], {
+    // The page is NOT slid (sliding the whole page cut off its right edge mid-way, and its cards
+    // re-arranged in one step — the odd feel). Instead:
+    // - the top bar glides from its old place with the sidebar (small, on its own layer);
+    header?.animate([{ transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }], {
       duration: 500,
       easing: "cubic-bezier(0.22, 0.61, 0.36, 1)",
     });
-    // The page content takes its new width in one step (cards / grids re-arrange): a quick soft
-    // fade during the slide hides that jump. Opacity only, on the graphics card; the frosted top
-    // bar is not faded (fading it is what stuttered before).
-    const content = contentRef.current;
-    if (content) {
-      for (const a of content.getAnimations()) a.cancel();
-      content.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 420, easing: "cubic-bezier(0.22, 0.61, 0.36, 1)" });
-    }
+    // - the page content is briefly hidden and fades in already in its new layout, so the
+    //   re-arranging is never seen (opacity only, on the graphics card).
+    content?.animate(
+      [
+        { opacity: 0, transform: "translateY(4px)" },
+        { opacity: 0, transform: "translateY(4px)", offset: 0.3 },
+        { opacity: 1, transform: "translateY(0)" },
+      ],
+      { duration: 520, easing: "cubic-bezier(0.22, 0.61, 0.36, 1)" }
+    );
   }, [desktopCollapsed]);
   // The page the person is on (its name and icon in the top bar)
   const activeItem = navItems.find((i) => isActivePath(i.href));
@@ -338,7 +343,7 @@ export function DashboardLayout({
             <BrandMark compact={desktopCollapsed} roleLine={roleLine} />
             <button
               onClick={() => setSidebarOpen(false)}
-              className="lg:hidden rounded-full p-2 text-zinc-400 hover:bg-zinc-950 hover:text-zinc-200 transition-colors"
+              className="lg:hidden flex h-11 w-11 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-950 hover:text-zinc-200 transition-colors"
               aria-label={t("Close menu")}
             >
               <X className="h-5 w-5" />
@@ -451,7 +456,7 @@ export function DashboardLayout({
           {hasSidebar ? (
             <button
               onClick={() => setSidebarOpen(true)}
-              className="rounded-full p-2 text-zinc-400 hover:bg-zinc-950 hover:text-zinc-200 transition-colors lg:hidden"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-950 hover:text-zinc-200 transition-colors lg:hidden"
               aria-label={t("Open menu")}
             >
               <Menu className="h-5 w-5" />
