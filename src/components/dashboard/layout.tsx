@@ -475,8 +475,9 @@ export function DashboardLayout({
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {role === "SECURITY" && <LanguageToggle />}
             <NotificationBell showTest={role !== "SECURITY"} />
+            {/* Security on phones only: there the profile picture (which also opens Settings) is hidden */}
             {role === "SECURITY" && (
-              <Tooltip label={t("Settings")} side="bottom">
+              <Tooltip label={t("Settings")} side="bottom" className="inline-flex sm:hidden">
                 <Link
                   href="/settings"
                   aria-label={t("Settings")}
@@ -497,7 +498,12 @@ export function DashboardLayout({
             <Link
               href="/settings"
               aria-label={t("Settings")}
-              className="group hidden min-w-0 shrink-0 items-center gap-3 rounded-full border border-orange-500/15 bg-white py-1.5 pl-1.5 pr-1.5 shadow-[0_8px_20px_-16px_rgba(207,62,37,0.45)] transition-[border-color,box-shadow] hover:border-orange-500/35 hover:shadow-[0_10px_24px_-14px_rgba(207,62,37,0.5)] sm:flex lg:pr-5"
+              aria-current={pathname === "/settings" ? "page" : undefined}
+              className={cn(
+                "group hidden min-w-0 shrink-0 items-center gap-3 rounded-full border bg-white py-1.5 pl-1.5 pr-1.5 shadow-[0_8px_20px_-16px_rgba(207,62,37,0.45)] transition-[border-color,box-shadow] hover:border-orange-500/35 hover:shadow-[0_10px_24px_-14px_rgba(207,62,37,0.5)] sm:flex lg:pr-5",
+                // On Settings: the profile lights up (it is the way there)
+                pathname === "/settings" ? "border-orange-500/50 ring-2 ring-orange-500/20" : "border-orange-500/15"
+              )}
             >
               {/* One even coral ring, a white gap, then the photo / initial (block-level: no stray line height) */}
               {avatarUrl ? (
