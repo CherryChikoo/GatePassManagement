@@ -5,7 +5,7 @@ import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/c
 import { useDebounced } from "@/hooks/use-paged-list";
 import { RecordPopup } from "@/components/registers/register-pages";
 import Link from "next/link";
-import { Loader2, BadgeCheck, CheckCircle2, ChevronRight, Clock, LogIn, LogOut, Power, TriangleAlert, Users, Wallet, X } from "lucide-react";
+import { Loader2, BadgeCheck, CheckCircle2, ChevronRight, Clock, LogIn, LogOut, Power, TriangleAlert, Users, Wallet, X, CalendarDays } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { Modal, StatCard } from "@/components/ui/primitives";
 import { PagerBar } from "@/components/ui/pager-bar";
@@ -202,6 +202,16 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search coolies…")} />
         <ToolbarDate allowAll value={date} max={today()} onChange={(v) => { setDate(v); setPage(1); setPicked(new Set()); }} />
+        {/* Not on today (another day, or all dates after "Show"): one tap back to today's coolies */}
+        {date !== today() && (
+          <button
+            type="button"
+            onClick={() => { setDate(today()); setState("ALL"); setPage(1); setPicked(new Set()); }}
+            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
+          >
+            <CalendarDays className="h-4 w-4" aria-hidden="true" /> {t("Back to today")}
+          </button>
+        )}
       </div>
       <CoolieReminderCards
         onShowUnpaid={canPay ? () => { setDate(""); setState("UNPAID"); setBook("ALL"); setPage(1); setPicked(new Set()); } : undefined}

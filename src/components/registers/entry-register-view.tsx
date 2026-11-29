@@ -2058,7 +2058,18 @@ function ValuesGrid({
                 <Timer className={securityView ? "h-5 w-5 text-orange-500" : "h-4 w-4 text-orange-500"} aria-hidden="true" /> {duration}
               </span>
             )}
-            {inside && <span className="text-sm font-semibold text-emerald-700">{t("Still inside")}</span>}
+            {inside &&
+              (securityView ? (
+                <span className="text-sm font-semibold text-emerald-700">{t("Still inside")}</span>
+              ) : (
+                <span className="inline-flex items-center gap-2 rounded-full bg-zinc-950 px-4 py-2 text-[15px] font-semibold text-zinc-200">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-orange-500 opacity-60" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-orange-500" />
+                  </span>
+                  {t("Still inside")}
+                </span>
+              ))}
             {inside && startedAt !== null && <SoFar startedAt={startedAt} />}
             {done && <span className="sr-only">{t("Completed")}</span>}
           </div>
@@ -3323,11 +3334,19 @@ function tripOf(def: EntryRegister, e: Entry): (Trip & { minutes: number | null 
 /** "⏱ 2 h 10 min so far": how long a record has been open, moving on each minute */
 function SoFar({ startedAt }: { startedAt: number }) {
   const t = useT();
+  const securityView = useSecurityLook();
   const now = useMinuteClock(true);
   const mins = Math.max(0, Math.floor((now - startedAt) / 60_000));
   if (mins >= 60 * 24 * 60) return null;
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 px-3 py-1.5 text-lg font-bold tabular-nums text-amber-800">
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 tabular-nums",
+        securityView
+          ? "rounded-xl bg-amber-500/15 px-3 py-1.5 text-lg font-bold text-amber-800"
+          : "rounded-full bg-orange-500/10 px-4 py-2 text-[15px] font-bold text-orange-700"
+      )}
+    >
       <Timer className="h-5 w-5" aria-hidden="true" /> {t("{d} so far", { d: durationText(t, mins) })}
     </span>
   );

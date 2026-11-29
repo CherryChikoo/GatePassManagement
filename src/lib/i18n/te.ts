@@ -2012,4 +2012,5 @@ export const te: Record<string, string> = {
   "Photo for hour {n}": "గంట {n} ఫోటో",
   "Not paid · earlier days": "చెల్లించలేదు · గత రోజులు",
   "Not verified · earlier days": "వెరిఫై చేయలేదు · గత రోజులు",
+  "Back to today": "ఈరోజుకు తిరిగి",
 };
