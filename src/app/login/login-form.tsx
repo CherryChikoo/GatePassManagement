@@ -187,7 +187,7 @@ export function LoginForm() {
             </div>
           )}
           {error && (
-            <div role="alert" className="flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
+            <div role="alert" className="mt-6 flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
               <AlertCircle className="h-4 w-4 flex-shrink-0" />
               <span>{t(error)}</span>
             </div>

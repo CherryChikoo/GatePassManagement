@@ -446,7 +446,7 @@ function QrCodeView({
           {isHostelPass ? "Show to Your Hostel Warden" : isReturning ? "Scan When You Return" : "Scan at Campus Gate"}
         </h1>
         {returnDelay > 0 && (
-          <p role="status" data-keep className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-white px-4 py-3 text-sm font-semibold text-amber-800 shadow-[0_10px_24px_-18px_rgba(217,119,6,0.5)]">
+          <p role="status" data-keep className="mx-auto mt-3 flex max-w-md items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-white px-4 py-3 text-sm font-semibold text-amber-800 shadow-[0_10px_24px_-18px_rgba(217,119,6,0.5)]">
             Delayed return — {formatDelay(returnDelay)} late. Your QR still works; show it at the gate.
           </p>
         )}
@@ -1160,7 +1160,7 @@ function PermissionFormView({
                   {fieldErrors.expectedExit && <p className="text-xs text-red-400">{fieldErrors.expectedExit}</p>}
                 </div>
                 {requestType === "ENTRY" && shortNotice && (
-                  <p role="status" className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-white px-4 py-3 text-sm font-semibold text-amber-800 shadow-[0_10px_24px_-18px_rgba(217,119,6,0.5)]">
+                  <p role="status" className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-white px-4 py-3 text-sm font-semibold text-amber-800 shadow-[0_10px_24px_-18px_rgba(217,119,6,0.5)] sm:col-span-2">
                     <Clock className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>Short notice — your mentor and HOD will see this was raised late</span>
                   </p>

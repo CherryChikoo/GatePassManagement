@@ -897,7 +897,7 @@ export function UserManagementClient({
             can't be deleted (the campus record is kept) — deactivate them instead.
           </p>
           {deleteError && (
-            <div role="alert" className="flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
+            <div role="alert" className="mb-5 flex w-full items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
               {deleteError}
             </div>
           )}

@@ -1,4 +1,5 @@
 "use client";
+import { Banner } from "@/components/ui/banner";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { PassHistoryPanel } from "@/components/passes/pass-history-panel";
 import { oversightRoleMeta, type OversightRole } from "@/components/dashboard/oversight-role";
@@ -188,9 +189,9 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
         </div>
 
         {dir.error && (
-          <div role="alert" className="flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
+          <Banner tone="error" keep className="mx-4 my-3">
             {dir.error}
-          </div>
+          </Banner>
         )}
         {/* Faculty Data Table (dimmed while the next page loads) */}
         <div className={dir.busy ? "opacity-60 transition-opacity" : "transition-opacity"}>
