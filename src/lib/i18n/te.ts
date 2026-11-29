@@ -2046,4 +2046,5 @@ export const te: Record<string, string> = {
   "Only coolies whose record is not verified": "రికార్డు ధృవీకరించని కూలీలు మాత్రమే",
   "Show all": "అన్నీ చూపించు",
   "This record could not be found.": "ఈ రికార్డు దొరకలేదు.",
+  "Showing past records": "పాత రికార్డులు చూపిస్తున్నాం",
 };

@@ -197,7 +197,7 @@ export function CooliePaymentsView({ canPay, role, startUnverified }: { canPay: 
         <ToolbarDate allowAll value={date} max={today()} onChange={(v) => { setDate(v); setPage(1); setPicked(new Set()); }} />
       </div>
       {/* Which days are shown, and the way back to today */}
-      <ViewingDay date={date} today={today()} onToday={() => { setDate(today()); setState("ALL"); setUnverifiedOnly(false); setPage(1); setPicked(new Set()); }} />
+      {!unverifiedOnly && <ViewingDay date={date} today={today()} onToday={() => { setDate(today()); setState("ALL"); setUnverifiedOnly(false); setPage(1); setPicked(new Set()); }} />}
       <CoolieReminderCards
         onShowUnpaid={canPay ? () => { setDate(""); setState("UNPAID"); setUnverifiedOnly(false); setBook("ALL"); setPage(1); setPicked(new Set()); } : undefined}
         onShowUnverified={() => { setDate(""); setState("ALL"); setUnverifiedOnly(true); setBook("ALL"); setPage(1); setPicked(new Set()); }}
@@ -211,10 +211,10 @@ export function CooliePaymentsView({ canPay, role, startUnverified }: { canPay: 
           </p>
           <button
             type="button"
-            onClick={() => { setUnverifiedOnly(false); setPage(1); }}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-amber-500/30 bg-white px-4 text-sm font-semibold text-amber-800 transition-colors hover:bg-amber-500/10"
+            onClick={() => { setDate(today()); setState("ALL"); setUnverifiedOnly(false); setPage(1); setPicked(new Set()); }}
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
           >
-            <X className="h-4 w-4" aria-hidden="true" /> {t("Show all")}
+            <CalendarDays className="h-4 w-4" aria-hidden="true" /> {t("Back to today")}
           </button>
         </div>
       )}

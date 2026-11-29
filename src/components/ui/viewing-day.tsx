@@ -2,7 +2,6 @@
 
 import { CalendarDays, History } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
-import { cn } from "@/lib/utils";
 
 /** "2026-11-27" → "27 Nov 2026" */
 function dayLabel(d: string) {
@@ -16,27 +15,24 @@ function dayLabel(d: string) {
  */
 export function ViewingDay({ date, today, onToday }: { date: string; today: string; onToday: () => void }) {
   const t = useT();
-  const isToday = date === today;
-  const text = isToday ? t("Today") : date ? dayLabel(date) : t("All dates");
+  // On today nothing is shown: the strip appears only when looking at earlier records
+  if (date === today) return null;
+  const text = date ? dayLabel(date) : t("All dates");
   return (
     <div
       role="status"
-      className={cn(
-        "flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5",
-        isToday ? "bg-zinc-950" : "border border-sky-500/20 bg-sky-500/[0.06]"
-      )}
+      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-500/25 bg-sky-500/[0.07] px-4 py-2.5"
     >
       <p className="flex min-w-0 items-center gap-2.5 text-[15px] font-semibold text-zinc-100">
-        <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-xl", isToday ? "bg-orange-500/10 text-orange-600" : "bg-sky-500/15 text-sky-700")}>
-          {isToday ? <CalendarDays className="h-4 w-4" aria-hidden="true" /> : <History className="h-4 w-4" aria-hidden="true" />}
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-700">
+          <History className="h-4 w-4" aria-hidden="true" />
         </span>
         <span className="min-w-0">
-          <span className="text-zinc-500">{t("Showing")}: </span>
+          <span className="text-sky-800">{t("Showing past records")}: </span>
           {text}
-          {!isToday && <span className="ml-2 text-sm font-medium text-sky-700">· {t("past records")}</span>}
         </span>
       </p>
-      {!isToday && (
+      {(
         <button
           type="button"
           onClick={onToday}

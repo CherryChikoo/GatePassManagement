@@ -137,69 +137,76 @@ export function CoolieRowCard({
   const btn = cn("inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-semibold transition-transform active:scale-[0.97]", big ? "h-12 px-5 text-base" : "h-11 px-4 text-[15px]");
   const icon = big ? "h-5 w-5" : "h-4 w-4";
   const note = [r.outRemark, r.outBy].filter(Boolean).join(" · ");
+  const hasActions = (open && !!(actions.out || actions.in || actions.final)) || (!!actions.pay && !r.paid);
   return (
-    <li className={cn("flex flex-wrap items-center gap-x-3 gap-y-2.5 bg-white", big ? "px-4 py-3.5" : "px-3.5 py-3 sm:px-4")}>
-      {tick && (
-        // A 44 px tap area around the box (Security keeps its own size)
-        <label className={cn("flex shrink-0 items-center justify-center", big ? "" : "-mx-1.5 h-11 w-11 cursor-pointer")} onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            aria-label={`${t("Select")} — ${r.name}`}
-            checked={tick.checked}
-            onChange={tick.toggle}
-            className={cn("shrink-0 accent-orange-600", big ? "h-6 w-6" : "h-6 w-6")}
-          />
-        </label>
-      )}
-      <div
-        onPointerDown={onPointerDown}
-        onClick={onOpen}
-        className={cn("flex min-w-[11rem] flex-1 items-center gap-3", onOpen && "cursor-pointer")}
-      >
-        <span className={cn("flex shrink-0 items-center justify-center rounded-xl bg-orange-500/10 px-2 font-bold tabular-nums text-orange-700", big ? "h-12 min-w-12 text-lg" : "h-10 min-w-10 text-sm")}>
-          {r.no ?? "–"}
-        </span>
-        <span className="min-w-0 flex-1 space-y-0.5">
-          <span className={cn("block break-words font-semibold leading-snug text-zinc-100", big ? "text-lg" : "text-[15px]")}>
-            {r.name}
-            {r.gender && <span className={cn("ml-2 font-medium text-zinc-500", big ? "text-base" : "text-xs")}>{t(r.gender)}</span>}
+    <li className={cn("bg-white", big ? "px-4 py-4" : "px-3.5 py-3.5 sm:px-5")}>
+      {/* Who: tick, number, name and book — the date and the way into the record on the right */}
+      <div className="flex items-center gap-3">
+        {tick && (
+          // A 44 px tap area around the box
+          <label className="-mx-1.5 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center" onClick={(e) => e.stopPropagation()}>
+            <input
+              type="checkbox"
+              aria-label={`${t("Select")} — ${r.name}`}
+              checked={tick.checked}
+              onChange={tick.toggle}
+              className="h-6 w-6 shrink-0 accent-orange-600"
+            />
+          </label>
+        )}
+        <div
+          onPointerDown={onPointerDown}
+          onClick={onOpen}
+          className={cn("flex min-w-0 flex-1 items-center gap-3", onOpen && "cursor-pointer")}
+        >
+          <span className={cn("icon-tile flex shrink-0 items-center justify-center rounded-2xl px-2 font-bold tabular-nums", big ? "h-12 min-w-12 text-lg" : "h-11 min-w-11 text-base")}>
+            {r.no ?? "–"}
           </span>
-          {r.sub && <span className={cn("block break-words text-zinc-500", big ? "text-base" : "text-[13px]")}>{r.sub}</span>}
-          <TripLine r={r} big={big} />
-        </span>
+          <span className="min-w-0 flex-1">
+            <span className={cn("block break-words font-semibold leading-snug text-zinc-100", big ? "text-lg" : "text-base")}>
+              {r.name}
+              {r.gender && <span className={cn("ml-2 font-medium text-zinc-500", big ? "text-base" : "text-[13px]")}>{t(r.gender)}</span>}
+            </span>
+            {r.sub && <span className={cn("mt-0.5 block break-words text-zinc-500", big ? "text-base" : "text-[13px]")}>{r.sub}</span>}
+          </span>
+        </div>
+        {extra && <div className="flex shrink-0 items-center gap-2">{extra}</div>}
       </div>
-      <div className={cn("flex flex-wrap items-center gap-2", big ? "shrink-0" : "w-full shrink-0 lg:w-auto")}>
-        <span className="flex items-center gap-1.5">
+
+      {/* Where they are: status, times and paid — then the buttons that apply */}
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-2xl bg-zinc-950 px-3 py-2.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <StatusPill r={r} big={big} />
+          <TripLine r={r} big={big} />
           {r.paid && <PaidPill paid={r.paid} big={big} />}
-        </span>
-        {(open && (actions.out || actions.in || actions.final)) || (actions.pay && !r.paid) ? (
-          <span className={cn("mx-1 hidden h-6 w-px bg-zinc-800", big ? "sm:block" : "lg:block")} aria-hidden="true" />
-        ) : null}
-        {open && actions.out && (
-          <button type="button" onClick={(e) => { e.stopPropagation(); actions.out!.onClick(); }} className={cn(btn, "border border-violet-500/30 bg-violet-500/5 text-violet-700 hover:bg-violet-500/10")}>
-            <LogOut className={icon} aria-hidden="true" /> {t("Mark Out")}
-          </button>
+        </div>
+        {hasActions && (
+          <div className="flex flex-wrap items-center gap-2">
+            {open && actions.out && (
+              <button type="button" onClick={(e) => { e.stopPropagation(); actions.out!.onClick(); }} className={cn(btn, "border border-violet-500/30 bg-white text-violet-700 hover:bg-violet-500/10")}>
+                <LogOut className={icon} aria-hidden="true" /> {t("Mark Out")}
+              </button>
+            )}
+            {open && actions.in && (
+              <button type="button" onClick={(e) => { e.stopPropagation(); actions.in!.onClick(); }} className={cn(btn, "border border-orange-500/40 bg-white text-orange-700 hover:bg-orange-50")}>
+                <LogIn className={icon} aria-hidden="true" /> {t("Mark In")}
+              </button>
+            )}
+            {open && actions.final && (
+              <button type="button" onClick={(e) => { e.stopPropagation(); actions.final!.onClick(); }} className={cn(btn, "bg-zinc-800 text-white hover:bg-zinc-900")}>
+                <Power className={icon} aria-hidden="true" /> {t("Final Out")}
+              </button>
+            )}
+            {actions.pay && !r.paid && (
+              <button type="button" onClick={(e) => { e.stopPropagation(); actions.pay!.onClick(); }} className={cn(btn, GRADIENT)}>
+                <Wallet className={icon} aria-hidden="true" /> {t("Mark paid")}
+              </button>
+            )}
+          </div>
         )}
-        {open && actions.in && (
-          <button type="button" onClick={(e) => { e.stopPropagation(); actions.in!.onClick(); }} className={cn(btn, "border border-orange-500/40 bg-orange-50 text-orange-700 hover:bg-orange-100")}>
-            <LogIn className={icon} aria-hidden="true" /> {t("Mark In")}
-          </button>
-        )}
-        {open && actions.final && (
-          <button type="button" onClick={(e) => { e.stopPropagation(); actions.final!.onClick(); }} className={cn(btn, "bg-zinc-800 text-white hover:bg-zinc-900")}>
-            <Power className={icon} aria-hidden="true" /> {t("Final Out")}
-          </button>
-        )}
-        {actions.pay && !r.paid && (
-          <button type="button" onClick={(e) => { e.stopPropagation(); actions.pay!.onClick(); }} className={cn(btn, GRADIENT)}>
-            <Wallet className={icon} aria-hidden="true" /> {t("Paid")} ✓
-          </button>
-        )}
-        {extra}
       </div>
       {(note || r.paid?.remark) && (
-        <div className={cn("basis-full space-y-0.5 text-zinc-500", big ? "text-base" : "text-[13px]")}>
+        <div className={cn("mt-2 space-y-0.5 px-1 text-zinc-500", big ? "text-base" : "text-[13px]")}>
           {note && (
             <p className="break-words">
               <span className="font-semibold">{t("Out")}:</span> {note}
