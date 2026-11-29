@@ -12,13 +12,13 @@ export function AssignedApproverCard({
   approver,
   isHosteller,
   accent = "orange",
-  comingIn = false,
+  viaMentor = false,
 }: {
   approver: AssignedApprover | null | undefined;
   isHosteller: boolean;
   accent?: "orange" | "emerald";
-  /** Coming in (day scholars): no approval — the HOD is only told */
-  comingIn?: boolean;
+  /** 1st-3rd years: the pass goes to the student's mentor first, then to this HOD */
+  viaMentor?: boolean;
 }) {
   const accentText = accent === "emerald" ? "text-emerald-400" : "text-orange-400";
 
@@ -42,7 +42,7 @@ export function AssignedApproverCard({
   return (
     <div className="space-y-2">
       <p className="field-label text-sm font-semibold text-zinc-200">
-        {comingIn ? "No approval needed — your HOD will be informed" : "Approver"}
+        {viaMentor ? "Your mentor, then your HOD" : "Approver"}
       </p>
       <div className="flex items-center gap-3 rounded-2xl border border-orange-500/20 bg-white px-3 py-3 shadow-[inset_0_1px_0_#ffffff,0_8px_20px_-16px_rgba(207,62,37,0.45)]">
         <span className="icon-chip h-9! w-9! shrink-0 rounded-xl!">

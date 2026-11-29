@@ -3,7 +3,7 @@
 import { scrollPageToTop } from "@/lib/ui/scroll-top";
 import { usePassWatch } from "@/hooks/use-pass-watch";
 import { DateField } from "@/components/ui/date-field";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -59,6 +59,7 @@ import {
   XCircle,
   CheckCircle2,
   Hourglass,
+  UserCheck,
   Sparkles,
   X,
   Home, PencilLine,
@@ -66,6 +67,7 @@ import {
 import { useAppStore, logoutAndClear } from "@/stores/app-store";
 import { SigningOutOverlay } from "@/components/ui/signing-out-overlay";
 import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
+import type { MentorOption } from "@/lib/permissions/mentor";
 import { useStoreReady } from "@/components/providers/store-hydrator";
 import { Part } from "@/components/users/form-part";
 
@@ -141,7 +143,7 @@ export function StudentDashboardClient({ user }: Props) {
     );
   }
 
-  const { student, isHosteller, assignedApprover, latestPermission, hostelPassApprover } = dashboardData;
+  const { student, isHosteller, assignedApprover, latestPermission, hostelPassApprover, mentorNeeded, mentors } = dashboardData;
   const showRejected = state === "REJECTED" && latestPermission && dismissedRejectionId !== latestPermission.id;
   const showForm = state === "FORM" || (state === "REJECTED" && !showRejected);
 
@@ -173,6 +175,8 @@ export function StudentDashboardClient({ user }: Props) {
             student={student}
             assignedApprover={assignedApprover}
             hostelPassApprover={hostelPassApprover}
+            mentorNeeded={!!mentorNeeded}
+            mentors={(mentors ?? []) as MentorOption[]}
             isHosteller={isHosteller}
             latestPermission={latestPermission}
           />
@@ -581,10 +585,34 @@ function PendingApprovalView({
           Waiting for approval: {passDirection(permission)}
         </h1>
         <p className="mt-2 text-sm text-zinc-300 leading-relaxed">
-          Your request ({passDirection(permission)}) has been sent and is waiting for approval from your{" "}
-          <span className="text-zinc-100 font-medium">{approverLabel}</span>
-          {permission.approverName ? ` (${permission.approverName})` : ""}.
+          {permission.mentorStatus === "WAITING" ? (
+            <>
+              Your request ({passDirection(permission)}) has been sent to your{" "}
+              <span className="text-zinc-100 font-medium">mentor</span>
+              {permission.mentorName ? ` (${permission.mentorName})` : ""}. Your HOD decides after your mentor approves.
+            </>
+          ) : permission.mentorStatus === "APPROVED" ? (
+            <>
+              Your mentor approved it. It is now waiting for your{" "}
+              <span className="text-zinc-100 font-medium">{approverLabel}</span>
+              {permission.approverName ? ` (${permission.approverName})` : ""}.
+            </>
+          ) : (
+            <>
+              Your request ({passDirection(permission)}) has been sent and is waiting for approval from your{" "}
+              <span className="text-zinc-100 font-medium">{approverLabel}</span>
+              {permission.approverName ? ` (${permission.approverName})` : ""}.
+            </>
+          )}
         </p>
+
+        <ApprovalSteps permission={permission} approverLabel={approverLabel} />
+        {permission.shortNotice && (
+          <p className="mt-3 flex items-start gap-2 rounded-2xl border border-amber-500/25 bg-white/70 px-4 py-3 text-xs font-medium text-amber-700">
+            <Clock className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>Short notice — your mentor and HOD will see this was raised late</span>
+          </p>
+        )}
 
         {/* Live waiting indicator */}
         <div className="mt-5 flex items-center gap-3 rounded-2xl bg-white/70 border border-white px-4 py-3">
@@ -633,6 +661,117 @@ function PendingApprovalView({
   );
 }
 
+/**
+ * Where the request stands. 1st-3rd years: Mentor, then HOD (two steps). Everyone
+ * else, or no mentor assigned: just the one approver.
+ */
+function ApprovalSteps({ permission, approverLabel }: { permission: any; approverLabel: string }) {
+  const mStatus: string | null = permission.mentorStatus ?? null;
+  const hasMentorStep = mStatus === "WAITING" || mStatus === "APPROVED";
+  const mentorDone = mStatus === "APPROVED";
+  const hodName: string | null = permission.approverName ?? null;
+
+  type Step = { key: string; title: string; name: string | null; state: "done" | "now" | "next"; note: string };
+  const steps: Step[] = [];
+  if (hasMentorStep) {
+    steps.push({
+      key: "mentor",
+      title: "Mentor",
+      name: permission.mentorName ?? null,
+      state: mentorDone ? "done" : "now",
+      note: mentorDone ? "Approved · Parents informed" : "Waiting",
+    });
+  }
+  steps.push({
+    key: "approver",
+    title: approverLabel,
+    name: hodName,
+    state: hasMentorStep && !mentorDone ? "next" : "now",
+    note: hasMentorStep && !mentorDone ? "After your mentor" : "Waiting",
+  });
+
+  return (
+    <div className="mt-5 rounded-2xl border border-white bg-white/70 px-4 py-3">
+      <ol className="space-y-3">
+        {steps.map((st) => (
+          <li key={st.key} className="flex items-center gap-3">
+            <span
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                st.state === "done"
+                  ? "bg-emerald-500 text-white"
+                  : st.state === "now"
+                  ? "bg-orange-500 text-white"
+                  : "bg-zinc-200 text-zinc-500"
+              }`}
+            >
+              {st.state === "done" ? <CheckCircle2 className="h-5 w-5" /> : st.key === "mentor" ? <UserCheck className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-zinc-100">
+                {st.title}
+                {st.name ? <span className="font-medium text-zinc-500"> · {st.name}</span> : null}
+              </span>
+              <span className={`block text-xs font-medium ${st.state === "done" ? "text-emerald-600" : st.state === "now" ? "text-orange-600" : "text-zinc-500"}`}>
+                {st.note}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {mStatus === "NO_MENTOR" && (
+        <p className="mt-3 border-t border-zinc-200/70 pt-3 text-xs font-medium text-zinc-500">
+          No mentor assigned — your request went straight to your HOD.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Pick one of the student's mentors (large touch targets) */
+function MentorPicker({ mentors, value, onChange, error }: { mentors: MentorOption[]; value: string; onChange: (id: string) => void; error?: string }) {
+  return (
+    <div id="mentor-picker" className="space-y-2">
+      <p className="field-label text-sm font-semibold text-zinc-200">Your mentor</p>
+      {mentors.length === 1 ? (
+        <div className="flex items-center gap-3 rounded-2xl border border-orange-500/20 bg-white px-3 py-3">
+          <span className="icon-chip h-9! w-9! shrink-0 rounded-xl!"><UserCheck /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold text-zinc-100">{mentors[0].name}</span>
+            {mentors[0].designation && <span className="block text-xs font-semibold leading-snug text-orange-600">{mentors[0].designation}</span>}
+          </span>
+        </div>
+      ) : (
+        <div role="radiogroup" aria-label="Your mentor" className="grid gap-2 sm:grid-cols-2">
+          {mentors.map((m) => {
+            const on = m.id === value;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onChange(m.id)}
+                className={`flex min-h-14 items-center gap-3 rounded-2xl border px-3 py-3 text-left transition-colors ${
+                  on ? "border-orange-500 bg-orange-500/10 ring-2 ring-orange-500/30" : "border-orange-500/20 bg-white hover:border-orange-500/50"
+                }`}
+              >
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${on ? "bg-orange-500 text-white" : "bg-orange-500/10 text-orange-500"}`}>
+                  {on ? <CheckCircle2 className="h-5 w-5" /> : <UserCheck className="h-5 w-5" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-zinc-100">{m.name}</span>
+                  {m.designation && <span className="block truncate text-xs font-medium text-zinc-500">{m.designation}</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {error && <p className="text-xs text-red-400">{error}</p>}
+    </div>
+  );
+}
+
 /** One line of a summary: the label on the left, the value on the right */
 function SummaryRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -651,11 +790,16 @@ function PermissionFormView({
   student,
   assignedApprover,
   hostelPassApprover,
+  mentorNeeded,
+  mentors,
   isHosteller,
   latestPermission,
 }: {
   student: any;
   assignedApprover: AssignedApprover | undefined;
+  /** 1st-3rd years: HOD-approved passes go to a mentor first */
+  mentorNeeded: boolean;
+  mentors: MentorOption[];
   /** Hostellers going to the hostel: their department HOD */
   hostelPassApprover?: AssignedApprover | null;
   isHosteller: boolean;
@@ -723,6 +867,36 @@ function PermissionFormView({
   const studentName = useAppStore((s) => s.user?.name) ?? "";
   const [outingFrom, setOutingFrom] = useState(() => istDateString());
 
+  // Mentor step: day passes (out and in) and the hostel pass; not the hosteller's outing (warden)
+  const needsMentor = mentorNeeded && !isOuting;
+  const [chosenMentor, setChosenMentor] = useState("");
+  // One mentor is picked for them; with several the student chooses (a stale choice is ignored)
+  const mentorId = mentors.length === 1 ? mentors[0].id : mentors.some((m) => m.id === chosenMentor) ? chosenMentor : "";
+
+  // Coming in less than an hour from now: the mentor and HOD are shown it was raised late.
+  // The time picker keeps its value in a hidden input; watch it (no polling, only changes).
+  const formRef = useRef<HTMLFormElement>(null);
+  const [shortNotice, setShortNotice] = useState(false);
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form || requestType !== "ENTRY") return;
+    const read = () => {
+      const hhmm = (form.elements.namedItem("expectedExit") as HTMLInputElement | null)?.value ?? "";
+      const at = /^\d{2}:\d{2}$/.test(hhmm) ? new Date(`${istDateString()}T${hhmm}:00+05:30`).getTime() : NaN;
+      setShortNotice(Number.isFinite(at) && at - Date.now() < 60 * 60_000);
+    };
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(form, { subtree: true, attributes: true, attributeFilter: ["value"] });
+    // Time passing can make a later time short notice too (checked once a minute, on this device only)
+    const tick = setInterval(read, 60_000);
+    return () => {
+      observer.disconnect();
+      clearInterval(tick);
+      setShortNotice(false);
+    };
+  }, [requestType]);
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
@@ -739,6 +913,13 @@ function PermissionFormView({
         setLoading(false);
         return;
       }
+    }
+
+    if (needsMentor && mentors.length > 1 && !mentorId) {
+      showFieldError("mentorId", "Choose your mentor");
+      document.getElementById("mentor-picker")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      setLoading(false);
+      return;
     }
 
     // The time picker already gives "HH:mm"; normalize anyway for older browsers
@@ -900,7 +1081,7 @@ function PermissionFormView({
       {/* Request form: the same numbered, boxed parts as the Edit details window */}
       <Card>
         <CardContent className="p-4 sm:p-6">
-          <form onSubmit={handleSubmit} className="form-metal space-y-4">
+          <form ref={formRef} onSubmit={handleSubmit} className="form-metal space-y-4">
             <input type="hidden" name="type" value={requestType} />
 
             <Part no={1} title={requestType === "HOSTEL" ? "Hostel pass" : "Reason"} hint="Why you need the pass" oneColumn>
@@ -916,8 +1097,17 @@ function PermissionFormView({
               <AssignedApproverCard
                 approver={requestType === "HOSTEL" ? hostelPassApprover ?? undefined : assignedApprover}
                 isHosteller={isHosteller && requestType !== "HOSTEL"}
-                comingIn={requestType === "ENTRY" && !isHosteller}
+                viaMentor={needsMentor && mentors.length > 0}
               />
+              {needsMentor && mentors.length > 0 && (
+                <MentorPicker mentors={mentors} value={mentorId} onChange={setChosenMentor} error={fieldErrors.mentorId} />
+              )}
+              {needsMentor && mentors.length === 0 && (
+                <p className="rounded-2xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+                  No mentor is assigned to you yet, so this request goes straight to your HOD.
+                </p>
+              )}
+              {needsMentor && <input type="hidden" name="mentorId" value={mentorId} />}
             </Part>
 
             {isOuting ? (
@@ -946,6 +1136,12 @@ function PermissionFormView({
                   <TimeField name="expectedExit" required defaultToNow notPast className={TIME_FIELD_CLS} />
                   {fieldErrors.expectedExit && <p className="text-xs text-red-400">{fieldErrors.expectedExit}</p>}
                 </div>
+                {requestType === "ENTRY" && shortNotice && (
+                  <p role="status" className="flex items-start gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-300 sm:col-span-2">
+                    <Clock className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>Short notice — your mentor and HOD will see this was raised late</span>
+                  </p>
+                )}
               </Part>
             )}
 
@@ -987,8 +1183,7 @@ function PermissionFormView({
               ) : (
                 <>
                   <Send className="h-4 w-4" />
-                  {/* Coming in: no approval — the QR comes straight away */}
-                  {requestType === "ENTRY" && !isHosteller ? "Get my QR" : "Send request"}
+                  Send request
                 </>
               )}
             </Button>
