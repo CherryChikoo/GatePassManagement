@@ -429,7 +429,7 @@ export async function validateCompletion(
     // Siros Venture labour: Out is for everyone at once (the contractor and every coolie still in)
     if (side.direction === "OUT" && isCoolieBook(def.key)) {
       for (const { group, field, open } of pending.groups) {
-        if (field && open.length) data[group.key] = open.map((index) => ({ index, [field.key]: time }));
+        if (field && open.length) data[group.key] = open.map((index) => ({ index, [field.key]: time, ...(isCoolieBook(def.key) ? { final: true } : {}) }));
       }
     }
     if (side.readingKey && !isBlank(payload.reading)) {
@@ -490,6 +490,8 @@ export function effectiveData(
   // A correction already holds the groups that went out before it
   const lastCorrection = corrections.length ? +new Date(corrections[corrections.length - 1].createdAt) : -Infinity;
   for (const c of sorted.filter((s) => s.kind === "COMPLETION")) {
+    // A coolie who came back in (Mark In) is saved as a full correction: earlier Out marks must not refill his cleared Out time
+    if (base.reentry === true && +new Date(c.createdAt) <= lastCorrection) continue;
     const d = (c.data ?? {}) as RegisterData;
     for (const [k, v] of Object.entries(d)) {
       if (k === "exits") {

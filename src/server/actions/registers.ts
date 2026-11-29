@@ -37,6 +37,7 @@ import {
   buildSearchText,
   effectiveData,
   validateCompletion,
+  istTimeNow,
   validateAdminEdit,
   validateNewRecord,
   validateFieldUpdate,
@@ -61,6 +62,7 @@ function delayOf(p: { status: string; expectedReturn?: Date | null; endDate?: Da
 }
 import { invalidateSecurityCache } from "./security";
 import { sirosAlreadyInside, sirosInside } from "@/lib/registers/siros-inside";
+import { coolieKey } from "@/lib/registers/inside-key";
 import { getEntryRegister } from "@/lib/registers/catalog";
 import { checkRateLimit } from "@/lib/auth/rate-limiter";
 import { notifyLive, notifyPassHolder, notifyVisitorForHost } from "@/lib/realtime/notify";
@@ -2398,7 +2400,7 @@ export async function getVehicleOptions(registerKey: string): Promise<VehicleOpt
 // Coolie books: a coolie goes out alone (CE / EM), coolie payments (CE), the day screen
 // ──────────────────────────────────────────────────────────────
 
-const COOLIE_OUT_ROLES = ["ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN"] as const;
+const COOLIE_OUT_ROLES = ["SECURITY", "ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN"] as const;
 const COOLIE_PAY_ROLES = ["CIVIL_ENGINEER", "ADMIN"] as const;
 
 /** Whole numbers only, each once, within the coolies of the record */
@@ -2409,18 +2411,30 @@ function cleanIndexes(v: unknown, count: number): number[] | null {
   return list;
 }
 
+/** Security (the book's gate access) or the estate logins (their books) */
+async function coolieAccess(user: AuthUser, register: string): Promise<boolean> {
+  if (!COOLIE_BOOKS.includes(register)) return false;
+  if (user.role === "SECURITY") return (await getRegisterAccess(user)).canCreate(register);
+  return checkerBooks(user.role).includes(register);
+}
+
+type CoolieRow = Record<string, unknown>;
+const blankText = (v: unknown) => v === undefined || v === null || (typeof v === "string" && !v.trim());
+
 /**
- * Civil Engineer / Estate Manager: mark one or more coolies Out now (they leave
- * before the contractor). The remark is required; who and when are kept on the
- * coolie's row and in the record history.
+ * Security / Civil Engineer / Estate Manager: mark one or more coolies Out now.
+ * Out (a break: they can be marked In again) or, with final, Final Out (done for
+ * the day: Left for the day, no more In). Who and when are kept on the coolie's
+ * row and in the record history. A remark is required for a break by the estate logins.
  */
-export async function markCoolieOut(entryId: string, indexes: unknown, remark: unknown, clientToken: string) {
+export async function markCoolieOut(entryId: string, indexes: unknown, remark: unknown, clientToken: string, final?: unknown) {
   const user = await requireRole(...COOLIE_OUT_ROLES);
   if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
   if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
   if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
+  const isFinal = final === true;
   const note = cleanRemark(remark);
-  if (!note) return { error: "Remark: enter why they go out now" };
+  if (!note && !isFinal && user.role !== "SECURITY") return { error: "Remark: enter why they go out now" };
   if (note.length > 200) return { error: "Remark: at most 200 characters" };
   try {
     const res = await prisma.$transaction(async (tx) => {
@@ -2429,23 +2443,39 @@ export async function markCoolieOut(entryId: string, indexes: unknown, remark: u
         where: { id: entryId, kind: "ORIGINAL" },
         select: { id: true, register: true, data: true, entryDate: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
       });
-      if (!original || !COOLIE_BOOKS.includes(original.register) || !checkerBooks(user.role).includes(original.register)) return { error: "Record not found" };
+      if (!original || !(await coolieAccess(user, original.register))) return { error: "Record not found" };
       const def = await getEntryRegister(original.register, tx);
       if (!def) return { error: "Unknown register" };
       const current = effectiveData(def, original.data as RegisterData, original.supplements);
-      const rows = Array.isArray(current.workers) ? current.workers.length : 0;
-      const picked = cleanIndexes(indexes, rows);
+      const list = Array.isArray(current.workers) ? (current.workers as CoolieRow[]) : [];
+      const picked = cleanIndexes(indexes, list.length);
       if (!picked) return { error: "Choose the coolies first" };
-      const checked = await validateCompletion(def, current, { groupMarks: { workers: picked }, workerRemark: note }, new Date(), user.name);
-      if ("error" in checked) return { error: checked.error === "Nothing selected to record" ? "These coolies are already out" : checked.error };
+      let data: RegisterData;
+      if (!isFinal) {
+        const checked = await validateCompletion(def, current, { groupMarks: { workers: picked }, workerRemark: note }, new Date(), user.name);
+        if ("error" in checked) return { error: checked.error === "Nothing selected to record" ? "These coolies are already out" : checked.error };
+        data = checked.data;
+      } else {
+        // Final Out: the Out time where there is none yet, and the row is marked final
+        const time = istTimeNow(new Date());
+        const rows = picked
+          .filter((i) => list[i]?.final !== true)
+          .map((i) => ({
+            index: i,
+            final: true,
+            ...(blankText(list[i]?.outTime) ? { outTime: time, ...(note ? { outRemark: note } : {}), outBy: user.name } : {}),
+          }));
+        if (rows.length === 0) return { error: "These coolies have already left for the day" };
+        data = { workers: rows } as unknown as RegisterData;
+      }
       await tx.registerEntry.create({
         data: {
           register: def.key,
           kind: "COMPLETION",
           parentId: original.id,
           entryDate: original.entryDate,
-          data: checked.data as Prisma.InputJsonValue,
-          reason: note,
+          data: data as Prisma.InputJsonValue,
+          reason: note || (isFinal ? "Coolie final out" : "Coolie out"),
           clientToken,
           ...(await recorderSnapshot(user)),
         },
@@ -2462,6 +2492,131 @@ export async function markCoolieOut(entryId: string, indexes: unknown, remark: u
 }
 
 /**
+ * A coolie marked Out comes back the same day (Mark In): the finished trip moves
+ * into the row's trips list, the row's In is now and its Out is cleared (so the
+ * inside check, counts and Out work as for any coolie inside). Saved as a correction.
+ */
+export async function markCoolieIn(entryId: string, indexes: unknown, remark: unknown, clientToken: string) {
+  const user = await requireRole(...COOLIE_OUT_ROLES);
+  if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
+  if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
+  if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
+  const note = cleanRemark(remark);
+  if (note.length > 200) return { error: "Remark: at most 200 characters" };
+  try {
+    const res = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"register-entry:" + entryId}))`;
+      const original = await tx.registerEntry.findFirst({
+        where: { id: entryId, kind: "ORIGINAL" },
+        select: { id: true, register: true, data: true, entryDate: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+      });
+      if (!original || !(await coolieAccess(user, original.register))) return { error: "Record not found" };
+      const def = await getEntryRegister(original.register, tx);
+      if (!def) return { error: "Unknown register" };
+      const current = effectiveData(def, original.data as RegisterData, original.supplements);
+      if (!pendingActions(def, current).next) return { error: "This entry is already closed" };
+      const list = Array.isArray(current.workers) ? (current.workers as CoolieRow[]) : [];
+      const picked = cleanIndexes(indexes, list.length);
+      if (!picked) return { error: "Choose the coolies first" };
+      if (picked.some((i) => blankText(list[i]?.outTime))) return { error: "Some of these coolies are already inside" };
+      if (picked.some((i) => list[i]?.final === true)) return { error: "Some of these coolies have left for the day" };
+      // Not inside on another entry meanwhile
+      const inside = await sirosInside();
+      for (const i of picked) {
+        const no = list[i]?.no !== undefined && list[i]?.no !== null ? String(list[i].no).trim() : "";
+        if (no && inside.coolies.includes(coolieKey(coolieListOfRow(def.key, list[i]), no))) {
+          return { error: `Coolie ${no} (${String(list[i].name ?? "")}) is already inside on another entry. Mark that entry Out first.` };
+        }
+      }
+      const time = istTimeNow(new Date());
+      const next = structuredClone(current) as RegisterData;
+      const rows = next.workers as unknown as CoolieRow[];
+      for (const i of picked) {
+        const row = rows[i];
+        const trip: CoolieRow = { in: row.inTime ?? null, out: row.outTime ?? null };
+        if (!blankText(row.outRemark)) trip.outRemark = row.outRemark;
+        if (!blankText(row.outBy)) trip.outBy = row.outBy;
+        if (!blankText(row.inBy)) trip.inBy = row.inBy;
+        row.trips = [...(Array.isArray(row.trips) ? (row.trips as unknown[]) : []), trip];
+        row.inTime = time;
+        row.inBy = user.name;
+        row.outTime = null;
+        delete row.outRemark;
+        delete row.outBy;
+      }
+      // The correction holds the full state: older Out marks must not refill the cleared Out time
+      next.reentry = true;
+      await tx.registerEntry.create({
+        data: {
+          register: def.key,
+          kind: "CORRECTION",
+          parentId: original.id,
+          entryDate: original.entryDate,
+          data: next as Prisma.InputJsonValue,
+          searchText: buildSearchText(def, next),
+          reason: note ? `Coolie back in - ${note}` : "Coolie back in",
+          clientToken,
+          ...(await recorderSnapshot(user)),
+        },
+      });
+      return { success: true as const, register: def.key };
+    });
+    if ("success" in res) revalidateRegisters(res.register);
+    return res;
+  } catch (err: any) {
+    if (err?.code === "P2002") return { success: true as const, duplicate: true };
+    console.error("[markCoolieIn] failed:", err?.message);
+    return { error: "Could not save. Please try again." };
+  }
+}
+
+/**
+ * Final Out for the whole entry (Civil Engineer / Estate Manager / Admin): the
+ * contractor's Out and every coolie still inside, as Security's entry Out records.
+ * Safe to repeat: an entry already closed answers success without a second row.
+ */
+export async function closeCoolieEntry(entryId: string, remark?: unknown) {
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
+  if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
+  const note = cleanRemark(remark);
+  if (note.length > 200) return { error: "Remark: at most 200 characters" };
+  try {
+    const res = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"register-entry:" + entryId}))`;
+      const original = await tx.registerEntry.findFirst({
+        where: { id: entryId, kind: "ORIGINAL" },
+        select: { id: true, register: true, data: true, entryDate: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+      });
+      if (!original || !(await coolieAccess(user, original.register))) return { error: "Record not found" };
+      const def = await getEntryRegister(original.register, tx);
+      if (!def) return { error: "Unknown register" };
+      const current = effectiveData(def, original.data as RegisterData, original.supplements);
+      if (!pendingActions(def, current).next) return { success: true as const, register: def.key, already: true };
+      const checked = await validateCompletion(def, current, { markMovement: true }, new Date(), user.name);
+      if ("error" in checked) return { error: checked.error };
+      await tx.registerEntry.create({
+        data: {
+          register: def.key,
+          kind: "COMPLETION",
+          parentId: original.id,
+          entryDate: original.entryDate,
+          data: checked.data as Prisma.InputJsonValue,
+          reason: note || "Final out (all)",
+          clientToken: `final-${original.id}-${Date.now().toString(36)}`,
+          ...(await recorderSnapshot(user)),
+        },
+      });
+      return { success: true as const, register: def.key };
+    });
+    if ("success" in res && !("already" in res)) revalidateRegisters(res.register);
+    return res;
+  } catch (err: any) {
+    console.error("[closeCoolieEntry] failed:", err?.message);
+    return { error: "Could not save. Please try again." };
+  }
+}
+
+/**
  * Civil Engineer: mark coolies paid for this entry's day (amount optional, how
  * it was paid, remark optional). One row per coolie, once per entry: a coolie
  * already paid is refused (the row's own token is unique too).
@@ -2473,7 +2628,7 @@ export async function markCooliesPaid(entryId: string, indexes: unknown, input: 
   let amount: number | null = null;
   if (rawAmount !== undefined && rawAmount !== null && rawAmount !== "") {
     amount = Number(rawAmount);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return { error: "Amount: enter a valid amount" };
+    if (!Number.isInteger(amount) || amount <= 0 || amount > 10_000_000) return { error: "Amount: enter a valid amount" };
   }
   const mode = typeof input?.mode === "string" ? input.mode : "";
   if (!(BILL_PAY_MODES as readonly string[]).includes(mode)) return { error: "Mode: choose how it was paid" };
@@ -2540,6 +2695,10 @@ export type CoolieDayRow = {
   contractor: string | null;
   inTime: string | null;
   outTime: string | null;
+  /** Left for the day (Final Out): cannot be marked In again */
+  final: boolean;
+  /** Earlier trips of the day (came back in): in / out times */
+  trips: { in: string | null; out: string | null }[];
   paid: { amount: number | null; mode: string; by: string; at: string } | null;
 };
 export type CoolieDay =
@@ -2600,6 +2759,8 @@ export async function getCoolieDay(dateParam?: string): Promise<CoolieDay> {
         contractor: text(current.contractorName),
         inTime: text(w.inTime),
         outTime: text(w.outTime),
+        final: w.final === true,
+        trips: (Array.isArray(w.trips) ? (w.trips as Record<string, unknown>[]) : []).map((x) => ({ in: text(x?.in), out: text(x?.out) })),
         paid: p ? { amount: p.amount, mode: p.mode, by: p.by, at: p.at } : null,
       });
     });
