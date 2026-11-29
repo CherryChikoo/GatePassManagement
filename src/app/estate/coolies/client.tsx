@@ -46,7 +46,7 @@ export function CoolieReminderCards({ onShowUnpaid, onShowUnverified }: { onShow
   const unverified = data.unverified > 0 && !!data.unverifiedBook;
   if (!unpaid && !unverified) return null;
   return (
-    <div role="status" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+    <div role="status" className={cn("grid grid-cols-1 gap-3", unpaid && unverified && "md:grid-cols-2")}>
       {unpaid && <ReminderTile tone="amber" icon={<Wallet />} count={data.unpaid} title={t("coolies not paid")} detail={t("From earlier days")} action={t("Review")} onClick={onShowUnpaid} />}
       {unverified && (
         <ReminderTile

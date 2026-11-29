@@ -78,7 +78,7 @@ export function BillsView({ role }: { role?: string }) {
       <ViewingDay date={date} today={todayIst} onToday={() => { setDate(todayIst); setPage(1); }} />
 
       {reminders && (reminders.bills.noneEarlier > 0 || reminders.bills.unpaidEarlier > 0) && (
-        <div role="status" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div role="status" className={cn("grid grid-cols-1 gap-3", reminders.bills.noneEarlier > 0 && reminders.bills.unpaidEarlier > 0 && "md:grid-cols-2")}>
           {reminders.bills.noneEarlier > 0 && (
             <ReminderTile tone="amber" icon={<FileX />} count={reminders.bills.noneEarlier} title={t("records with no bill")} detail={t("From earlier days")} action={t("Review")} onClick={() => showState("NONE")} />
           )}

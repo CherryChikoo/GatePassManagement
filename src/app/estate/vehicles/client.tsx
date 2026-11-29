@@ -9,6 +9,7 @@ import { StatCard, Modal } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { ReminderTile } from "@/components/ui/reminder-tile";
+import { ViewingDay } from "@/components/ui/viewing-day";
 import { useEstateReminders } from "@/lib/estate-reminders";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { PhotoInput, StoredPhoto } from "@/components/registers/register-form";
@@ -119,6 +120,8 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
         <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); setWorkingPage(1); }} placeholder={t("Search vehicles…")} />
         <ToolbarDate value={day} max={today()} allowAll onChange={(v) => { setDay(v); setPage(1); setWorkingPage(1); }} />
       </div>
+      {/* An earlier day picked: said plainly, one tap back */}
+      {day && <ViewingDay date={day} today={today()} onToday={() => { setDay(""); setUnpaidOnly(false); setPage(1); setWorkingPage(1); }} />}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         <StatCard title={t("Working now")} value={ok ? ok.counts.working : 0} icon={<Truck />} tone="entry" />
@@ -127,7 +130,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
       </div>
 
       {reminders && (reminders.vehicles.overdueNow > 0 || reminders.vehicles.unpaidEarlier > 0) && (
-        <div role="status" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div role="status" className={cn("grid grid-cols-1 gap-3", reminders.vehicles.overdueNow > 0 && reminders.vehicles.unpaidEarlier > 0 && "md:grid-cols-2")}>
           {reminders.vehicles.overdueNow > 0 && (
             <ReminderTile tone="red" icon={<Camera />} count={reminders.vehicles.overdueNow} title={t("vehicles with photo overdue")} detail={t("Right now")} action={t("Review")} onClick={() => { setTab("working"); setWorkingPage(1); }} />
           )}
@@ -137,7 +140,9 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
         </div>
       )}
 
-      <div role="tablist" className="relative isolate grid w-full grid-cols-2 gap-1.5 rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] sm:w-[420px]">
+      {/* One bar: Working now / Finished on the left; on Finished, All / Not paid on the right */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div role="tablist" className="relative isolate grid w-full grid-cols-2 gap-1.5 rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] md:w-[420px]">
         {/* The red-orange pill slides under the chosen tab */}
         <span
           aria-hidden="true"
@@ -163,6 +168,26 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
             {title} · {n ?? 0}
           </button>
         ))}
+      </div>
+      {view === "finished" && (
+        <div role="radiogroup" aria-label={t("Finished")} className="grid w-full grid-cols-2 gap-1.5 rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] md:w-auto">
+          {([[false, t("All")], [true, t("Not paid")]] as const).map(([v, label]) => (
+            <button
+              key={String(v)}
+              type="button"
+              role="radio"
+              aria-checked={unpaidOnly === v}
+              onClick={() => { setUnpaidOnly(v); setPage(1); }}
+              className={cn(
+                "h-11 whitespace-nowrap rounded-full px-6 text-[15px] font-semibold transition-colors",
+                unpaidOnly === v ? "bg-orange-500/10 text-orange-700 ring-1 ring-inset ring-orange-500/40" : "text-zinc-400 hover:text-zinc-100"
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       </div>
 
       {(loadError && !kept.shown) || (kept.shown && "error" in kept.shown && !kept.stale) ? (
@@ -283,21 +308,6 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
       </section>
 
       <section className={cn("space-y-3", view !== "finished" && "hidden")}>
-        {/* All / Not paid (a tapped reminder lands here on Not paid) */}
-        <div role="radiogroup" className="flex gap-2">
-          {([[false, t("All")], [true, t("Not paid")]] as const).map(([v, label]) => (
-            <button
-              key={String(v)}
-              type="button"
-              role="radio"
-              aria-checked={unpaidOnly === v}
-              onClick={() => { setUnpaidOnly(v); setPage(1); }}
-              className={cn("h-11 rounded-full border px-5 text-[15px] font-semibold transition-colors", unpaidOnly === v ? "border-orange-500 bg-orange-500/10 text-orange-700" : "border-zinc-800 bg-white text-zinc-400")}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
         {ok && ok.finished.length === 0 && <p className="glass-card rounded-3xl px-5 py-8 text-center text-base font-medium text-zinc-400">{t("No finished vehicles yet.")}</p>}
         <ul className="space-y-3">
           {ok?.finished.map((row) => {
