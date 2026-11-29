@@ -250,7 +250,7 @@ export function StudentActivityScreen({
         <PagerBar page={currentPage} pageSize={pageSize} total={total} hrefForPage={(p) => buildUrl({ page: p })} itemLabel={t("records")} />
       </div>
 
-      <Modal open={!!selected} onClose={() => setSelected(null)} className="max-w-2xl" title={t("Permission Details")}>
+      <Modal open={!!selected} onClose={() => setSelected(null)} className="max-w-2xl" anchor="top" title={t("Permission Details")}>
         {selected && <PassFullDetails permissionId={selected.id} preview={selected} />}
       </Modal>
     </>

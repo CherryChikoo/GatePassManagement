@@ -376,9 +376,14 @@ interface ModalProps {
    * and a light blur of the page behind — only on phones that handle it (no blur on low-memory phones).
    */
   frosted?: boolean;
+  /**
+   * "top": opens at a fixed place near the top and grows downward — for pop-ups whose
+   * details load after opening (a centred one would jump as it grows). Default: centred.
+   */
+  anchor?: "center" | "top";
 }
 
-export function Modal({ open, onClose, title, children, className, scrollTopKey, frosted = false }: ModalProps) {
+export function Modal({ open, onClose, title, children, className, scrollTopKey, frosted = false, anchor = "center" }: ModalProps) {
   // On Security screens the dialog closes with a labelled "Go Back" button
   const goBackStyle = (usePathname() ?? "").startsWith("/security");
   const bodyRef = React.useRef<HTMLDivElement>(null);
@@ -457,7 +462,10 @@ export function Modal({ open, onClose, title, children, className, scrollTopKey,
   // popup scrolls while it is open and the page is free again once it closes.
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center p-3 py-[max(0.75rem,5vh)] sm:p-6 sm:py-[8vh]"
+      className={cn(
+        "fixed inset-0 z-50 flex justify-center",
+        anchor === "top" ? "items-start p-3 py-[max(0.75rem,5vh)] sm:p-6 sm:py-[8vh]" : "items-center p-3 sm:p-6"
+      )}
       style={visible ? { top: visible.top, height: visible.height, bottom: "auto" } : undefined}
       onFocus={onFocusIn}
     >

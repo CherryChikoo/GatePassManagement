@@ -456,7 +456,7 @@ export function FacultyPassHistoryClient({ faculty, permissions, stats }: Props)
         itemLabel="passes"
       />
 
-      <Modal open={!!openPassId} onClose={() => setOpenPassId(null)} title="Pass Details" className="max-w-2xl">
+      <Modal open={!!openPassId} onClose={() => setOpenPassId(null)} title="Pass Details" className="max-w-2xl" anchor="top">
         {openPassId && (
           <PassFullDetails
             permissionId={openPassId}

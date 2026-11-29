@@ -288,7 +288,7 @@ export function FacultyApplyClient({ initialTab = "APPLY" }: { initialTab?: TabS
         <PassHistory pinnedId={null} onOpen={setDetailsPass} />
       )}
 
-      <Modal open={!!detailsPass} onClose={() => setDetailsPass(null)} className="max-w-2xl" title={t("Permission Details")}>
+      <Modal open={!!detailsPass} onClose={() => setDetailsPass(null)} className="max-w-2xl" anchor="top" title={t("Permission Details")}>
         {detailsPass && <PassFullDetails permissionId={detailsPass.id} preview={detailsPass} />}
       </Modal>
     </div>

@@ -317,7 +317,7 @@ type PopupProps = {
 export function RequestPopup(props: PopupProps) {
   const { req, onClose } = props;
   return (
-    <Modal open={!!req} onClose={onClose} title={req ? applicantOf(req).name : ""} className="md:max-w-2xl">
+    <Modal open={!!req} onClose={onClose} title={req ? applicantOf(req).name : ""} className="md:max-w-2xl" anchor="top">
       {/* One body per request: the reject box, reason, QR time and tick never carry over to the next one */}
       {req && <PopupBody key={req.id} {...props} req={req} />}
     </Modal>

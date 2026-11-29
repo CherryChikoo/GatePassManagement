@@ -1,6 +1,7 @@
 "use client";
 
 
+import { SlideTabs } from "@/components/ui/slide-tabs";
 import { useWarmMentorRequests } from "@/components/requests/mentor-request-card";
 import { StatGroup, StatCard } from "@/components/ui/primitives";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -117,21 +118,20 @@ export function WardenDashboardClient({ user }: Props) {
               <CardHeader className="pb-2 sm:pb-2">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <CardTitle className="font-medium">Requests</CardTitle>
-                  <div className="inline-flex max-w-full rounded-full bg-zinc-950 p-1 border border-zinc-800 overflow-x-auto scrollbar-none" role="tablist" aria-label="Filter requests">
-                    {(["ALL", "PENDING", "ACCEPTED", "REJECTED"] as const).map((tab) => (
-                      <button
-                        key={tab}
-                        role="tab"
-                        aria-selected={activeTab === tab}
-                        onClick={() => setActiveTab(tab)}
-                        className={`text-xs font-medium px-3.5 py-1.5 rounded-full transition-colors whitespace-nowrap ${
-                          activeTab === tab ? "bg-zinc-900 text-zinc-100 shadow-card" : "text-zinc-500 hover:text-zinc-200"
-                        }`}
-                      >
-                        {tab === "ALL" ? "All Requests" : tab.charAt(0) + tab.slice(1).toLowerCase()}
-                      </button>
-                    ))}
-                  </div>
+<div className="max-w-full overflow-x-auto scrollbar-none">
+                    <SlideTabs
+                      label="Filter requests"
+                      value={activeTab}
+                      onChange={setActiveTab}
+                      className="w-[440px]"
+                      options={[
+                        { id: "ALL", label: "All" },
+                        { id: "PENDING", label: "Pending" },
+                        { id: "ACCEPTED", label: "Approved" },
+                        { id: "REJECTED", label: "Rejected" },
+                      ]}
+                    />
+</div>
                 </div>
               </CardHeader>
               <CardContent className="pt-2 sm:pt-2">
@@ -140,7 +140,7 @@ export function WardenDashboardClient({ user }: Props) {
                     No {activeTab === "ALL" ? "recent" : activeTab.toLowerCase().replace('_', ' ')} requests found.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-zinc-800/70">
+                  <ul key={activeTab} className="divide-y divide-zinc-800/70 animate-fade-in">
                     {filteredActivity.map((item: any) => (
                       <li key={item.id}>
                         <button

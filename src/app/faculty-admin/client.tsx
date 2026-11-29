@@ -1,5 +1,6 @@
 "use client";
 
+import { SlideTabs } from "@/components/ui/slide-tabs";
 import { useState } from "react";
 import Link from "next/link";
 import { StatGroup, StatCard, StatusBadge, Modal } from "@/components/ui/primitives";
@@ -147,35 +148,22 @@ export function FacultyAdminDashboardClient({ user }: Props) {
                   </Link>
                 </div>
                 <div className="pt-3">
-                  <div
-                    className="inline-flex max-w-full rounded-full bg-zinc-950 p-1 border border-zinc-800 overflow-x-auto scrollbar-none"
-                    role="tablist"
-                    aria-label="Filter requests"
-                  >
-                    {(
-                      [
-                        { id: "ALL", label: "All Requests" },
-                        { id: "FACULTY", label: "Faculty Passes" },
-                        { id: "STUDENTS", label: "Student Passes" },
+<div className="max-w-full overflow-x-auto scrollbar-none">
+                    <SlideTabs
+                      label="Filter requests"
+                      value={activeTab}
+                      onChange={setActiveTab}
+                      className="w-[620px]"
+                      options={[
+                        { id: "ALL", label: "All" },
+                        { id: "FACULTY", label: "Faculty", pill: "from-[#5b8cff] to-[#2f5bd8] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(47,91,216,0.7)]" },
+                        { id: "STUDENTS", label: "Students" },
                         { id: "PENDING", label: "Pending" },
                         { id: "APPROVED", label: "Approved" },
                         { id: "REJECTED", label: "Rejected" },
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={activeTab === tab.id}
-                        onClick={() => setActiveTab(tab.id as any)}
-                        className={`text-xs font-medium px-3.5 py-1.5 rounded-full transition-colors whitespace-nowrap ${
-                          activeTab === tab.id ? "bg-zinc-900 text-zinc-100 shadow-card" : "text-zinc-500 hover:text-zinc-200"
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
+                      ]}
+                    />
+</div>
                 </div>
               </CardHeader>
               <CardContent className="pt-2 sm:pt-2">
@@ -187,7 +175,7 @@ export function FacultyAdminDashboardClient({ user }: Props) {
                     No requests found in this category.
                   </div>
                 ) : (
-                  <ul className="divide-y divide-zinc-800/70">
+                  <ul key={activeTab} className="divide-y divide-zinc-800/70 animate-fade-in">
                     {filteredActivity.map((item: any) => {
                       const isFacultyPass = !!item.facultyId;
                       const name = isFacultyPass

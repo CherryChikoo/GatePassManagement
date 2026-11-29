@@ -1130,7 +1130,7 @@ export function UserDetailClient({
       />
 
       {/* A pass from "Past Permissions Taken": every detail */}
-      <Modal open={!!openPassId} onClose={() => setOpenPassId(null)} title="Pass Details" className="max-w-2xl">
+      <Modal open={!!openPassId} onClose={() => setOpenPassId(null)} title="Pass Details" className="max-w-2xl" anchor="top">
         {openPassId && (
           <PassFullDetails
             permissionId={openPassId}

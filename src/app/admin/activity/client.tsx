@@ -1036,6 +1036,7 @@ export function ActivityClient({ user }: Props) {
       {/* Record Details Modal */}
       <Modal
         open={!!selectedRecord}
+        anchor="top"
         className="max-w-2xl"
         onClose={() => setSelectedRecord(null)}
         title="Record Details"

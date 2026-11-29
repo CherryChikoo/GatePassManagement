@@ -1,5 +1,6 @@
 "use client";
 
+import { SlideTabs } from "@/components/ui/slide-tabs";
 import { useWarmMentorRequests } from "@/components/requests/mentor-request-card";
 import { useState } from "react";
 import Link from "next/link";
@@ -180,55 +181,35 @@ export function DirectorDashboardClient({ user, title }: Props & { title?: strin
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-2">
                   {/* Category Filter: All / Faculty / Students */}
-                  <div
-                    className="inline-flex max-w-full overflow-x-auto rounded-full border border-orange-500/15 bg-white p-1 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] scrollbar-none"
-                    role="tablist"
-                    aria-label="Filter by requester"
-                  >
-                    <button
-                      role="tab"
-                      aria-selected={activityCategory === "ALL"}
-                      onClick={() => setActivityCategory("ALL")}
-                      className={segBtn(activityCategory === "ALL")}
-                    >
-                      All
-                    </button>
-                    <button
-                      role="tab"
-                      aria-selected={activityCategory === "FACULTY"}
-                      onClick={() => setActivityCategory("FACULTY")}
-                      className={segBtn(activityCategory === "FACULTY")}
-                    >
-                      <Briefcase className="h-3 w-3" /> Faculty
-                    </button>
-                    <button
-                      role="tab"
-                      aria-selected={activityCategory === "STUDENTS"}
-                      onClick={() => setActivityCategory("STUDENTS")}
-                      className={segBtn(activityCategory === "STUDENTS")}
-                    >
-                      <GraduationCap className="h-3 w-3" /> Students
-                    </button>
-                  </div>
+<div className="max-w-full overflow-x-auto scrollbar-none">
+                    <SlideTabs
+                      label="Filter by requester"
+                      value={activityCategory}
+                      onChange={setActivityCategory}
+                      className="w-[300px]"
+                      options={[
+                        { id: "ALL", label: "All" },
+                        { id: "FACULTY", label: "Faculty", pill: "from-[#5b8cff] to-[#2f5bd8] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(47,91,216,0.7)]" },
+                        { id: "STUDENTS", label: "Students" },
+                      ]}
+                    />
+</div>
 
                   {/* Status Tabs */}
-                  <div
-                    className="inline-flex max-w-full overflow-x-auto rounded-full border border-orange-500/15 bg-white p-1 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] scrollbar-none"
-                    role="tablist"
-                    aria-label="Filter by status"
-                  >
-                    {(["ALL", "PENDING", "APPROVED", "REJECTED"] as const).map((tab) => (
-                      <button
-                        key={tab}
-                        role="tab"
-                        aria-selected={activeTab === tab}
-                        onClick={() => setActiveTab(tab)}
-                        className={segBtn(activeTab === tab)}
-                      >
-                        {tab === "ALL" ? "All Status" : tab.charAt(0) + tab.slice(1).toLowerCase()}
-                      </button>
-                    ))}
-                  </div>
+<div className="max-w-full overflow-x-auto scrollbar-none">
+                    <SlideTabs
+                      label="Filter by status"
+                      value={activeTab}
+                      onChange={setActiveTab}
+                      className="w-[440px]"
+                      options={[
+                        { id: "ALL", label: "All" },
+                        { id: "PENDING", label: "Pending" },
+                        { id: "APPROVED", label: "Approved" },
+                        { id: "REJECTED", label: "Rejected" },
+                      ]}
+                    />
+</div>
                 </div>
               </CardHeader>
               <CardContent className="pt-2 sm:pt-2">
@@ -237,7 +218,7 @@ export function DirectorDashboardClient({ user, title }: Props & { title?: strin
                     No pass activity found matching the selected filter.
                   </p>
                 ) : (
-                  <RequestList flat>
+                  <RequestList flat key={`${activityCategory}-${activeTab}`} className="animate-fade-in">
                     {filteredActivity.map((item: any) => (
                       <RequestRow key={item.id} req={item} onOpen={setSelectedActivity} />
                     ))}

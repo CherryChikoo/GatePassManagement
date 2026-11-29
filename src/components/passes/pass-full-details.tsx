@@ -21,9 +21,29 @@ const CACHE_MS = 60_000;
 // Requests already on their way (a press starts one; the popup reuses it)
 const inFlight = new Map<string, Promise<any>>();
 
-function load(permissionId: string): Promise<any> {
+/**
+ * A kept copy counts only while it is under a minute old AND still says what the
+ * tapped row says (status, mentor step): once a pass is approved, rejected, used
+ * at the gate or decided by the mentor, the pop-up loads it again.
+ */
+function freshCopy(permissionId: string, preview?: any): Details | null {
   const hit = cache.get(permissionId);
-  if (hit && Date.now() - hit.at < CACHE_MS) return Promise.resolve(hit.data);
+  if (!hit || Date.now() - hit.at >= CACHE_MS) return null;
+  const p: any = hit.data.pass;
+  if (preview?.status && p?.status !== preview.status) return null;
+  if (preview?.mentorStatus && p?.mentor?.status && p.mentor.status !== preview.mentorStatus) return null;
+  return hit.data;
+}
+
+/** Drop the kept copy (after this login decides the pass) */
+export function forgetPassDetails(permissionId: string | null | undefined) {
+  if (permissionId) cache.delete(permissionId);
+}
+
+function load(permissionId: string, preview?: any): Promise<any> {
+  const hit = freshCopy(permissionId, preview);
+  if (hit) return Promise.resolve(hit);
+  if (cache.has(permissionId)) cache.delete(permissionId);
   let p = inFlight.get(permissionId);
   if (!p) {
     p = getPassFullDetails(permissionId)
@@ -50,15 +70,13 @@ export function prefetchPassDetails(permissionId: string | null | undefined) {
  */
 export function PassFullDetails({ permissionId, preview }: { permissionId: string; preview?: any }) {
   const t = useT();
-  const cached = cache.get(permissionId);
-  const [data, setData] = useState<Details | null>(cached && Date.now() - cached.at < CACHE_MS ? cached.data : null);
+  const [data, setData] = useState<Details | null>(() => freshCopy(permissionId, preview));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const hit = cache.get(permissionId);
-    if (hit && Date.now() - hit.at < CACHE_MS) return;
+    if (freshCopy(permissionId, preview)) return;
     let alive = true;
-    load(permissionId)
+    load(permissionId, preview)
       .then((res: any) => {
         if (!alive) return;
         if (res?.error) setError(res.error);
@@ -68,7 +86,8 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
     return () => {
       alive = false;
     };
-  }, [permissionId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new status on the row loads it again
+  }, [permissionId, preview?.status, preview?.mentorStatus]);
 
   if (error) return <p role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">{t(error)}</p>;
   if (!data) {
