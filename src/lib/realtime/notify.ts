@@ -108,6 +108,7 @@ export function notifyPassHolder(...permissionIds: string[]) {
           type: true,
           exitDate: true,
           rejectionReason: true,
+          mentorStatus: true,
           student: { select: { profile: { select: { id: true, userId: true, role: true } } } },
           faculty: { select: { profile: { select: { id: true, userId: true, role: true } } } },
         },
@@ -125,7 +126,12 @@ export function notifyPassHolder(...permissionIds: string[]) {
         const link = passLinkFor(who.role);
         const day = shortDate(r.exitDate);
         const base = { profileId: who.id, userId: who.userId, link, dedupeKey: `pass:${r.id}:${r.status}` };
-        if (r.status === "APPROVED") {
+        if (r.status === "PENDING") {
+          // The mentor said yes (parents informed): it is now with the HOD
+          if (r.mentorStatus === "APPROVED") {
+            notes.push({ ...base, dedupeKey: `pass:${r.id}:MENTOR`, kind: "pass", level: "INFO", title: "Mentor approved — waiting for HOD", body: null });
+          }
+        } else if (r.status === "APPROVED") {
           notes.push({ ...base, kind: "pass", level: "IMPORTANT", title: "Pass approved", body: day ? `For ${day} · show your QR at the gate` : "Show your QR at the gate" });
         } else if (r.status === "REJECTED") {
           notes.push({ ...base, kind: "pass", level: "IMPORTANT", title: "Pass rejected", body: r.rejectionReason || null });
@@ -155,6 +161,8 @@ type Approver = { userId: string; profileId: string; role: string };
  * A request still waiting is also a "New pass request" notification for each of
  * them; once decided or cancelled, those notifications are marked done for all.
  */
+const profileSel = { id: true, userId: true, role: true } as const;
+
 export function notifyApprovers(...permissionIds: string[]) {
   const ids = [...new Set(permissionIds.filter(Boolean))];
   if (!ids.length) return;
@@ -168,6 +176,8 @@ export function notifyApprovers(...permissionIds: string[]) {
           purpose: true,
           approverType: true,
           approverId: true,
+          mentorStatus: true,
+          mentor: { select: { profile: { select: profileSel } } },
           faculty: { select: { department: true, profile: { select: { id: true, name: true } } } },
           student: { select: { department: true, studentRoll: true, profile: { select: { name: true } } } },
           type: true,
@@ -175,7 +185,6 @@ export function notifyApprovers(...permissionIds: string[]) {
           approval: { select: { reason: true } },
         },
       });
-      const profileSel = { id: true, userId: true, role: true } as const;
 
       const pings = new Set<string>();
       const notes: NoteInput[] = [];
@@ -213,9 +222,33 @@ export function notifyApprovers(...permissionIds: string[]) {
         // Never told about their own pass (an HOD asking for leave)
         const own = r.faculty?.profile.id;
         for (const [u, p] of people) if (p.profileId === own) people.delete(u);
+
+        const mentor = r.mentor?.profile ?? null;
+        const waiting = r.status === "PENDING" && r.mentorStatus === "WAITING" && !!mentor;
+        if (waiting && mentor) {
+          // With the mentor first: only they hear about it (the HOD is told once the mentor approves)
+          for (const u of [...people.keys()]) people.delete(u);
+          pings.add(mentor.userId);
+          const name = r.student?.profile.name ?? "A student";
+          const who = r.student?.studentRoll ? `${name} (${r.student.studentRoll})` : name;
+          notes.push({
+            profileId: mentor.id,
+            userId: mentor.userId,
+            kind: "request",
+            level: "IMPORTANT",
+            title: "New pass request — needs your approval",
+            body: r.purpose ? `${who} · ${r.purpose}` : who,
+            link: "/faculty/requests",
+            dedupeKey: `mreq:${r.id}`,
+          });
+          continue;
+        }
+        // The mentor's list also changes when they decide, or the student cancels
+        if (mentor) pings.add(mentor.userId);
         for (const u of people.keys()) pings.add(u);
 
         const key = `req:${r.id}`;
+        if (r.mentorStatus) settled.push(`mreq:${r.id}`);
         if (r.status === "PENDING") {
           const name = r.student?.profile.name ?? r.faculty?.profile.name ?? "Someone";
           const who = r.student?.studentRoll ? `${name} (${r.student.studentRoll})` : name;

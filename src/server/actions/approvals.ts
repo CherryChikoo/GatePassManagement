@@ -4,12 +4,14 @@ import { exitQrExpiresAt } from "@/lib/passes/return-scan";
 import type { ApproverType, Prisma } from "@prisma/client";
 import { notifyApprovers, notifyLive, notifyPassHolder } from "@/lib/realtime/notify";
 import { prisma } from "@/lib/db/prisma";
-import { requireRole, type AuthUser } from "@/lib/auth/helpers";
+import { avatarUrlFor, requireRole, type AuthUser } from "@/lib/auth/helpers";
 import { generateQrToken } from "@/lib/qr/token";
 import { revalidatePath } from "next/cache";
 import { getDepartmentVariants } from "@/lib/constants";
 import { APPROVAL_EXPIRY_MINUTES, batchApprovalSchema } from "@/lib/validation/schemas";
 import { istDayRange, istStartOfDay } from "@/lib/time/ist";
+import { hodCanDecide } from "@/lib/permissions/mentor";
+import type { MentorRequestItem, MentorRequestsPage } from "@/lib/permissions/mentor-types";
 
 // No in-memory copies of these lists: several server instances run at once,
 // and a copy kept by one is not cleared by a change made on another (a saved
@@ -125,12 +127,14 @@ export async function handleApproval(
       approvalMode: true,
       hodApprovedAt: true,
       deanApprovedAt: true,
+      mentorStatus: true,
     },
   });
 
   if (!permission) {
     return { error: "Permission request not found or already processed" };
   }
+  if (!hodCanDecide(permission)) return { error: MENTOR_WAITING_ERROR };
 
   const approvalRecord = {
     approverType: user.role as ApproverType,
@@ -142,7 +146,7 @@ export async function handleApproval(
     try {
       await prisma.$transaction(async (tx) => {
         const updated = await tx.permission.updateMany({
-          where: { id: permissionId, status: "PENDING" },
+          where: { id: permissionId, status: "PENDING", ...MENTOR_DONE },
           data: { status: "REJECTED", rejectedAt: new Date(), rejectionReason: trimmedReason },
         });
         if (updated.count !== 1) throw new Error(ALREADY_PROCESSED);
@@ -204,7 +208,7 @@ export async function handleApproval(
 
         // Only while still PENDING: a cancel / reject / expiry at the same moment wins
         const stamped = await tx.permission.updateMany({
-          where: { id: permissionId, status: "PENDING" },
+          where: { id: permissionId, status: "PENDING", ...MENTOR_DONE },
           data:
             myStep === "HOD"
               ? { hodApprovedAt: now, hodApproverId: user.profileId }
@@ -220,7 +224,7 @@ export async function handleApproval(
       }
 
       const updated = await tx.permission.updateMany({
-        where: { id: permissionId, status: "PENDING" },
+        where: { id: permissionId, status: "PENDING", ...MENTOR_DONE },
         data: { status: "APPROVED", approvedAt: now },
       });
       if (updated.count !== 1) throw new Error(ALREADY_PROCESSED);
@@ -259,6 +263,10 @@ export async function handleApproval(
 }
 
 const ALREADY_APPROVED_BY_YOU = "ALREADY_APPROVED_BY_YOU";
+
+const MENTOR_WAITING_ERROR = "Waiting for the mentor's approval";
+/** Writes that decide a pass only match when no mentor step is open (null does not match `not`) */
+const MENTOR_DONE = { OR: [{ mentorStatus: null }, { mentorStatus: { not: "WAITING" } }] } satisfies Prisma.PermissionWhereInput;
 
 const ALREADY_PROCESSED = "ALREADY_PROCESSED";
 
@@ -638,4 +646,180 @@ export async function getWardenDashboard() {
   };
 
   return result;
+}
+
+/**
+ * The mentor's decision on a student's pass (1st-3rd years, HOD-approved passes):
+ * approve (must tick "Parents informed") or reject (with a reason). Approving
+ * hands the pass to the HOD; rejecting ends it. The mentor is a Faculty or an
+ * HOD, and must be the one the student chose for this pass.
+ */
+export async function handleMentorDecision(
+  permissionId: string,
+  action: "APPROVE" | "REJECT",
+  opts: { parentsInformed?: boolean; reason?: string } = {}
+) {
+  const user = await requireRole("FACULTY", "FACULTY_ADMIN");
+
+  if (typeof permissionId !== "string" || !permissionId) return { error: "Invalid request" };
+  if (action !== "APPROVE" && action !== "REJECT") return { error: "Invalid action" };
+  const reason = typeof opts?.reason === "string" ? opts.reason.trim().slice(0, 500) : "";
+  if (action === "APPROVE" && opts?.parentsInformed !== true) return { error: 'Tick "Parents informed" to approve' };
+  if (action === "REJECT" && !reason) return { error: "A reason is required when rejecting a request" };
+
+  const me = await prisma.faculty.findUnique({ where: { profileId: user.profileId }, select: { id: true } });
+  if (!me) return { error: "Mentor record not found" };
+
+  const now = new Date();
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"approval:" + permissionId}))`;
+      const current = await tx.permission.findUnique({
+        where: { id: permissionId },
+        select: { status: true, mentorId: true, mentorStatus: true },
+      });
+      if (!current || current.mentorId !== me.id) throw new Error(NOT_YOUR_MENTEE);
+      if (current.status !== "PENDING" || current.mentorStatus !== "WAITING") throw new Error(ALREADY_PROCESSED);
+
+      // Only while still waiting with the mentor: a cancel / expiry at the same moment wins
+      const where = { id: permissionId, status: "PENDING", mentorStatus: "WAITING", mentorId: me.id } as const;
+      if (action === "APPROVE") {
+        const done = await tx.permission.updateMany({
+          where,
+          data: { mentorStatus: "APPROVED", mentorApprovedAt: now, parentsInformedAt: now },
+        });
+        if (done.count !== 1) throw new Error(ALREADY_PROCESSED);
+      } else {
+        const done = await tx.permission.updateMany({
+          where,
+          data: { status: "REJECTED", rejectedAt: now, rejectionReason: reason },
+        });
+        if (done.count !== 1) throw new Error(ALREADY_PROCESSED);
+        const rec = { approverType: "FACULTY" as ApproverType, facultyId: me.id, approved: false, reason };
+        await tx.permissionApproval.upsert({
+          where: { permissionId },
+          create: { permissionId, ...rec },
+          update: { ...rec, wardenId: null },
+        });
+      }
+    });
+  } catch (err: any) {
+    if (err?.message === NOT_YOUR_MENTEE) return { error: "This request was not sent to you" };
+    if (err?.message === ALREADY_PROCESSED) return { error: "This request was already processed." };
+    console.error("[handleMentorDecision] failed:", err?.message);
+    return { error: action === "APPROVE" ? "Failed to approve request" : "Failed to reject request" };
+  }
+
+  revalidateApprovalPaths();
+  revalidatePath("/faculty/requests");
+  notifyPassHolder(permissionId);
+  notifyApprovers(permissionId);
+  return { success: true, action: action === "APPROVE" ? ("MENTOR_APPROVED" as const) : ("REJECTED" as const) };
+}
+
+const NOT_YOUR_MENTEE = "NOT_YOUR_MENTEE";
+const MENTOR_PAGE_SIZE = 20;
+const MENTOR_DONE_DAYS = 30;
+
+/**
+ * One page of the mentor's requests (Requests screen, mentor section).
+ * PENDING: waiting for me, oldest first. DONE: what I decided in the last 30
+ * days, newest first. `pending` is the waiting count (for the tab / nav badge).
+ */
+export async function getMentorRequests(tab: "PENDING" | "DONE", page: number): Promise<MentorRequestsPage> {
+  const user = await requireRole("FACULTY", "FACULTY_ADMIN");
+  const me = await prisma.faculty.findUnique({ where: { profileId: user.profileId }, select: { id: true } });
+  if (!me) return { error: "Mentor record not found" };
+
+  const isDone = tab === "DONE";
+  const pageNo = Math.min(500, Math.max(1, Math.floor(Number(page) || 1)));
+  const waitingWhere: Prisma.PermissionWhereInput = { mentorId: me.id, mentorStatus: "WAITING", status: "PENDING" };
+  const doneWhere: Prisma.PermissionWhereInput = {
+    mentorId: me.id,
+    createdAt: { gte: new Date(Date.now() - MENTOR_DONE_DAYS * 24 * 60 * 60 * 1000) },
+    // Approved by me, or rejected by me (a mentor's rejection leaves the step "WAITING")
+    OR: [{ mentorStatus: "APPROVED" }, { mentorStatus: "WAITING", status: "REJECTED" }],
+  };
+  const where = isDone ? doneWhere : waitingWhere;
+
+  const [pending, doneTotal] = await Promise.all([
+    prisma.permission.count({ where: waitingWhere }),
+    isDone ? prisma.permission.count({ where: doneWhere }) : Promise.resolve(null),
+  ]);
+  const count = doneTotal ?? pending;
+  const current = Math.min(pageNo, Math.max(1, Math.ceil(count / MENTOR_PAGE_SIZE)));
+
+  const rows = count
+    ? await prisma.permission.findMany({
+        where,
+        orderBy: isDone ? [{ createdAt: "desc" }, { id: "desc" }] : [{ createdAt: "asc" }, { id: "asc" }],
+        skip: (current - 1) * MENTOR_PAGE_SIZE,
+        take: MENTOR_PAGE_SIZE,
+        select: {
+          id: true, type: true, passKind: true, status: true, mentorStatus: true, purpose: true, destination: true,
+          exitDate: true, expectedExit: true, expectedReturn: true, shortNotice: true, createdAt: true,
+          mentorApprovedAt: true, parentsInformedAt: true, rejectionReason: true, rejectedAt: true, approvedAt: true,
+          approverId: true,
+          student: {
+            select: {
+              studentRoll: true, department: true, year: true, semester: true, section: true, studentType: true,
+              fatherName: true, fatherPhone: true, motherName: true, motherPhone: true,
+              guardianName: true, guardianPhone: true, guardianRelation: true,
+              profile: { select: { id: true, name: true, phone: true, avatarUpdatedAt: true } },
+            },
+          },
+        },
+      })
+    : [];
+
+  // The HOD who decides after the mentor: approverId is the HOD's Profile id
+  const hodIds = [...new Set(rows.map((r) => r.approverId).filter((x): x is string => !!x))];
+  const hods = hodIds.length
+    ? await prisma.profile.findMany({
+        where: { OR: [{ id: { in: hodIds } }, { faculty: { id: { in: hodIds } } }] },
+        select: { id: true, name: true, faculty: { select: { id: true } } },
+      })
+    : [];
+
+  const items: MentorRequestItem[] = rows.map((r) => {
+    const st = r.student;
+    const parents: MentorRequestItem["student"]["parents"] = [];
+    if (st?.fatherPhone) parents.push({ label: "Father", name: st.fatherName, phone: st.fatherPhone });
+    if (st?.motherPhone) parents.push({ label: "Mother", name: st.motherName, phone: st.motherPhone });
+    if (st?.guardianPhone) parents.push({ label: st.guardianRelation?.trim() || "Guardian", name: st.guardianName, phone: st.guardianPhone });
+    const hod = hods.find((h) => h.id === r.approverId || h.faculty?.id === r.approverId);
+    return {
+      id: r.id,
+      kind: r.passKind === "HOSTEL" ? "HOSTEL" : r.type === "ENTRY" ? "ENTRY" : "EXIT",
+      status: r.status,
+      mentorStatus: r.mentorStatus,
+      purpose: r.purpose,
+      destination: r.destination,
+      exitDate: r.exitDate.toISOString(),
+      expectedExit: r.expectedExit ? r.expectedExit.toISOString() : null,
+      expectedReturn: r.expectedReturn ? r.expectedReturn.toISOString() : null,
+      shortNotice: r.shortNotice,
+      createdAt: r.createdAt.toISOString(),
+      mentorApprovedAt: r.mentorApprovedAt ? r.mentorApprovedAt.toISOString() : null,
+      parentsInformedAt: r.parentsInformedAt ? r.parentsInformedAt.toISOString() : null,
+      rejectionReason: r.rejectionReason,
+      rejectedAt: r.rejectedAt ? r.rejectedAt.toISOString() : null,
+      approvedAt: r.approvedAt ? r.approvedAt.toISOString() : null,
+      student: {
+        name: st?.profile.name ?? "Student",
+        roll: st?.studentRoll ?? "",
+        department: st?.department ?? null,
+        year: st?.year ?? null,
+        semester: st?.semester ?? null,
+        section: st?.section ?? null,
+        studentType: st?.studentType ?? "DAY_SCHOLAR",
+        phone: st?.profile.phone ?? null,
+        avatarUrl: st ? avatarUrlFor({ profileId: st.profile.id, avatarVersion: st.profile.avatarUpdatedAt ? st.profile.avatarUpdatedAt.getTime() : null }) : null,
+        parents,
+      },
+      hodName: hod?.name ?? null,
+    };
+  });
+
+  return { success: true, items, total: count, page: current, pageSize: MENTOR_PAGE_SIZE, pending };
 }

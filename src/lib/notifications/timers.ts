@@ -225,6 +225,8 @@ async function approverReminders(now: Date): Promise<NoteInput[]> {
     select: {
       approverType: true,
       approverId: true,
+      mentorStatus: true,
+      mentor: { select: { profile: { select: personSel } } },
       faculty: { select: { department: true, profile: { select: { id: true } } } },
       student: { select: { department: true } },
     },
@@ -265,6 +267,13 @@ async function approverReminders(now: Date): Promise<NoteInput[]> {
   const counts = new Map<string, { p: Person; n: number }>();
   for (const r of pending) {
     const people = new Map<string, Person>();
+    // With the mentor first: only the mentor is reminded, not the HOD
+    if (r.mentorStatus === "WAITING" && r.mentor) {
+      const c = counts.get(r.mentor.profile.id) ?? { p: r.mentor.profile, n: 0 };
+      c.n++;
+      counts.set(r.mentor.profile.id, c);
+      continue;
+    }
     if (r.approverType === "WARDEN") {
       const w = wardens.find((x) => x.id === r.approverId)?.profile;
       if (w) people.set(w.id, w);

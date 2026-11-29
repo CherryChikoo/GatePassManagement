@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { decodeGateArgs } from "@/lib/gate-wire";
 import { getAuthUser } from "@/lib/auth/helpers";
-import { getWardenRequests } from "@/server/actions/approvals";
+import { getMentorRequests, getWardenRequests } from "@/server/actions/approvals";
 
 /**
  * Paged lists for approver screens, called like the gate functions
@@ -20,6 +20,8 @@ export const dynamic = "force-dynamic";
 const LIST_FUNCTIONS = {
   // Warden → Student Requests (one page at a time, tab counts from the server)
   getWardenRequests,
+  // Faculty / HOD → Requests: passes waiting for (or decided by) me as a mentor
+  getMentorRequests,
 } as const;
 
 export type ListFunctions = typeof LIST_FUNCTIONS;
