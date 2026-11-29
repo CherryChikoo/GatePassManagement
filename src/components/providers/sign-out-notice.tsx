@@ -23,8 +23,10 @@ export function SignOutNotice() {
     const onLogin = window.location.pathname === "/login";
     let signedOut = false;
     try {
-      if (onLogin) sessionStorage.removeItem("gatepass:signed-out");
-      signedOut = sessionStorage.getItem("gatepass:signed-out") === "1";
+      const at = Number(sessionStorage.getItem("gatepass:signed-out") || 0);
+      // Only a fresh flag redirects, and only once: a stale one (login still valid) is cleared
+      signedOut = !onLogin && at > 0 && Date.now() - at < 30_000;
+      sessionStorage.removeItem("gatepass:signed-out");
     } catch {}
     if (onLogin) document.documentElement.classList.remove("signed-out");
     else if (signedOut) {

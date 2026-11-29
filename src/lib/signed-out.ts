@@ -18,14 +18,24 @@ let open = false;
 export function hideScreenForSignOut() {
   try {
     document.documentElement.classList.add("signed-out");
-    sessionStorage.setItem("gatepass:signed-out", "1");
+    sessionStorage.setItem("gatepass:signed-out", String(Date.now()));
+  } catch {}
+}
+
+/** The logout did not happen (cookies stay): undo the blanking so /login → dashboard cannot loop */
+export function undoHideScreenForSignOut() {
+  try {
+    document.documentElement.classList.remove("signed-out");
+    sessionStorage.removeItem("gatepass:signed-out");
   } catch {}
 }
 
 /** Clears this device's login cookies (this device only), then the sign-in page */
 export function signOutNow(reason: SignOutReason) {
-  hideScreenForSignOut();
   fetch("/api/auth/logout", { method: "POST", credentials: "include", signal: timeoutSignal(5_000) })
+    .then((res) => {
+      if (res.ok) hideScreenForSignOut();
+    })
     .catch(() => {})
     .finally(() => window.location.replace(`/login?${reason}=1`));
 }
