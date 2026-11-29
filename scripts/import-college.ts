@@ -35,6 +35,8 @@ type Person = {
   employeeId?: string | null;
   department?: string | null;
   designation?: string | null;
+  /** Faculty-type only: overrides the role default (a Dean with 0 cannot approve passes) */
+  maxApprovals?: number;
   hostelBlock?: string | null;
   gate?: string;
   isHead?: boolean;
@@ -116,7 +118,7 @@ function roleRecord(p: Person, ctx: { gateIds: Map<string, string>; wardenIds: M
           employeeId: p.employeeId ?? null,
           department: p.department ?? null,
           designation: p.designation ?? null,
-          maxApprovals: MAX_APPROVALS[p.role] ?? 5,
+          maxApprovals: p.maxApprovals ?? MAX_APPROVALS[p.role] ?? 5,
         },
       },
     };
