@@ -165,7 +165,7 @@ export function SupervisorVehiclesView() {
                   {/* The next step: big buttons */}
                   <div className="grid grid-cols-2 gap-2.5">
                     {st.waiting ? (
-                      <Big tone="main" wide busy={busy} onClick={() => quick(row, "startVehicle")} icon={<Play />}>
+                      <Big tone="go" wide busy={busy} onClick={() => quick(row, "startVehicle")} icon={<Play />}>
                         {t("Start")}
                       </Big>
                     ) : (
@@ -176,7 +176,7 @@ export function SupervisorVehiclesView() {
                           </Big>
                         )}
                         {st.paused ? (
-                          <Big tone="break" busy={busy} onClick={() => quick(row, "resumeVehicle")} icon={<Play />}>
+                          <Big tone="go" busy={busy} onClick={() => quick(row, "resumeVehicle")} icon={<Play />}>
                             {t("Resume")}
                           </Big>
                         ) : (
@@ -189,7 +189,7 @@ export function SupervisorVehiclesView() {
                         </Big>
                       </>
                     )}
-                    <Big tone="plain" wide disabled={busy} onClick={() => setConfirmOut(row)} icon={<LogOut />}>
+                    <Big tone="out" wide disabled={busy} onClick={() => setConfirmOut(row)} icon={<LogOut />}>
                       {t("Mark Out (vehicle left)")}
                     </Big>
                   </div>
@@ -249,7 +249,7 @@ export function SupervisorVehiclesView() {
                         </Big>
                       )}
                       {!row.src.timeOut && (
-                        <Big tone="plain" wide={!!st.paid || !st.started || st.missing.length > 0} disabled={busyId === row.id} onClick={() => setConfirmOut(row)} icon={<LogOut />}>
+                        <Big tone="out" wide={!!st.paid || !st.started || st.missing.length > 0} disabled={busyId === row.id} onClick={() => setConfirmOut(row)} icon={<LogOut />}>
                           {t("Mark Out")}
                         </Big>
                       )}
@@ -349,7 +349,7 @@ function Big({
   icon,
   children,
 }: {
-  tone: "main" | "break" | "end" | "plain";
+  tone: "main" | "go" | "break" | "end" | "out";
   wide?: boolean;
   busy?: boolean;
   disabled?: boolean;
@@ -365,13 +365,17 @@ function Big({
       className={cn(
         "inline-flex h-14 min-w-0 items-center justify-center gap-2 rounded-2xl px-4 text-lg font-semibold transition-[filter,transform,background-color] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0",
         wide && "col-span-2",
+        // Everyday colours anyone reads at a glance:
+        // photo / pay = coral (the portal colour)
         tone === "main" && GRADIENT,
-        // Break / Resume: solid amber
-        tone === "break" && "bg-gradient-to-b from-[#fbbf24] to-[#d97706] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(217,119,6,0.75)] hover:brightness-105",
-        // End work: the coral main button
-        tone === "end" && GRADIENT,
-        // Mark Out: a clear white button (coral icon, firm edge)
-        tone === "plain" && "border-2 border-zinc-700 bg-white text-zinc-100 shadow-[0_1px_2px_rgba(16,24,40,0.06)] hover:border-orange-500/50 [&_svg]:text-orange-600"
+        // Start / Resume = green (go)
+        tone === "go" && "bg-gradient-to-b from-[#22c55e] to-[#15803d] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_20px_-12px_rgba(21,128,61,0.75)] hover:brightness-105",
+        // Break = yellow (wait), dark text for contrast
+        tone === "break" && "bg-gradient-to-b from-[#fde047] to-[#eab308] text-[#3f2a04] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_10px_20px_-12px_rgba(202,138,4,0.75)] hover:brightness-105",
+        // End work = red (stop)
+        tone === "end" && "bg-gradient-to-b from-[#ef4444] to-[#b91c1c] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_20px_-12px_rgba(185,28,28,0.75)] hover:brightness-105",
+        // Mark Out = blue (left the college)
+        tone === "out" && "bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_20px_-12px_rgba(29,78,216,0.75)] hover:brightness-105"
       )}
     >
       {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : icon}
