@@ -396,7 +396,7 @@ export function CoolieBar({
       {form === null && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {on.out && can.out && (
-            <button type="button" onClick={() => setForm("out")} className={cn(btn, "border border-violet-500/30 bg-violet-500/5 text-violet-700 hover:bg-violet-500/10")}>
+            <button type="button" onClick={() => setForm("out")} className={cn(btn, "border border-slate-400/50 bg-white text-slate-700 hover:bg-slate-500/10")}>
               <LogOut className="h-5 w-5" aria-hidden="true" /> {t("Mark selected Out")}
             </button>
           )}
