@@ -1,4 +1,5 @@
 "use client";
+import { ThemedSelect } from "@/components/ui/themed-select";
 import { callGate } from "@/lib/gate-call";
 import { ZoomablePhoto } from "@/components/ui/zoomable-photo";
 import { LoadingPill } from "@/components/ui/loading-pill";
@@ -1356,7 +1357,7 @@ function DetailsEditor({
               <label key={f.key} className={cn("block space-y-1.5", f.type === "textarea" && "sm:col-span-2")}>
                 <span className="text-sm font-bold text-zinc-100">{t(f.label)}</span>
                 {f.type === "select" && !f.allowOther ? (
-                  <select
+                  <ThemedSelect
                     value={draft[f.key] ?? ""}
                     onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
                     className={box}
@@ -1367,7 +1368,7 @@ function DetailsEditor({
                         {t(o)}
                       </option>
                     ))}
-                  </select>
+                  </ThemedSelect>
                 ) : f.type === "textarea" ? (
                   <textarea
                     value={draft[f.key] ?? ""}
@@ -1560,20 +1561,20 @@ function EstateDetailsEditor({
                 <label key={f.key} className={cn("block space-y-1.5", f.type === "textarea" && "sm:col-span-2")}>
                   <span className="text-sm font-bold text-zinc-100">{t(f.label)}</span>
                   {f.type === "select" && !f.allowOther ? (
-                    <select value={typeof d === "string" ? d : ""} onChange={(e) => set(f.key, e.target.value)} className={box}>
+                    <ThemedSelect value={typeof d === "string" ? d : ""} onChange={(e) => set(f.key, e.target.value)} className={box}>
                       <option value="">{t("— Select —")}</option>
                       {(f.options ?? []).map((o) => (
                         <option key={o} value={o}>
                           {t(o)}
                         </option>
                       ))}
-                    </select>
+                    </ThemedSelect>
                   ) : f.type === "yesno" ? (
-                    <select value={typeof d === "string" ? d : ""} onChange={(e) => set(f.key, e.target.value)} className={box}>
+                    <ThemedSelect value={typeof d === "string" ? d : ""} onChange={(e) => set(f.key, e.target.value)} className={box}>
                       <option value="">{t("— Select —")}</option>
                       <option value="yes">{t(yesNoWords(f)[0])}</option>
                       <option value="no">{t(yesNoWords(f)[1])}</option>
-                    </select>
+                    </ThemedSelect>
                   ) : f.type === "textarea" ? (
                     <textarea
                       value={typeof d === "string" ? d : ""}
@@ -1795,13 +1796,13 @@ function BillSection({
             </label>
             <label className="block space-y-1.5">
               <span className="text-sm font-bold text-zinc-100">{t("Mode")}</span>
-              <select value={how} onChange={(e) => setHow(e.target.value)} className={field}>
+              <ThemedSelect value={how} onChange={(e) => setHow(e.target.value)} className={field}>
                 {BILL_PAY_MODES.map((o) => (
                   <option key={o} value={o}>
                     {t(o)}
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
             </label>
           </div>
           <label className="block space-y-1.5">
