@@ -403,10 +403,10 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                         <span
                           className={cn(
                             "rounded-full px-2.5 py-0.5 text-[13px] font-semibold",
-                            st.paid ? "bg-emerald-500/10 text-emerald-700" : st.missing.length > 0 ? "bg-red-500/10 text-red-600" : "bg-amber-500/15 text-amber-700"
+                            st.paid ? "bg-emerald-500/10 text-emerald-700" : !st.started ? "bg-zinc-500/10 text-zinc-600" : st.missing.length > 0 ? "bg-red-500/10 text-red-600" : "bg-amber-500/15 text-amber-700"
                           )}
                         >
-                          {st.paid ? t("Paid") : st.missing.length > 0 ? t("Photo due for hour {n}", { n: st.missing[0] }) : t("Not paid")}
+                          {st.paid ? t("Paid") : !st.started ? t("Never started") : st.missing.length > 0 ? t("Photo due for hour {n}", { n: st.missing[0] }) : t("Not paid")}
                         </span>
                       </div>
                       <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
@@ -435,7 +435,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                       <Button className="h-11" onClick={() => setDialog({ kind: "hour", row, state: st })}>
                         <Camera className="h-5 w-5" aria-hidden="true" /> {t("Take photo")}
                       </Button>
-                    ) : canPay ? (
+                    ) : canPay && st.started ? (
                       <button type="button" onClick={() => setDialog({ kind: "paid", row, state: st })} className={cn("inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold", GRADIENT)}>
                         <Wallet className="h-5 w-5" aria-hidden="true" /> {t("Mark paid")}
                       </button>

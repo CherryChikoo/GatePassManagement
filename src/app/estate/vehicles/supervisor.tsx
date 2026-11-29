@@ -227,7 +227,7 @@ export function SupervisorVehiclesView() {
                       </p>
                     )}
                   </div>
-                  {(st.missing.length > 0 || !row.src.timeOut || !st.paid) && (
+                  {(st.missing.length > 0 || !row.src.timeOut || (!st.paid && st.started)) && (
                     <div className="grid grid-cols-2 gap-2.5">
                       {st.missing.length > 0 && (
                         <Big tone="main" wide onClick={() => setDialog({ kind: "hour", row, state: st })} icon={<Camera />}>
@@ -235,11 +235,11 @@ export function SupervisorVehiclesView() {
                         </Big>
                       )}
                       {!row.src.timeOut && (
-                        <Big tone="plain" wide={!!st.paid || st.missing.length > 0} disabled={busyId === row.id} onClick={() => setConfirmOut(row)} icon={<LogOut />}>
+                        <Big tone="plain" wide={!!st.paid || !st.started || st.missing.length > 0} disabled={busyId === row.id} onClick={() => setConfirmOut(row)} icon={<LogOut />}>
                           {t("Mark Out")}
                         </Big>
                       )}
-                      {!st.paid && st.missing.length === 0 && (
+                      {!st.paid && st.started && st.missing.length === 0 && (
                         <Big tone="main" wide={!!row.src.timeOut} onClick={() => setDialog({ kind: "paid", row, state: st })} icon={<Wallet />}>
                           {t("Mark paid")}
                         </Big>
@@ -302,6 +302,8 @@ function PayChip({ st }: { st: VehicleState }) {
   const t = useT();
   const [text, tone] = st.paid
     ? [st.paid.amount ? `${t("Paid")} · ₹${st.paid.amount}` : t("Paid"), "bg-orange-500/10 text-orange-700"]
+    : !st.started
+    ? [t("Never started"), "bg-zinc-500/10 text-zinc-600"]
     : st.missing.length > 0
     ? [t("Photo due for hour {n}", { n: st.missing[0] }), "bg-red-500/10 text-red-600"]
     : [t("Not paid"), "bg-amber-500/15 text-amber-800"];

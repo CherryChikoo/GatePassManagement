@@ -1684,7 +1684,8 @@ async function saveVehicleEvent(
     });
     if ("success" in res) {
       revalidateRegisters(VEHICLE_BOOK);
-      if (action && !("duplicate" in res)) notifyVehicleAction({ id: user.profileId, name: user.name, role: user.role }, action, label, clientToken);
+      if (action && !("duplicate" in res))
+        notifyVehicleAction({ id: user.profileId, name: user.name, role: user.role }, action, label, clientToken, action === "START" || action === "FINISH" ? [`vehicle:${entryId}:start`] : []);
     }
     return res;
   } catch (err: any) {
@@ -1756,7 +1757,7 @@ export async function markVehicleOut(entryId: string, clientToken: string) {
     });
     if ("success" in res) {
       revalidateRegisters(VEHICLE_BOOK);
-      notifyVehicleAction({ id: user.profileId, name: user.name, role: user.role }, "OUT", label, clientToken);
+      notifyVehicleAction({ id: user.profileId, name: user.name, role: user.role }, "OUT", label, clientToken, [`vehicle:${entryId}:start`]);
     }
     return res;
   } catch (err: any) {
@@ -1850,6 +1851,7 @@ export async function markVehiclePaid(entryId: string, input: { amount: unknown;
   if (note.length > 300) return { error: "Remark: at most 300 characters" };
   return saveVehicleEvent(user, entryId, clientToken, (s) => {
     if (s.paid) return { error: "This vehicle is already marked paid" };
+    if (!s.started) return { error: "Work never started" };
     if (s.endAt === null) return { error: "Finish the work first" };
     if (s.missing.length) return { error: missingText(s.missing.length) };
     return { event: { event: "PAID", amount, mode, date, remark: note || null }, reason: note ? `Paid — ${note}` : "Paid" };
@@ -1918,8 +1920,9 @@ export async function getVehicleBoard(pageParam?: number, q?: string, dateParam?
       if (state.waiting) counts.waiting++;
       if (state.missing.length) counts.photoDue++;
     } else {
-      if (hit && (!day || src.entryDay === day) && (unpaidOnly !== true || !state.paid)) done.push(row);
-      if (!state.paid) counts.unpaid++;
+      const owed = !state.paid && state.started;
+      if (hit && (!day || src.entryDay === day) && (unpaidOnly !== true || owed)) done.push(row);
+      if (owed) counts.unpaid++;
     }
   }
   // Longest working first
@@ -3023,7 +3026,7 @@ export async function getEstateReminders(): Promise<EstateReminders> {
         if (state.waiting) vehicles.notStarted++;
         if (state.missing.length) vehicles.photoDue++;
         if (state.missingInfo.some((m) => m.overdue)) vehicles.overdueNow++;
-      } else if (!state.paid) {
+      } else if (!state.paid && state.started) {
         vehicles.unpaid++;
         if (src.entryDay < todayStr) vehicles.unpaidEarlier++;
       }

@@ -2066,4 +2066,6 @@ export const te: Record<string, string> = {
   "This vehicle is already marked Out": "ఈ వాహనం ఇప్పటికే బయటకు వెళ్లినట్లు గుర్తించారు",
   "Only the Civil Engineer or Civil Supervisor handles this book": "ఈ పుస్తకాన్ని సివిల్ ఇంజనీర్ లేదా సివిల్ సూపర్‌వైజర్ మాత్రమే చూస్తారు",
   "Verified by Civil Supervisor": "సివిల్ సూపర్‌వైజర్ ధృవీకరించారు",
+  "Never started": "ఎప్పుడూ ప్రారంభించలేదు",
+  "Work never started": "పని ఎప్పుడూ ప్రారంభించలేదు",
 };

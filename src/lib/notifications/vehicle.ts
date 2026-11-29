@@ -7,7 +7,7 @@
 import { after } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { pingUsersNow } from "@/lib/realtime/notify";
-import { saveNotifications, type NoteInput } from "./send";
+import { saveNotifications, settleNotifications, type NoteInput } from "./send";
 
 export type VehicleAction = "START" | "PAUSE" | "RESUME" | "HOUR_PHOTO" | "MISSED" | "FINISH" | "OUT" | "PAID";
 
@@ -29,7 +29,9 @@ function recipientRoles(actorRole: string): ("CIVIL_ENGINEER" | "CIVIL_SUPERVISO
   return ["CIVIL_ENGINEER", "CIVIL_SUPERVISOR"];
 }
 
-async function send(actor: { id: string; name: string; role: string }, action: VehicleAction, vehicle: string, token: string) {
+async function send(actor: { id: string; name: string; role: string }, action: VehicleAction, vehicle: string, token: string, settle: string[]) {
+  // Alerts this step answers (e.g. "waiting to start" once it is started) are marked done
+  if (settle.length) await settleNotifications(settle);
   try {
     const people = await prisma.profile.findMany({
       where: { role: { in: recipientRoles(actor.role) }, active: true, id: { not: actor.id } },
@@ -52,8 +54,8 @@ async function send(actor: { id: string; name: string; role: string }, action: V
   }
 }
 
-export function notifyVehicleAction(actor: { id: string; name: string; role: string }, action: VehicleAction, vehicle: string, token: string) {
-  const job = () => send(actor, action, vehicle, token);
+export function notifyVehicleAction(actor: { id: string; name: string; role: string }, action: VehicleAction, vehicle: string, token: string, settle: string[] = []) {
+  const job = () => send(actor, action, vehicle, token, settle);
   try {
     after(job);
   } catch {

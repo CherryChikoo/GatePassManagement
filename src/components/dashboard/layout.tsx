@@ -226,14 +226,14 @@ export function DashboardLayout({
   else if (role === "CIVIL_SUPERVISOR") {
     // Home · Work vehicles · Registers (a count on Work vehicles: photos due + vehicles not started)
     const v = estateReminders?.vehicles;
-    const due = v ? v.photoDue + (v.notStarted ?? 0) : 0;
+    const due = v ? v.photoDue + v.notStarted : 0;
     navItems = civilSupervisorNavItems.map((i) => (i.href === "/estate/vehicles" && due ? { ...i, badge: due } : i));
   } else if (role === "ESTATE_MANAGER" || role === "CIVIL_ENGINEER") {
     const b = estateReminders;
     const badges: Record<string, number> = b
       ? {
           "/estate/bills": b.bills.none + b.bills.unpaid,
-          "/estate/vehicles": b.vehicles.photoDue + b.vehicles.unpaid,
+          "/estate/vehicles": b.vehicles.photoDue + b.vehicles.notStarted + b.vehicles.unpaid,
           "/estate/coolies": b.coolies.unpaidEarlier + b.coolies.unpaidToday,
         }
       : {};
