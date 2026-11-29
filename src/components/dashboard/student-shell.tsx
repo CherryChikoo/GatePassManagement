@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { LogOut, Loader2 } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { LogOut, Loader2, Settings as SettingsIcon } from "lucide-react";
 import { PAGE_FOOTER_SLOT_ID } from "@/components/ui/pager-bar";
 import { PasswordChangedNotice } from "@/components/users/password-changed-notice";
 import { logoutAndClear } from "@/stores/app-store";
@@ -32,6 +33,7 @@ export function StudentShell({
   children: React.ReactNode;
 }) {
   const t = useT();
+  const pathname = usePathname();
   // Frosted header only where the phone keeps scrolling smooth
   useGlassSupport();
   const [signingOut, setSigningOut] = useState(false);
@@ -67,8 +69,20 @@ export function StudentShell({
 
           <div className="flex shrink-0 items-center gap-2">
           <NotificationBell />
-          {/* Photo / initial → profile settings (name, phone, photo) */}
-          <Link href="/settings" aria-label={t("Settings")} className="shrink-0 rounded-full focus-visible:ring-4 focus-visible:ring-orange-500/20">
+          {/* Settings: its own button */}
+          <Link
+            href="/settings"
+            aria-label={t("Settings")}
+            aria-current={pathname === "/settings" ? "page" : undefined}
+            className={
+              "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors " +
+              (pathname === "/settings" ? "border-orange-500/20 bg-orange-500/10 text-orange-600" : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200")
+            }
+          >
+            <SettingsIcon className="h-[18px] w-[18px]" aria-hidden="true" />
+          </Link>
+          {/* Their photo once uploaded, else initials: a fixed picture */}
+          <span className="shrink-0 rounded-full">
             {avatarUrl ? (
                
               <img src={avatarUrl} alt="" width={40} height={40} className="block h-10 w-10 rounded-full object-cover ring-2 ring-white shadow-[0_6px_14px_-8px_rgba(207,62,37,0.6)]" />
@@ -81,7 +95,7 @@ export function StudentShell({
                 })()}
               </span>
             )}
-          </Link>
+          </span>
           <button
             type="button"
             onClick={handleLogout}

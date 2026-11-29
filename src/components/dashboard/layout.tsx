@@ -342,7 +342,7 @@ export function DashboardLayout({
             // Solid (not frosted): it slides over the page, where a blur would cost the most
             "fixed inset-y-0 left-0 z-50 flex flex-col glass-solid duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] lg:duration-[500ms] lg:ease-[cubic-bezier(0.22,0.61,0.36,1)]",
             // Phones: the drawer slides on the graphics card (its own layer, ready before the tap)
-            "max-lg:will-change-transform",
+            "max-lg:will-change-transform max-lg:[contain:layout_paint]",
             motionReady && "transition-[translate,width]",
             // Labels and icons inside stay still while the page opens too
             !motionReady && "[&_*]:transition-none!",
@@ -507,9 +507,9 @@ export function DashboardLayout({
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {role === "SECURITY" && <LanguageToggle />}
             <NotificationBell showTest={role !== "SECURITY"} />
-            {/* Security on phones only: there the profile picture (which also opens Settings) is hidden */}
-            {role === "SECURITY" && (
-              <Tooltip label={t("Settings")} side="bottom" className="inline-flex sm:hidden">
+            {/* Settings: its own button for every login (lights up on the Settings page) */}
+            {(
+              <Tooltip label={t("Settings")} side="bottom" className="inline-flex">
                 <Link
                   href="/settings"
                   aria-label={t("Settings")}
@@ -525,18 +525,9 @@ export function DashboardLayout({
                 </Link>
               </Tooltip>
             )}
-            {/* Profile pill: photo in a coral ring, name and role → Settings */}
+            {/* Profile: a fixed picture (their photo once uploaded, else initials), name and role — not a button */}
             <span className="hidden h-8 w-px bg-zinc-800 lg:block" aria-hidden="true" />
-            <Link
-              href="/settings"
-              aria-label={t("Settings")}
-              aria-current={pathname === "/settings" ? "page" : undefined}
-              className={cn(
-                "group hidden min-w-0 shrink-0 items-center gap-3 rounded-full border bg-white py-1.5 pl-1.5 pr-1.5 shadow-[0_8px_20px_-16px_rgba(207,62,37,0.45)] transition-[border-color,box-shadow] hover:border-orange-500/35 hover:shadow-[0_10px_24px_-14px_rgba(207,62,37,0.5)] sm:flex lg:pr-5",
-                // On Settings: the profile lights up (it is the way there)
-                pathname === "/settings" ? "border-orange-500/50 ring-2 ring-orange-500/20" : "border-orange-500/15"
-              )}
-            >
+            <div className="hidden min-w-0 shrink-0 items-center gap-3 rounded-full border border-orange-500/15 bg-white py-1.5 pl-1.5 pr-1.5 shadow-[0_8px_20px_-16px_rgba(207,62,37,0.45)] sm:flex lg:pr-5">
               {/* One even coral ring, a white gap, then the photo / initial (block-level: no stray line height) */}
               {avatarUrl ? (
                 <img
@@ -561,7 +552,7 @@ export function DashboardLayout({
                   <span className="max-w-[220px] truncate text-[11px] text-zinc-500">{roleLine.split(" · ").slice(1).join(" · ")}</span>
                 )}
               </span>
-            </Link>
+            </div>
             {/* Sign out lives in the sidebar on desktop; keep it here for pages without a sidebar and on phones */}
             <button
               type="button"
