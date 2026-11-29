@@ -235,6 +235,20 @@ let localChangeAt = 0;
 let refreshStartedAt = 0;
 let visibilityHandler: (() => void) | null = null;
 
+/** Quick retries after a failed first load (only until one works; never while signing out) */
+const FIRST_LOAD_RETRY_MS = [2_000, 5_000, 10_000, 20_000];
+let firstLoadTimer: ReturnType<typeof setTimeout> | null = null;
+function retryFirstLoad(get: () => AppStore, attempt = 0) {
+  if (firstLoadTimer || attempt >= FIRST_LOAD_RETRY_MS.length) return;
+  firstLoadTimer = setTimeout(async () => {
+    firstLoadTimer = null;
+    const state = get();
+    if (state.isInitialized || !state.user || isLoggingOut() || isLoginEnded()) return;
+    await state.refresh(true, true);
+    if (!get().isInitialized) retryFirstLoad(get, attempt + 1);
+  }, FIRST_LOAD_RETRY_MS[attempt]);
+}
+
 function startBackgroundSync(refresh: (force?: boolean) => Promise<void>) {
   stopBackgroundSync();
 
@@ -336,6 +350,9 @@ export const useAppStore = create<AppStore>()(
           set({ error: err.message, isLoading: false });
           // Even on error, start sync so it retries
           startBackgroundSync(get().refresh);
+          // The first load failed (server waking up, a network blip): try again soon — 2, 5, 10,
+          // 20 s — instead of leaving the screens empty until the 5-minute sync or a reload
+          retryFirstLoad(get);
         }
       },
 
