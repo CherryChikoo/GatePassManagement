@@ -337,7 +337,7 @@ export function RegistersHub({
         const rows = list.filter((r) => (group.title === OTHER_GROUP ? !known.has(r.key) : group.keys.includes(r.key)));
         if (rows.length === 0) return null;
         return (
-      <section key={group.title} className="space-y-2.5">
+      <section key={group.title} className="space-y-2.5 [content-visibility:auto] [contain-intrinsic-size:auto_420px]">
         {only ? null : isSecurity ? (
           <h2 className={cn("flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wide", (GROUP_TONE[group.title] ?? OTHER_TONE).text)}>
             <span className={cn("h-2.5 w-2.5 rounded-full", (GROUP_TONE[group.title] ?? OTHER_TONE).dot)} aria-hidden="true" />
@@ -376,7 +376,7 @@ export function RegistersHub({
           if (bothHostels && r.key === "BOYS_HOSTEL_OUTING") {
             const total = (counts.BOYS_HOSTEL_OUTING ?? 0) + (counts.LADIES_HOSTEL_OUTING ?? 0);
             return (
-              <li key="HOSTEL" data-register-row="HOSTEL" className="relative min-w-0 rounded-3xl transition-colors duration-700">
+              <li key="HOSTEL" data-register-row="HOSTEL" className="relative min-w-0 rounded-3xl transition-colors duration-700 [contain:layout_paint]">
                 <button
                   type="button"
                   onPointerDown={() => {
@@ -413,7 +413,7 @@ export function RegistersHub({
                 onFocus={() => warmQr(r.key as CheckInRegister)}
                 onClick={() => setQrKey(r.key as CheckInRegister)}
                 aria-label={`${t("Show QR")} — ${tileName}`}
-                className="absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-orange-600 text-white shadow-[0_8px_18px_-10px_rgba(207,62,37,0.7)] transition-[background-color,transform] hover:bg-orange-700 active:scale-95"
+                className="absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-orange-600 text-white shadow-[0_4px_10px_-6px_rgba(207,62,37,0.6)] transition-[background-color,transform] hover:bg-orange-700 active:scale-95"
               >
                 <QrCode className="h-5 w-5" />
               </button>
@@ -422,13 +422,13 @@ export function RegistersHub({
                 type="button"
                 onClick={() => setQuickKey(r.key)}
                 aria-label={`${t("New entry")} — ${tileName}`}
-                className="absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-orange-600 text-white shadow-[0_8px_18px_-10px_rgba(207,62,37,0.7)] transition-[background-color,transform] hover:bg-orange-700 active:scale-95"
+                className="absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-orange-600 text-white shadow-[0_4px_10px_-6px_rgba(207,62,37,0.6)] transition-[background-color,transform] hover:bg-orange-700 active:scale-95"
               >
                 <Plus className="h-5 w-5" />
               </button>
             ) : null;
             return (
-              <li key={r.key} data-register-row={r.key} className="relative min-w-0 rounded-3xl transition-colors duration-700">
+              <li key={r.key} data-register-row={r.key} className="relative min-w-0 rounded-3xl transition-colors duration-700 [contain:layout]">
                 <Link
                   href={href}
                   // Fully preloaded while on screen (live site): a tap opens the register without the loading screen.
@@ -510,7 +510,7 @@ export function RegistersHub({
                   onFocus={() => warmQr(r.key as CheckInRegister)}
                   onClick={() => setQrKey(r.key as CheckInRegister)}
                   aria-label={`${t("Show QR")} — ${r.key === "VISITORS" ? t("Visitors Book") : t(r.title)}`}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-600 text-white shadow-[0_8px_18px_-10px_rgba(207,62,37,0.7)] hover:bg-orange-700 active:scale-95 transition-[background-color,transform]"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-600 text-white shadow-[0_4px_10px_-6px_rgba(207,62,37,0.6)] hover:bg-orange-700 active:scale-95 transition-[background-color,transform]"
                 >
                   <QrCode className="h-5 w-5" />
                 </button>
@@ -519,7 +519,7 @@ export function RegistersHub({
                   type="button"
                   onClick={() => setQuickKey(r.key)}
                   aria-label={`${t("New entry")} — ${t(r.title)}`}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-600 text-white shadow-[0_8px_18px_-10px_rgba(207,62,37,0.7)] hover:bg-orange-700 active:scale-95 transition-[background-color,transform]"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-600 text-white shadow-[0_4px_10px_-6px_rgba(207,62,37,0.6)] hover:bg-orange-700 active:scale-95 transition-[background-color,transform]"
                 >
                   <Plus className="h-5 w-5" />
                 </button>
