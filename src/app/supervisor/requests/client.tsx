@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Search, ClipboardCheck } from "lucide-react";
-import { EmptyState } from "@/components/ui/primitives";
-import { Card, CardContent } from "@/components/ui/card";
+import { ClipboardCheck } from "lucide-react";
+import { Banner } from "@/components/ui/banner";
+import { SearchBox } from "@/components/ui/search-box";
+import { SlideTabs } from "@/components/ui/slide-tabs";
+import { RequestPopup, RequestRow, RequestRowsPlaceholder } from "@/components/requests/request-row";
 import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
 import { useAppStore } from "@/stores/app-store";
-import { RequestCard } from "../request-card";
 import { PagerBar } from "@/components/ui/pager-bar";
 import type { getSupervisorRequests } from "@/server/actions/executive";
 import { callGate } from "@/lib/gate-call";
@@ -24,6 +25,8 @@ export function SupervisorRequestsClient() {
   const [whoTab, setWhoTab] = useState<WhoTab>("ALL");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  // The request opened in the pop-up
+  const [openReq, setOpenReq] = useState<any | null>(null);
 
   // One page at a time from the server (filters and search run in the database);
   // a page seen before shows at once, the last one stays on screen while the next loads
@@ -58,126 +61,87 @@ export function SupervisorRequestsClient() {
     }`;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h1 className="text-2xl sm:text-3xl font-light tracking-tight text-zinc-100">Pass Requests</h1>
-          </div>
-          <p className="mt-1 text-sm text-zinc-500">
-            Today&apos;s student and faculty requests, plus any still pending. Past requests are in the Activity tab.
-          </p>
-        </div>
-        <div className="relative w-full sm:w-72 shrink-0">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 pointer-events-none" aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="Search requests"
-            placeholder="Search name, roll, employee ID…"
+    <div className="mx-auto w-full max-w-7xl space-y-5 pb-28">
+      <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">Requests</h1>
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <SlideTabs
+          label="Status"
+          value={statusTab}
+          onChange={(v) => {
+            setStatusTab(v);
+            setPage(1);
+          }}
+          options={[
+            { id: "PENDING", label: "Pending", count: counts.PENDING },
+            { id: "APPROVED", label: "Approved", count: counts.APPROVED },
+            { id: "REJECTED", label: "Rejected", count: counts.REJECTED },
+            { id: "ALL", label: "All", count: counts.ALL },
+          ]}
+          className="w-full sm:w-[480px]"
+        />
+        <SlideTabs
+          label="Whose passes"
+          value={whoTab}
+          onChange={(v) => {
+            setWhoTab(v);
+            setPage(1);
+          }}
+          options={[
+            { id: "ALL", label: "All" },
+            { id: "STUDENTS", label: "Students" },
+            { id: "FACULTY", label: "Faculty" },
+          ]}
+          className="w-full sm:w-[300px]"
+        />
+        <div className="min-w-0 flex-1">
+          <SearchBox
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
+            onChange={(v) => {
+              setSearch(v);
               setPage(1);
             }}
-            className="h-10 w-full rounded-full border border-zinc-800 bg-zinc-900 pl-10 pr-4 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors focus:border-orange-500/50 focus:ring-4 focus:ring-orange-500/10"
+            placeholder="Search name, roll, employee ID…"
           />
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
-        <div
-          className="inline-flex w-fit max-w-full rounded-full bg-zinc-950 p-1 border border-zinc-800 overflow-x-auto scrollbar-none"
-          role="tablist"
-          aria-label="Status"
-        >
-          {(
-            [
-              ["PENDING", "Pending"],
-              ["APPROVED", "Approved"],
-              ["REJECTED", "Rejected / Expired"],
-              ["ALL", "All"],
-            ] as [StatusTab, string][]
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              role="tab"
-              aria-selected={statusTab === id}
-              onClick={() => {
-                setStatusTab(id);
-                setPage(1);
-              }}
-              className={tabBtn(statusTab === id)}
-            >
-              {label}
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                  statusTab === id ? "bg-orange-500/10 text-orange-400" : "bg-zinc-900 text-zinc-500"
-                }`}
-              >
-                {counts[id]}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div
-          className="inline-flex w-fit max-w-full rounded-full bg-zinc-950 p-1 border border-zinc-800 overflow-x-auto scrollbar-none"
-          role="tablist"
-          aria-label="Requester"
-        >
-          {(
-            [
-              ["ALL", "Everyone"],
-              ["STUDENTS", "Students"],
-              ["FACULTY", "Faculty"],
-            ] as [WhoTab, string][]
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              role="tab"
-              aria-selected={whoTab === id}
-              onClick={() => {
-                setWhoTab(id);
-                setPage(1);
-              }}
-              className={tabBtn(whoTab === id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
       {list.error && (
-        <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+        <Banner
+          tone="error"
+          action={
+            <button type="button" onClick={() => void list.reload()} className="h-11 rounded-full px-4 text-sm font-semibold text-orange-600">
+              Try again
+            </button>
+          }
+        >
           {list.error}
-        </div>
+        </Banner>
       )}
 
-      <Card className={list.busy ? "opacity-60 transition-opacity" : "transition-opacity"}>
-        <CardContent className="p-3 sm:p-4">
-          {pageItems.length === 0 ? (
-            <EmptyState
-              icon={<ClipboardCheck className="h-6 w-6" />}
-              title="No requests"
-              description="Nothing matches these filters right now."
-            />
-          ) : (
-            <div className="space-y-3">
-              {pageItems.map((r) => (
-                <RequestCard key={r.id} r={r} />
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <div className={list.busy ? "opacity-70 transition-opacity" : "transition-opacity"}>
+        {!list.data && !list.error ? (
+          <RequestRowsPlaceholder />
+        ) : pageItems.length === 0 ? (
+          <div className="glass-card flex flex-col items-center gap-3 rounded-3xl px-5 py-12 text-center">
+            <span className="icon-tile flex h-14 w-14 items-center justify-center rounded-2xl">
+              <ClipboardCheck className="h-7 w-7" aria-hidden="true" />
+            </span>
+            <p className="text-base font-semibold text-zinc-100">No requests here</p>
+          </div>
+        ) : (
+          <ul className="space-y-2.5">
+            {pageItems.map((r) => (
+              <RequestRow key={r.id} req={r} onOpen={setOpenReq} />
+            ))}
+          </ul>
+        )}
+      </div>
 
-      <PagerBar
-        page={currentPage}
-        pageSize={PAGE_SIZE}
-        total={total}
-        onPageChange={setPage}
-        itemLabel="requests"
-      />
+      <PagerBar page={currentPage} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} itemLabel="requests" />
+
+      {/* View only: every detail of the pass */}
+      <RequestPopup req={openReq} onClose={() => setOpenReq(null)} />
     </div>
   );
 }
