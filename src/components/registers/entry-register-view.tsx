@@ -5,7 +5,7 @@ import { LoadingPill } from "@/components/ui/loading-pill";
 import { useT } from "@/components/providers/language-provider";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BadgeCheck, Wallet, Paperclip, Receipt, CheckCircle2, ShieldCheck, Timer, ChevronDown, ChevronRight, Info, Clock, Eye, FilePlus2, FileText, History, KeyRound, Loader2, LogIn, LogOut, MapPin, PencilLine, Trash2, Users, XCircle, AlertCircle } from "lucide-react";
+import { BadgeCheck, Wallet, Paperclip, Receipt, CheckCircle2, ShieldCheck, Timer, ChevronDown, ChevronRight, Info, Clock, Eye, FilePlus2, FileText, History, KeyRound, Loader2, LogIn, LogOut, MapPin, PencilLine, Phone, Power, Trash2, Users, XCircle, AlertCircle } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/alert-dialog";
 import { Modal } from "@/components/ui/primitives";
 import { Card } from "@/components/ui/card";
@@ -26,7 +26,7 @@ import { formatFieldValue, formatInstant, newClientToken, formatClock } from "./
 import { displayValue, registerMessage, countPairs } from "./localize";
 import { FactList, InOutCard, RecordHeader, type Fact, type MoveSide } from "./record-layout";
 import { SirosPersonDialog, prefetchSirosPerson, useSirosPeople } from "./siros-people";
-import { CoolieBar, type CoolieForm } from "./coolie-actions";
+import { CoolieBar, CoolieRowCard, type CoolieForm, type CoolieKind, type CoolieRowInfo } from "./coolie-actions";
 import { coolieSupplementPayments, type CooliePayment } from "@/lib/registers/coolie-pay";
 import type { Translate } from "@/lib/i18n";
 import { RegisterToolbar, useRegisterFilters } from "./toolbar";
@@ -584,6 +584,54 @@ export function EntryRegisterView({
     }
   }
 
+  /** Coolie books: the ticked coolies go Out for good (Left for the day) */
+  async function finalOutCoolies(indexes: number[], remark: string): Promise<string | null> {
+    const entry = selected;
+    if (!entry) return null;
+    try {
+      const res: any = await callGate("markCoolieOut", [entry.id, indexes, remark, newClientToken(), true]);
+      if (res?.error) return registerMessage(t, res.error);
+      const entries = await load(true);
+      const fresh = entries?.find((x) => x.id === entry.id);
+      if (fresh) setSelected((cur) => (cur && cur.id === fresh.id ? fresh : cur));
+      return null;
+    } catch (err) {
+      return actionErrorMessage(err, t("Could not save. Please try again."));
+    }
+  }
+
+  /** Coolie books: coolies that went Out come back (Mark In) */
+  async function inCoolies(indexes: number[], remark: string): Promise<string | null> {
+    const entry = selected;
+    if (!entry) return null;
+    try {
+      const res: any = await callGate("markCoolieIn", [entry.id, indexes, remark, newClientToken()]);
+      if (res?.error) return registerMessage(t, res.error);
+      const entries = await load(true);
+      const fresh = entries?.find((x) => x.id === entry.id);
+      if (fresh) setSelected((cur) => (cur && cur.id === fresh.id ? fresh : cur));
+      return null;
+    } catch (err) {
+      return actionErrorMessage(err, t("Could not save. Please try again."));
+    }
+  }
+
+  /** Coolie books (Civil Engineer / Estate Manager): Final Out for the whole entry */
+  async function closeAllCoolies(): Promise<string | null> {
+    const entry = selected;
+    if (!entry) return null;
+    try {
+      const res: any = await callGate("closeCoolieEntry", [entry.id, ""]);
+      if (res?.error) return registerMessage(t, res.error);
+      const entries = await load(true);
+      const fresh = entries?.find((x) => x.id === entry.id);
+      if (fresh) setSelected((cur) => (cur && cur.id === fresh.id ? fresh : cur));
+      return null;
+    } catch (err) {
+      return actionErrorMessage(err, t("Could not save. Please try again."));
+    }
+  }
+
   /** Coolie books (Civil Engineer): the ticked coolies are paid */
   async function payCoolies(indexes: number[], input: { amount: string; mode: string; remark: string }): Promise<string | null> {
     const entry = selected;
@@ -1031,7 +1079,10 @@ export function EntryRegisterView({
             onEstateSave={canEstateEdit ? saveEstate : undefined}
             onBillAttach={canEstateEdit ? attachBillTo : undefined}
             onBillPaid={canEstateEdit ? payBill : undefined}
-            onCoolieOut={canCoolieOut && isCoolieBook(def.key) ? outCoolies : undefined}
+            onCoolieOut={(canCoolieOut || canCreate) && isCoolieBook(def.key) ? outCoolies : undefined}
+            onCoolieFinal={(canCoolieOut || canCreate) && isCoolieBook(def.key) ? finalOutCoolies : undefined}
+            onCoolieIn={(canCoolieOut || canCreate) && isCoolieBook(def.key) ? inCoolies : undefined}
+            onCoolieClose={canCoolieOut && isCoolieBook(def.key) ? closeAllCoolies : undefined}
             onCooliePay={canCooliePay && isCoolieBook(def.key) ? payCoolies : undefined}
             onVerify={canVerify ? verifySelected : undefined}
           />
@@ -1312,11 +1363,11 @@ function DetailsEditor({
                   />
                 ) : (
                   <input
-                    type={f.type === "number" ? "number" : f.type === "phone" ? "tel" : "text"}
-                    inputMode={f.type === "number" ? "decimal" : f.type === "phone" ? "tel" : undefined}
+                    type={f.type === "phone" ? "tel" : "text"}
+                    inputMode={f.type === "number" ? "numeric" : f.type === "phone" ? "tel" : undefined}
                     value={draft[f.key] ?? ""}
                     maxLength={200}
-                    onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
+                    onChange={(e) => setDraft((d) => ({ ...d, [f.key]: f.type === "number" ? e.target.value.replace(/\D/g, "").slice(0, 10) : e.target.value }))}
                     className={box}
                   />
                 )}
@@ -1518,11 +1569,11 @@ function EstateDetailsEditor({
                     />
                   ) : (
                     <input
-                      type={f.type === "number" ? "number" : f.type === "phone" ? "tel" : "text"}
-                      inputMode={f.type === "number" ? "decimal" : f.type === "phone" ? "tel" : undefined}
+                      type={f.type === "phone" ? "tel" : "text"}
+                      inputMode={f.type === "number" ? "numeric" : f.type === "phone" ? "tel" : undefined}
                       value={typeof d === "string" ? d : ""}
                       maxLength={200}
-                      onChange={(e) => set(f.key, e.target.value)}
+                      onChange={(e) => set(f.key, f.type === "number" ? e.target.value.replace(/\D/g, "").slice(0, 10) : e.target.value)}
                       className={box}
                     />
                   )}
@@ -1721,7 +1772,7 @@ function BillSection({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="block space-y-1.5">
               <span className="text-sm font-bold text-zinc-100">{t("Amount (₹)")}</span>
-              <input type="number" inputMode="decimal" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} className={field} />
+              <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 10))} className={field} />
             </label>
             <label className="block space-y-1.5">
               <span className="text-sm font-bold text-zinc-100">{t("Paid on")}</span>
@@ -1780,6 +1831,12 @@ function verifiedText(t: Translate, role: string): string {
   return t(`Verified by ${who}`);
 }
 
+/** "Verified · Name (Civil Engineer)" — who verified, in full */
+function verifiedWho(t: Translate, role: string, name?: string | null): string {
+  const who = role === "CIVIL_ENGINEER" ? "Civil Engineer" : role === "ADMIN" ? "Admin" : "Estate Manager";
+  return `${t("Verified")} · ${name ? `${name} (${t(who)})` : t(who)}`;
+}
+
 /** One photo, or several side by side (e.g. the stock photos) */
 function RegisterPhotos({ value, small = false }: { value: unknown; small?: boolean }) {
   const list = photoList(value);
@@ -1832,8 +1889,11 @@ function ValuesGrid({
     picked: number[];
     toggle: (i: number) => void;
     canOut: boolean;
+    canIn: boolean;
+    canFinal: boolean;
     canPay: boolean;
-    payOne: (i: number) => void;
+    /** Open the form for one action on one coolie */
+    act: (kind: CoolieKind, i: number) => void;
   };
   duration?: string | null;
   /** When the record started (for "so far" while it is still open) */
@@ -1847,6 +1907,8 @@ function ValuesGrid({
   const sirosPeople = useSirosPeople(isCoolieBook(def.key));
   const [personRef, setPersonRef] = useState<{ no: number; list: CoolieList } | null>(null);
   const bookList = coolieListOfBook(def.key);
+  // Coolie books: Out / In / Final Out only while the entry is open
+  const entryOpen = !!pendingActions(def, values).next;
   const m = def.movement;
   const fieldOf = (key?: string) => (key ? def.fields.find((f) => f.key === key) : undefined);
   const show = (key?: string) => {
@@ -2083,6 +2145,50 @@ function ValuesGrid({
             </p>
             {rows.length === 0 ? (
               <p className="text-sm text-zinc-500">{t("None")}</p>
+            ) : isCoolieBook(def.key) && g.key === "workers" ? (
+              <ul className="divide-y divide-zinc-200/70 overflow-hidden rounded-3xl border border-orange-500/15 bg-white shadow-card">
+                {rows.map((row, i) => {
+                  const paid = coolie?.payments.get(i);
+                  const final = row.final === true;
+                  const out = !isEmpty(row.outTime);
+                  const info: CoolieRowInfo = {
+                    no: isEmpty(row.no) ? null : String(row.no),
+                    name: !isEmpty(row.name) ? String(row.name) : `${t(g.itemLabel)} ${i + 1}`,
+                    gender: isEmpty(row.gender) ? null : String(row.gender),
+                    sub: coolieListOfRow(def.key, row) !== bookList ? `${t(coolieListOfRow(def.key, row) === "COLLEGE" ? "College list" : "Siros list")} · #${String(row.no)}` : null,
+                    inTime: isEmpty(row.inTime) ? null : String(row.inTime),
+                    outTime: out ? String(row.outTime) : null,
+                    final,
+                    trips: (Array.isArray(row.trips) ? (row.trips as Record<string, any>[]) : []).map((x) => ({ in: x?.in ?? null, out: x?.out ?? null })),
+                    outRemark: isEmpty(row.outRemark) ? null : String(row.outRemark),
+                    outBy: isEmpty(row.outBy) ? null : String(row.outBy),
+                    paid: paid
+                      ? { amount: paid.amount, title: [paid.mode ? t(paid.mode) : "", paid.by, formatInstant(paid.at), paid.remark ?? ""].filter(Boolean).join(" · "), remark: paid.remark, by: paid.by }
+                      : null,
+                  };
+                  return (
+                    <CoolieRowCard
+                      key={i}
+                      r={info}
+                      big={securityView}
+                      open={entryOpen}
+                      tick={
+                        coolie && ((coolie.canOut && !out) || (coolie.canIn && out && !final) || (coolie.canFinal && !final) || (coolie.canPay && !paid))
+                          ? { checked: coolie.picked.includes(i), toggle: () => coolie.toggle(i) }
+                          : undefined
+                      }
+                      onPointerDown={!isEmpty(row.no) ? () => prefetchSirosPerson(row.no, coolieListOfRow(def.key, row)) : undefined}
+                      onOpen={!isEmpty(row.no) ? () => setPersonRef({ no: Number(row.no), list: coolieListOfRow(def.key, row) }) : undefined}
+                      actions={{
+                        out: coolie?.canOut && !out && !final ? { onClick: () => coolie.act("out", i) } : undefined,
+                        in: coolie?.canIn && out && !final ? { onClick: () => coolie.act("in", i) } : undefined,
+                        final: coolie?.canFinal && !final ? { onClick: () => coolie.act("final", i) } : undefined,
+                        pay: coolie?.canPay ? { onClick: () => coolie.act("pay", i) } : undefined,
+                      }}
+                    />
+                  );
+                })}
+              </ul>
             ) : (
               <ul className="divide-y divide-amber-500/25 overflow-hidden rounded-2xl border-[1.5px] border-amber-500/40 bg-amber-50 shadow-card">
                 {rows.map((row, i) => {
@@ -2164,7 +2270,7 @@ function ValuesGrid({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            coolie.payOne(i);
+                            coolie.act("pay", i);
                           }}
                           className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border-2 border-emerald-600 bg-white px-3 text-base font-bold text-emerald-700 hover:bg-emerald-50 active:scale-[0.98]"
                         >
@@ -2453,6 +2559,9 @@ function EntryDetails({
   onBillAttach,
   onBillPaid,
   onCoolieOut,
+  onCoolieFinal,
+  onCoolieIn,
+  onCoolieClose,
   onCooliePay,
   onVerify,
 }: {
@@ -2460,6 +2569,12 @@ function EntryDetails({
   entry: Entry;
   /** Civil Engineer / Estate Manager: mark the ticked coolies Out (remark required) */
   onCoolieOut?: (indexes: number[], remark: string) => Promise<string | null>;
+  /** The ticked coolies leave for the day (no more In) */
+  onCoolieFinal?: (indexes: number[], remark: string) => Promise<string | null>;
+  /** Coolies that went Out come back */
+  onCoolieIn?: (indexes: number[], remark: string) => Promise<string | null>;
+  /** Civil Engineer / Estate Manager: Final Out for the whole entry */
+  onCoolieClose?: () => Promise<string | null>;
   /** Civil Engineer: mark the ticked coolies paid */
   onCooliePay?: (indexes: number[], input: { amount: string; mode: string; remark: string }) => Promise<string | null>;
   /** Estate Manager: mark this record verified (returns an error message, or null) */
@@ -2502,13 +2617,19 @@ function EntryDetails({
         picked: pick,
         toggle: togglePick,
         canOut: !!onCoolieOut,
+        canIn: !!onCoolieIn,
+        canFinal: !!onCoolieFinal,
         canPay: !!onCooliePay,
-        payOne: (i: number) => {
+        act: (kind: CoolieKind, i: number) => {
           setPick([i]);
-          setCoolieForm("pay");
+          setCoolieForm(kind);
         },
       }
     : undefined;
+  const coolieOpen = !!p.next;
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
+  const securityLook = useSecurityLook();
   return (
     <div className="space-y-5">
       {/* Estate Manager books: verified or not, first */}
@@ -2531,17 +2652,52 @@ function EntryDetails({
         startedAt={tripOf(def, entry)?.startedAt ?? null}
         coolie={coolie}
       />
-      {coolie && (onCoolieOut || onCooliePay) && (
+      {coolie && (onCoolieOut || onCoolieIn || onCoolieFinal || onCooliePay) && (
         <CoolieBar
           picked={pick}
           form={coolieForm}
           setForm={setCoolieForm}
-          canOut={!!onCoolieOut && pick.every((i) => !workerRows[i]?.outTime)}
-          canPay={!!onCooliePay && pick.every((i) => !payments?.has(i))}
-          onOut={onCoolieOut ? (remark) => onCoolieOut(pick, remark) : undefined}
-          onPay={onCooliePay ? (input) => onCooliePay(pick, input) : undefined}
+          big={securityLook}
+          remarkRequired={!securityLook}
+          can={{
+            out: coolieOpen && pick.every((i) => !workerRows[i]?.outTime),
+            in: coolieOpen && pick.every((i) => !!workerRows[i]?.outTime && workerRows[i]?.final !== true),
+            final: coolieOpen && pick.every((i) => workerRows[i]?.final !== true),
+            pay: pick.every((i) => !payments?.has(i)),
+          }}
+          on={{
+            ...(onCoolieOut ? { out: (x) => onCoolieOut(pick, x.remark) } : {}),
+            ...(onCoolieIn ? { in: (x) => onCoolieIn(pick, x.remark) } : {}),
+            ...(onCoolieFinal ? { final: (x) => onCoolieFinal(pick, x.remark) } : {}),
+            ...(onCooliePay ? { pay: (x) => onCooliePay(pick, x) } : {}),
+          }}
           onClear={() => setPick([])}
         />
+      )}
+      {/* Civil Engineer / Estate Manager: Final Out for everyone at once (Security uses Record Out) */}
+      {coolie && onCoolieClose && coolieOpen && (
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => setConfirmClose(true)}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-base font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)] active:scale-[0.98]"
+          >
+            <Power className="h-5 w-5" aria-hidden="true" /> {t("Final Out (all)")}
+          </button>
+          {closeError && <FormAlert>{closeError}</FormAlert>}
+          <ConfirmDialog
+            open={confirmClose}
+            onClose={() => setConfirmClose(false)}
+            title="Final Out for everyone?"
+            description="The contractor and every coolie still inside are marked Out now. Coolies cannot be marked In after this."
+            confirmText="Final Out (all)"
+            onConfirm={() => {
+              setConfirmClose(false);
+              setCloseError(null);
+              void onCoolieClose().then((err) => setCloseError(err));
+            }}
+          />
+        </div>
       )}
 
       {def.key === "WORK_VEHICLES" && <VehicleSummary entry={entry} />}
@@ -2651,7 +2807,26 @@ type HistoryStep = {
   recordedByRole: string;
   recordedByEmployeeId: string | null;
   recordedAtGate: string | null;
+  recordedByPhone?: string | null;
 };
+
+/** The phone number as a tappable tag (call) */
+function PhoneTag({ phone, big = false }: { phone?: string | null; big?: boolean }) {
+  if (!phone) return null;
+  const clean = phone.replace(/[^d+]/g, "");
+  return (
+    <a
+      href={`tel:${clean}`}
+      onClick={(e) => e.stopPropagation()}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-md bg-sky-500/10 font-semibold tabular-nums text-sky-700 hover:bg-sky-500/20",
+        big ? "rounded-lg px-2 py-0.5 text-sm" : "px-2 py-0.5 text-xs"
+      )}
+    >
+      <Phone className={big ? "h-4 w-4" : "h-3 w-3"} aria-hidden="true" /> {phone}
+    </a>
+  );
+}
 
 /** Record history as small cards: what happened and when (bold), and the guard as clear tags (name, ID, gate). */
 function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep & { supplements: HistoryStep[] } }) {
@@ -2748,6 +2923,7 @@ function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep &
                     {who.slice(1).map((x, k) => (
                       <span key={k} className="rounded-md bg-zinc-950 px-2 py-0.5 text-xs font-semibold text-zinc-300">{x}</span>
                     ))}
+                    <PhoneTag phone={step.recordedByPhone} />
                   </p>
                   {note && <p className="mt-2 break-words rounded-xl bg-zinc-950 px-3 py-2 text-sm text-zinc-300">{note}</p>}
                   {diffs.length > 0 && (
@@ -2804,6 +2980,7 @@ function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep &
                 {step.recordedByRole !== "SECURITY" && ROLE_TAG[step.recordedByRole] && (
                   <span className="rounded-lg bg-sky-500/15 px-2 py-0.5 text-sm font-bold text-sky-700">{t(ROLE_TAG[step.recordedByRole])}</span>
                 )}
+                <PhoneTag phone={step.recordedByPhone} big />
               </div>
               </div>
               {(step.kind === "VEHICLE" ? step.data?.remark : step.reason ?? outNote(step)) && (
@@ -2993,14 +3170,16 @@ function verificationOf(entry: Entry) {
 /** Chip on list rows: solid green "Verified by Estate Manager" (with a shield) / amber "Not verified yet" */
 function VerifyChip({ entry }: { entry: Entry }) {
   const t = useT();
+  const securityView = useSecurityLook();
   const v = verificationOf(entry);
+  const size = securityView ? "px-3 py-1.5 text-base" : "px-2.5 py-1 text-sm";
   return v ? (
-    <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 py-1 text-sm font-bold text-white shadow-sm">
-      <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" /> {verifiedText(t, v.recordedByRole)}
+    <span className={cn("inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 font-bold text-white shadow-sm", size)}>
+      <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" /> {verifiedWho(t, v.recordedByRole, v.recordedByName)}
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-sm font-semibold text-amber-700">
-      <Clock className="h-4 w-4 shrink-0" aria-hidden="true" /> {t("Not verified yet")}
+    <span className={cn("inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 font-semibold text-amber-700", size)}>
+      <Clock className="h-4 w-4 shrink-0" aria-hidden="true" /> {t("Unverified")}
     </span>
   );
 }
@@ -3017,7 +3196,7 @@ function VerificationCard({ entry, onVerify }: { entry: Entry; onVerify?: () => 
       <section className="flex items-start gap-3 rounded-2xl border-[1.5px] border-emerald-500/40 bg-emerald-500/10 px-4 py-3 shadow-card">
         <ShieldCheck className="mt-0.5 h-7 w-7 shrink-0 text-emerald-600" aria-hidden="true" />
         <div className="min-w-0">
-          <p className="text-base font-bold text-emerald-800">{verifiedText(t, v.recordedByRole)}</p>
+          <p className="text-base font-bold text-emerald-800">{verifiedWho(t, v.recordedByRole, v.recordedByName)}</p>
           <p className="text-sm font-medium text-emerald-700">
             {v.recordedByName} · {formatInstant(v.createdAt)}
           </p>
@@ -3034,7 +3213,7 @@ function VerificationCard({ entry, onVerify }: { entry: Entry; onVerify?: () => 
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600">
               <Clock className="h-4 w-4" aria-hidden="true" />
             </span>
-            {t("Not verified yet")}
+            {t("Unverified")}
           </p>
           {onVerify && (
             <button
@@ -3060,7 +3239,7 @@ function VerificationCard({ entry, onVerify }: { entry: Entry; onVerify?: () => 
   return (
     <section className="space-y-3 rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900 px-4 py-3 shadow-card">
       <p className="flex items-center gap-2 text-base font-bold text-zinc-300">
-        <Clock className="h-5 w-5 shrink-0 text-zinc-400" aria-hidden="true" /> {t("Not verified yet")}
+        <Clock className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" /> {t("Unverified")}
       </p>
       {onVerify && (
         <button

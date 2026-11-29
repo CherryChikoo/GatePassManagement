@@ -106,9 +106,10 @@ async function cleanValue(
       if (!PHONE_RE.test(s)) return { error: `${f.label}: enter a valid phone number (10–15 digits)` };
       return { value: s };
     case "number": {
-      const n = Number(s);
+      // Whole numbers, saved as numbers (an old record's numeric text, even "12.0", is read the same way)
+      const n = Number(s.replace(/[,\s₹]/g, ""));
       if (!Number.isFinite(n) || n < 0 || n > 1_000_000_000) return { error: `${f.label}: enter a valid number` };
-      return { value: n };
+      return { value: Math.round(n) };
     }
     case "select":
       if (f.allowOther && !f.options?.includes(s)) {

@@ -1,81 +1,373 @@
 "use client";
 
 /**
- * Coolie books, on a record (Civil Engineer / Estate Manager): the coolies ticked
- * in the list can be marked Out on their own (remark required) or paid (Civil
- * Engineer: amount optional, how, remark optional). One bar under the list.
+ * Coolie books: the coolie rows (record view and the Coolie payments list), the
+ * action forms and the bar for the coolies ticked in a record. Per coolie:
+ * Out (a break), In (came back), Final Out (left for the day) and, for the Civil
+ * Engineer, Paid. Office logins get the clean white look; Security's tablet keeps
+ * the bigger, bolder one (big).
  */
-import { useState } from "react";
-import { CheckCircle2, Loader2, LogOut, Wallet, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { BadgeCheck, CheckCircle2, Loader2, LogIn, LogOut, Power, Wallet, X } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { BILL_PAY_MODES } from "@/lib/registers/definitions";
 import { cn } from "@/lib/utils";
 import { registerMessage } from "./localize";
 
-export type CoolieForm = "out" | "pay" | null;
+export type CoolieForm = "out" | "in" | "final" | "pay" | null;
+export type CoolieKind = Exclude<CoolieForm, null>;
 
-const field =
-  "flex h-12 w-full rounded-2xl border-[1.5px] border-zinc-600 bg-zinc-950 px-4 text-base text-zinc-100 outline-none focus:border-orange-500 focus:bg-zinc-900";
+/** Whole numbers only: digits as typed, nothing else */
+export const digitsOnly = (v: string) => v.replace(/\D/g, "").slice(0, 9);
 
+const GRADIENT = "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)]";
+const OUTLINE = "border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50";
+const BOX = "field-box flex h-12 w-full rounded-2xl border-[1.5px] border-zinc-300 bg-zinc-50 px-4 text-base text-zinc-100 outline-none";
+
+/** "14:05" → "2:05 PM" */
+export function clock12(v: string | null | undefined): string {
+  const m = typeof v === "string" ? /^(\d{1,2}):(\d{2})$/.exec(v.trim()) : null;
+  if (!m) return v ?? "";
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h >= 12 ? "PM" : "AM"}`;
+}
+
+export type CoolieRowInfo = {
+  no: string | null;
+  name: string;
+  gender?: string | null;
+  /** A small line under the name (contractor, book…) */
+  sub?: string | null;
+  inTime: string | null;
+  outTime: string | null;
+  final: boolean;
+  trips: { in: string | null; out: string | null }[];
+  outRemark?: string | null;
+  outBy?: string | null;
+  paid: { amount: number | null; title: string; remark?: string | null; by?: string } | null;
+};
+
+/** "In 9:46 AM → Out 10:30 AM · In 11:00 AM" */
+function TripLine({ r, big }: { r: CoolieRowInfo; big: boolean }) {
+  const t = useT();
+  const parts = [
+    ...r.trips.map((x) => ({ i: x.in, o: x.out })),
+    { i: r.inTime, o: r.outTime },
+  ].filter((x) => x.i || x.o);
+  if (parts.length === 0) return null;
+  return (
+    <p className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums", big ? "text-base" : "text-[13px]")}>
+      {parts.map((p, k) => (
+        <span key={k} className="inline-flex items-center gap-1.5">
+          {k > 0 && <span className="text-zinc-300" aria-hidden="true">·</span>}
+          {p.i && (
+            <span className="rounded-md bg-sky-500/10 px-1.5 py-0.5 font-semibold text-sky-700">
+              {t("In")} {clock12(p.i)}
+            </span>
+          )}
+          {p.i && p.o && <span className="text-zinc-400" aria-hidden="true">→</span>}
+          {p.o && (
+            <span className="rounded-md bg-zinc-500/10 px-1.5 py-0.5 font-semibold text-zinc-600">
+              {t("Out")} {clock12(p.o)}
+            </span>
+          )}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+export function StatusPill({ r, big = false }: { r: Pick<CoolieRowInfo, "outTime" | "final">; big?: boolean }) {
+  const t = useT();
+  const size = big ? "px-3 py-1.5 text-base" : "px-2.5 py-1 text-xs";
+  if (r.final) return <span className={cn("inline-flex items-center rounded-full bg-zinc-800 font-semibold text-white", size)}>{t("Left for the day")}</span>;
+  if (r.outTime) return <span className={cn("inline-flex items-center rounded-full bg-zinc-500/10 font-semibold text-zinc-600", size)}>{t("Out")}</span>;
+  return <span className={cn("inline-flex items-center rounded-full bg-sky-500/10 font-semibold text-sky-700", size)}>{t("Inside")}</span>;
+}
+
+export function PaidPill({ paid, big = false }: { paid: NonNullable<CoolieRowInfo["paid"]>; big?: boolean }) {
+  const t = useT();
+  return (
+    <span
+      title={paid.title}
+      className={cn("inline-flex items-center gap-1 rounded-full bg-orange-500/10 font-semibold tabular-nums text-orange-700", big ? "px-3 py-1.5 text-base" : "px-2.5 py-1 text-xs")}
+    >
+      <BadgeCheck className={big ? "h-5 w-5" : "h-3.5 w-3.5"} aria-hidden="true" /> {t("Paid")}
+      {paid.amount !== null && ` ₹${paid.amount}`}
+    </span>
+  );
+}
+
+type RowAction = { onClick: () => void };
+
+/** One coolie, as a clean row: number, name, trips, status and the buttons that apply */
+export function CoolieRowCard({
+  r,
+  big = false,
+  open = true,
+  tick,
+  onOpen,
+  onPointerDown,
+  actions,
+  extra,
+  children,
+}: {
+  r: CoolieRowInfo;
+  /** Security's tablet look */
+  big?: boolean;
+  /** The entry is not closed yet (Out / In / Final Out only then) */
+  open?: boolean;
+  tick?: { checked: boolean; toggle: () => void };
+  onOpen?: () => void;
+  onPointerDown?: () => void;
+  actions: { out?: RowAction; in?: RowAction; final?: RowAction; pay?: RowAction };
+  /** Shown after the pills (e.g. the list's own chevron) */
+  extra?: ReactNode;
+  children?: ReactNode;
+}) {
+  const t = useT();
+  const btn = cn("inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-semibold transition-transform active:scale-[0.97]", big ? "h-12 px-5 text-base" : "h-9 px-3.5 text-sm");
+  const icon = big ? "h-5 w-5" : "h-4 w-4";
+  const note = [r.outRemark, r.outBy].filter(Boolean).join(" · ");
+  return (
+    <li className={cn("flex flex-wrap items-center gap-x-3 gap-y-2.5 bg-white", big ? "px-4 py-3.5" : "px-3.5 py-3 sm:px-4")}>
+      {tick && (
+        <input
+          type="checkbox"
+          aria-label={`${t("Select")} — ${r.name}`}
+          checked={tick.checked}
+          onClick={(e) => e.stopPropagation()}
+          onChange={tick.toggle}
+          className={cn("shrink-0 accent-orange-600", big ? "h-6 w-6" : "h-5 w-5")}
+        />
+      )}
+      <div
+        onPointerDown={onPointerDown}
+        onClick={onOpen}
+        className={cn("flex min-w-[11rem] flex-1 items-center gap-3", onOpen && "cursor-pointer")}
+      >
+        <span className={cn("flex shrink-0 items-center justify-center rounded-xl bg-orange-500/10 px-2 font-bold tabular-nums text-orange-700", big ? "h-12 min-w-12 text-lg" : "h-10 min-w-10 text-sm")}>
+          {r.no ?? "–"}
+        </span>
+        <span className="min-w-0 flex-1 space-y-0.5">
+          <span className={cn("block break-words font-semibold leading-snug text-zinc-100", big ? "text-lg" : "text-[15px]")}>
+            {r.name}
+            {r.gender && <span className={cn("ml-2 font-medium text-zinc-500", big ? "text-base" : "text-xs")}>{t(r.gender)}</span>}
+          </span>
+          {r.sub && <span className={cn("block break-words text-zinc-500", big ? "text-base" : "text-xs")}>{r.sub}</span>}
+          <TripLine r={r} big={big} />
+        </span>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <StatusPill r={r} big={big} />
+        {r.paid && <PaidPill paid={r.paid} big={big} />}
+        {open && actions.out && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); actions.out!.onClick(); }} className={cn(btn, "border border-sky-500/40 bg-sky-50 text-sky-700 hover:bg-sky-100")}>
+            <LogOut className={icon} aria-hidden="true" /> {t("Mark Out")}
+          </button>
+        )}
+        {open && actions.in && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); actions.in!.onClick(); }} className={cn(btn, "border border-orange-500/40 bg-orange-50 text-orange-700 hover:bg-orange-100")}>
+            <LogIn className={icon} aria-hidden="true" /> {t("Mark In")}
+          </button>
+        )}
+        {open && actions.final && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); actions.final!.onClick(); }} className={cn(btn, "bg-zinc-800 text-white hover:bg-zinc-900")}>
+            <Power className={icon} aria-hidden="true" /> {t("Final Out")}
+          </button>
+        )}
+        {actions.pay && !r.paid && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); actions.pay!.onClick(); }} className={cn(btn, GRADIENT)}>
+            <Wallet className={icon} aria-hidden="true" /> {t("Paid")} ✓
+          </button>
+        )}
+        {extra}
+      </div>
+      {(note || r.paid?.remark) && (
+        <div className={cn("basis-full space-y-0.5 text-zinc-500", big ? "text-base" : "text-xs")}>
+          {note && (
+            <p className="break-words">
+              <span className="font-semibold">{t("Out")}:</span> {note}
+            </p>
+          )}
+          {r.paid?.remark && (
+            <p className="break-words">
+              <span className="font-semibold">{t("Paid")}:</span> {r.paid.remark}
+              {r.paid.by && <span> · {r.paid.by}</span>}
+            </p>
+          )}
+        </div>
+      )}
+      {children}
+    </li>
+  );
+}
+
+const TITLES: Record<CoolieKind, string> = { out: "Mark Out", in: "Mark In", final: "Final Out", pay: "Mark paid" };
+
+/**
+ * The form for one action on one or more coolies: remark (and for payments the
+ * amount, whole rupees, and how it was paid). Returns an error message or null.
+ */
+export function CoolieActionForm({
+  kind,
+  count,
+  big = false,
+  remarkRequired = false,
+  onSubmit,
+  onCancel,
+}: {
+  kind: CoolieKind;
+  count: number;
+  big?: boolean;
+  /** A remark is a must (an estate login's Out for a break) */
+  remarkRequired?: boolean;
+  onSubmit: (input: { amount: string; mode: string; remark: string }) => Promise<string | null>;
+  onCancel: () => void;
+}) {
+  const t = useT();
+  const [remark, setRemark] = useState("");
+  const [amount, setAmount] = useState("");
+  const [mode, setMode] = useState<string>(BILL_PAY_MODES[0]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const label = "text-sm font-semibold text-zinc-100";
+  const must = kind === "out" && remarkRequired;
+  const submit = async () => {
+    if (must && !remark.trim()) return setError("Remark: enter why they go out now");
+    setBusy(true);
+    setError(null);
+    const err = await onSubmit({ amount, mode, remark: remark.trim() });
+    setBusy(false);
+    if (err) setError(err);
+  };
+  const Icon = kind === "pay" ? CheckCircle2 : kind === "in" ? LogIn : kind === "final" ? Power : LogOut;
+  return (
+    <div className="space-y-4">
+      {kind === "pay" && (
+        <>
+          <label className="block space-y-1.5">
+            <span className={label}>
+              {count > 1 ? t("Amount each (₹)") : t("Amount (₹)")} <span className="font-medium text-zinc-500">({t("optional")})</span>
+            </span>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              autoComplete="off"
+              value={amount}
+              onChange={(e) => setAmount(digitsOnly(e.target.value))}
+              className={cn(BOX, "tabular-nums", big && "h-14 text-lg")}
+            />
+          </label>
+          {Number(amount) > 0 && count > 1 && (
+            <p className="text-sm font-semibold text-orange-700">{t("Total ₹{amount}", { amount: Number(amount) * count })}</p>
+          )}
+          <div className="space-y-1.5">
+            <span className={label}>{t("Mode")}</span>
+            <div role="radiogroup" aria-label={t("Mode")} className="flex flex-wrap gap-1 rounded-3xl bg-zinc-100 p-1">
+              {BILL_PAY_MODES.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === m}
+                  onClick={() => setMode(m)}
+                  className={cn(
+                    "flex-1 whitespace-nowrap rounded-full px-4 font-semibold transition-colors",
+                    big ? "h-12 text-base" : "h-10 text-sm",
+                    mode === m ? GRADIENT : "text-zinc-500 hover:bg-white"
+                  )}
+                >
+                  {t(m)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+      <label className="block space-y-1.5">
+        <span className={label}>
+          {t("Remark")} {must ? <span className="text-orange-500">*</span> : <span className="font-medium text-zinc-500">({t("optional")})</span>}
+        </span>
+        <textarea
+          value={remark}
+          rows={2}
+          maxLength={kind === "pay" ? 300 : 200}
+          placeholder={kind === "out" ? t("Why do they go out now?") : undefined}
+          onChange={(e) => setRemark(e.target.value)}
+          className={cn(BOX, "h-auto min-h-[72px] resize-none py-3", big && "text-lg")}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="rounded-2xl border border-red-500/30 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+          {registerMessage(t, error)}
+        </p>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" disabled={busy} onClick={onCancel} className={cn("rounded-full font-semibold disabled:opacity-60", OUTLINE, big ? "h-14 text-lg" : "h-12 text-base")}>
+          {t("Cancel")}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void submit()}
+          className={cn("flex items-center justify-center gap-2 rounded-full font-semibold disabled:opacity-60", GRADIENT, big ? "h-14 text-lg" : "h-12 text-base")}
+        >
+          {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Icon className="h-5 w-5" aria-hidden="true" />} {t(TITLES[kind])}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export type CoolieHandler = (input: { amount: string; mode: string; remark: string }) => Promise<string | null>;
+
+/** The bar under a record's coolies: what can be done to the ticked ones */
 export function CoolieBar({
   picked,
   form,
   setForm,
-  canOut,
-  canPay,
-  onOut,
-  onPay,
+  can,
+  on,
+  remarkRequired,
+  big = false,
   onClear,
 }: {
   /** Row numbers ticked */
   picked: number[];
   form: CoolieForm;
   setForm: (f: CoolieForm) => void;
-  /** Every ticked coolie is still inside and this login may mark Out */
-  canOut: boolean;
-  /** Every ticked coolie is unpaid and this login may mark paid */
-  canPay: boolean;
-  onOut?: (remark: string) => Promise<string | null>;
-  onPay?: (input: { amount: string; mode: string; remark: string }) => Promise<string | null>;
+  /** Every ticked coolie fits the action (and this login may do it) */
+  can: Record<CoolieKind, boolean>;
+  on: Partial<Record<CoolieKind, CoolieHandler>>;
+  remarkRequired?: boolean;
+  big?: boolean;
   onClear: () => void;
 }) {
   const t = useT();
-  const [remark, setRemark] = useState("");
-  const [amount, setAmount] = useState("");
-  const [how, setHow] = useState<string>(BILL_PAY_MODES[0]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   if (picked.length === 0) return null;
-
-  const run = async (fn: () => Promise<string | null>) => {
-    setBusy(true);
-    setError(null);
-    const err = await fn();
-    setBusy(false);
-    if (err) return setError(err);
-    setRemark("");
-    setAmount("");
-    setForm(null);
-    onClear();
+  const btn = cn("flex items-center justify-center gap-2 rounded-full font-semibold active:scale-[0.98]", big ? "h-14 text-lg" : "h-11 text-sm");
+  const any = (["out", "in", "final", "pay"] as CoolieKind[]).some((k) => on[k] && can[k]);
+  const run = (k: CoolieKind): CoolieHandler => async (input) => {
+    const err = await on[k]!(input);
+    if (!err) {
+      setForm(null);
+      onClear();
+    }
+    return err;
   };
-  const close = () => {
-    setForm(null);
-    setError(null);
-  };
-
   return (
-    <section className="space-y-3 rounded-2xl border-[1.5px] border-orange-500/60 bg-orange-50 p-4 shadow-card">
+    <section className={cn("space-y-3 rounded-3xl bg-white p-4 shadow-card", big ? "border-[1.5px] border-orange-500/60" : "border border-orange-500/15")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-base font-bold text-zinc-100">
-          {t("{n} selected", { n: picked.length })}
-        </p>
+        <p className={cn("font-semibold text-zinc-100", big ? "text-lg" : "text-base")}>{t("{n} selected", { n: picked.length })}</p>
         <button
           type="button"
           onClick={() => {
-            close();
+            setForm(null);
             onClear();
           }}
-          className="inline-flex h-10 items-center gap-1.5 rounded-full border border-zinc-600 bg-white px-4 text-sm font-semibold text-zinc-200 hover:bg-zinc-950"
+          className="inline-flex items-center gap-1 px-1 text-sm font-semibold text-zinc-500 hover:text-zinc-100"
         >
           <X className="h-4 w-4" aria-hidden="true" /> {t("Clear")}
         </button>
@@ -83,107 +375,32 @@ export function CoolieBar({
 
       {form === null && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {onOut && canOut && (
-            <button
-              type="button"
-              onClick={() => setForm("out")}
-              className="flex h-12 items-center justify-center gap-2 rounded-full bg-sky-600 text-base font-bold text-white hover:bg-sky-700 active:scale-[0.98]"
-            >
+          {on.out && can.out && (
+            <button type="button" onClick={() => setForm("out")} className={cn(btn, "border border-sky-500/40 bg-sky-50 text-sky-700 hover:bg-sky-100")}>
               <LogOut className="h-5 w-5" aria-hidden="true" /> {t("Mark selected Out")}
             </button>
           )}
-          {onPay && canPay && (
-            <button
-              type="button"
-              onClick={() => setForm("pay")}
-              className="flex h-12 items-center justify-center gap-2 rounded-full bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 active:scale-[0.98]"
-            >
+          {on.in && can.in && (
+            <button type="button" onClick={() => setForm("in")} className={cn(btn, "border border-orange-500/40 bg-orange-50 text-orange-700 hover:bg-orange-100")}>
+              <LogIn className="h-5 w-5" aria-hidden="true" /> {t("Mark selected In")}
+            </button>
+          )}
+          {on.final && can.final && (
+            <button type="button" onClick={() => setForm("final")} className={cn(btn, "bg-zinc-800 text-white hover:bg-zinc-900")}>
+              <Power className="h-5 w-5" aria-hidden="true" /> {t("Final Out selected")}
+            </button>
+          )}
+          {on.pay && can.pay && (
+            <button type="button" onClick={() => setForm("pay")} className={cn(btn, GRADIENT)}>
               <Wallet className="h-5 w-5" aria-hidden="true" /> {t("Mark selected paid")}
             </button>
           )}
-          {!(onOut && canOut) && !(onPay && canPay) && (
-            <p className="text-sm font-medium text-zinc-400 sm:col-span-2">{t("Nothing can be done for this mix of coolies (some are already out or paid).")}</p>
-          )}
+          {!any && <p className="text-sm font-medium text-zinc-500 sm:col-span-2">{t("Nothing can be done for this mix of coolies (some are already out or paid).")}</p>}
         </div>
       )}
 
-      {form === "out" && onOut && (
-        <div className="space-y-3">
-          <label className="block space-y-1.5">
-            <span className="text-sm font-bold text-zinc-100">
-              {t("Remark")} <span className="text-orange-500">*</span>
-            </span>
-            <textarea
-              value={remark}
-              rows={2}
-              maxLength={200}
-              autoFocus
-              placeholder={t("Why do they go out now?")}
-              onChange={(e) => setRemark(e.target.value)}
-              className={cn(field, "h-auto min-h-[72px] resize-none py-3")}
-            />
-          </label>
-          {error && <p role="alert" className="rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-base font-bold text-red-700">{registerMessage(t, error)}</p>}
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={busy} onClick={close} className="h-12 rounded-full border-2 border-red-500 bg-red-50 text-base font-bold text-red-600 hover:bg-red-100 disabled:opacity-60">
-              {t("Cancel")}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                if (!remark.trim()) return setError("Remark: enter why they go out now");
-                void run(() => onOut(remark.trim()));
-              }}
-              className="flex h-12 items-center justify-center gap-2 rounded-full bg-sky-600 text-base font-bold text-white hover:bg-sky-700 disabled:opacity-60"
-            >
-              {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <LogOut className="h-5 w-5" aria-hidden="true" />} {t("Mark Out")}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {form === "pay" && onPay && (
-        <div className="space-y-3">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="block space-y-1.5">
-              <span className="text-sm font-bold text-zinc-100">
-                {picked.length > 1 ? t("Amount each (₹)") : t("Amount (₹)")} <span className="font-medium text-zinc-500">({t("optional")})</span>
-              </span>
-              <input type="number" inputMode="decimal" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} className={field} />
-            </label>
-            <label className="block space-y-1.5">
-              <span className="text-sm font-bold text-zinc-100">{t("Mode")}</span>
-              <select value={how} onChange={(e) => setHow(e.target.value)} className={field}>
-                {BILL_PAY_MODES.map((o) => (
-                  <option key={o} value={o}>
-                    {t(o)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-bold text-zinc-100">
-              {t("Remark")} <span className="font-medium text-zinc-500">({t("optional")})</span>
-            </span>
-            <textarea value={remark} rows={2} maxLength={300} onChange={(e) => setRemark(e.target.value)} className={cn(field, "h-auto min-h-[72px] resize-none py-3")} />
-          </label>
-          {error && <p role="alert" className="rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-base font-bold text-red-700">{registerMessage(t, error)}</p>}
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={busy} onClick={close} className="h-12 rounded-full border-2 border-red-500 bg-red-50 text-base font-bold text-red-600 hover:bg-red-100 disabled:opacity-60">
-              {t("Cancel")}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void run(() => onPay({ amount, mode: how, remark: remark.trim() }))}
-              className="flex h-12 items-center justify-center gap-2 rounded-full bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-            >
-              {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-5 w-5" aria-hidden="true" />} {t("Mark paid")}
-            </button>
-          </div>
-        </div>
+      {form !== null && on[form] && (
+        <CoolieActionForm key={form} kind={form} count={picked.length} big={big} remarkRequired={remarkRequired} onSubmit={run(form)} onCancel={() => setForm(null)} />
       )}
     </section>
   );

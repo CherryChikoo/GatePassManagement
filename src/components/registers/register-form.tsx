@@ -725,10 +725,9 @@ function groupedNumber(v: string): string {
   return dec !== undefined ? `${grouped}.${dec}` : grouped;
 }
 
+/** Whole numbers only: digits as typed */
 function numericOnly(v: string): string {
-  const cleaned = v.replace(/[^0-9.]/g, "");
-  const dot = cleaned.indexOf(".");
-  return dot === -1 ? cleaned : cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, "");
+  return v.replace(/\D/g, "").slice(0, 10);
 }
 
 /** Large save button pinned to the bottom of the popup while the form scrolls. */
@@ -1404,7 +1403,8 @@ function FieldInput({
         <input
           id={id}
           type="text"
-          inputMode="decimal"
+          inputMode="numeric"
+          pattern="[0-9]*"
           autoComplete="off"
           // Shown grouped while typing (1,25,000); saved as a plain number
           value={groupedNumber(String(value ?? ""))}

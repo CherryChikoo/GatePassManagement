@@ -13,6 +13,7 @@ import { VEHICLE_BOOK } from "@/lib/registers/work-vehicle";
 import { callGate } from "@/lib/gate-call";
 import { useLiveTopics } from "@/lib/realtime/live";
 import { cn } from "@/lib/utils";
+import { CoolieReminderCards } from "@/app/estate/coolies/client";
 
 type Counts = { success?: true; counts?: Record<string, number>; books?: string[]; error?: string };
 
@@ -74,6 +75,8 @@ export function EstateHome({ name }: { name: string }) {
             </span>
           ))}
       </div>
+
+      <CoolieReminderCards />
 
       {fresh > 0 && (
         <div role="alert" className="glass-card-hot flex items-center gap-3 rounded-2xl px-4 py-3">

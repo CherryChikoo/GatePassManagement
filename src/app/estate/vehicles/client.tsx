@@ -483,7 +483,7 @@ function ActionDialog({ dialog, onClose, onDone }: { dialog: Dialog; onClose: ()
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="block space-y-1.5">
               <span className="text-sm font-bold text-zinc-100">{t("Amount (₹)")}</span>
-              <input type="number" inputMode="decimal" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} className={FIELD} />
+              <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 10))} className={FIELD} />
             </label>
             <label className="block space-y-1.5">
               <span className="text-sm font-bold text-zinc-100">{t("Paid on")}</span>
