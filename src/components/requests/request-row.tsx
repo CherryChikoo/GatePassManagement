@@ -156,8 +156,8 @@ export function RequestRow({
             </span>
             <MentorTag req={req} />
             {!req.facultyId && req.shortNotice && <ShortNoticeTag />}
-            {/* Faculty still out past the end of their pass (the QR keeps working) */}
-            {req.facultyId && req.status === "EXITED" && delayMinutes(returnDueAt(req)) > 0 && (
+            {/* Still out past the planned return (the return QR keeps working) */}
+            {req.status === "EXITED" && !req.qr?.usedForEntry && delayMinutes(returnDueAt(req)) > 0 && (
               <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-300/70">
                 Delayed return · {formatDelay(delayMinutes(returnDueAt(req)))}
               </span>
