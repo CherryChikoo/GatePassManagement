@@ -1,32 +1,18 @@
 "use client";
-import { delayMinutes, formatDelay, returnDueAt } from "@/lib/passes/return-scan";
 import { ThemedSelect } from "@/components/ui/themed-select";
-import { scheduledNote } from "@/lib/pass-dates";
-
 import { useState } from "react";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Textarea, EmptyState, Modal, StatusBadge } from "@/components/ui/primitives";
-import { Input } from "@/components/ui/input";
+import { Textarea, Modal } from "@/components/ui/primitives";
 import { handleApproval, batchApproval } from "@/server/actions/approvals";
-import { formatDateTime } from "@/lib/utils";
-import { getDepartmentCode } from "@/lib/constants";
-import {
-  CheckCircle2,
-  XCircle,
-  ClipboardCheck,
-  Clock,
-  Search,
-  CheckSquare,
-  Square,
-  Building2,
-  Shield,
-  Briefcase,
-} from "lucide-react";
+import { CheckCircle2, XCircle, ClipboardCheck, CheckSquare } from "lucide-react";
+import { Banner } from "@/components/ui/banner";
+import { SearchBox } from "@/components/ui/search-box";
+import { SlideTabs } from "@/components/ui/slide-tabs";
+import { TopLoadingBar } from "@/components/ui/top-loading-bar";
+import { RequestPopup, RequestRow } from "@/components/requests/request-row";
 import { useAppStore } from "@/stores/app-store";
 import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
 import { useStoreReady } from "@/components/providers/store-hydrator";
-import { PassExtraDetails } from "@/components/passes/pass-extra";
 import { PagerBar } from "@/components/ui/pager-bar";
 
 export function DeanRequestsClient() {
@@ -49,6 +35,8 @@ export function DeanRequestsClient() {
   const [rejectReason, setRejectReason] = useState("");
   const [expiryMinutes, setExpiryMinutes] = useState<number>(15);
   const [currentPage, setCurrentPage] = useState(1);
+  // The request opened in the pop-up
+  const [openReq, setOpenReq] = useState<any | null>(null);
   const PAGE_SIZE = 15;
 
   // Local optimistic overrides for instantaneous 0ms feedback
@@ -368,433 +356,157 @@ export function DeanRequestsClient() {
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      {notice && (
-        <div
-          role={notice.tone === "error" ? "alert" : "status"}
-          className={`flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-sm ${
-            notice.tone === "error" ? "border-red-500/20 bg-red-500/10 text-red-400" : "border-sky-500/20 bg-sky-500/10 text-sky-400"
-          }`}
-        >
-          <span className="min-w-0 flex-1">{notice.text}</span>
-          <button type="button" onClick={() => setNotice(null)} className="shrink-0 rounded-full px-2 text-xs font-semibold hover:underline">
-            OK
-          </button>
-        </div>
-      )}
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h1 className="text-2xl sm:text-3xl font-light tracking-tight text-zinc-100">
-              Faculty Gate Pass Authorizations
-            </h1>
-            <span className="rounded-full bg-orange-500/10 px-2.5 py-1 text-xs font-medium text-orange-400">
-              Dean Review
-            </span>
-          </div>
-          <p className="mt-1 text-sm text-zinc-500">
-            Today&apos;s faculty gate pass requests. Past requests are in the Activity tab.
-          </p>
-        </div>
-
-        {/* Batch Operations Toolbar */}
-        {selectedIds.size > 0 && activeTab === "PENDING" && (
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl sm:rounded-full border border-orange-500/20 bg-orange-500/10 p-1.5 sm:pl-4 animate-fade-in">
-            <span className="w-full sm:w-auto px-2 sm:px-0 text-xs font-medium text-orange-400">
-              {selectedIds.size} Selected (Max 5)
-            </span>
-            <Button
-              size="sm"
-              variant="success"
-              onClick={handleBatchApprove}
-              loading={batchProcessing}
-              className="flex-1 sm:flex-none h-10 sm:h-9"
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              Approve All
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setBatchRejectModal(true)}
-              disabled={batchProcessing}
-              className="flex-1 sm:flex-none h-10 sm:h-9 border-red-500/30 text-red-400 hover:bg-red-500/10"
-            >
-              <XCircle className="h-4 w-4" />
-              Reject All
-            </Button>
-          </div>
+    <div className="relative mx-auto w-full max-w-7xl space-y-5 pb-28">
+      <TopLoadingBar active={processing.size > 0 || batchProcessing} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">Faculty passes</h1>
+        {pendingCount > 0 && (
+          <span className="inline-flex items-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-4 py-1.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(224,68,42,0.7)]">
+            {pendingCount} to decide
+          </span>
         )}
       </div>
 
-      {/* Tabs & Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        {/* Status Tabs */}
-        <div
-          className="inline-flex w-fit max-w-full rounded-full bg-zinc-950 p-1 border border-zinc-800 overflow-x-auto scrollbar-none"
-          role="tablist"
-          aria-label="Filter by status"
+      {notice && (
+        <Banner tone={notice.tone === "error" ? "error" : "info"} onClose={() => setNotice(null)}>
+          {notice.text}
+        </Banner>
+      )}
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <SlideTabs
+          label="Status"
+          value={activeTab}
+          onChange={(v) => {
+            setActiveTab(v);
+            setCurrentPage(1);
+            setSelectedIds(new Set());
+          }}
+          options={tabs}
+          className="w-full sm:w-[400px]"
+        />
+        <ThemedSelect
+          value={selectedDept}
+          onChange={(e) => {
+            setSelectedDept(e.target.value);
+            setCurrentPage(1);
+          }}
+          aria-label="Department"
+          className="h-11 w-full rounded-full! bg-white! font-semibold sm:w-56"
         >
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              role="tab"
-              aria-selected={activeTab === t.id}
-              onClick={() => {
-                setActiveTab(t.id);
-                setCurrentPage(1);
-              }}
-              className={`inline-flex items-center gap-1.5 text-xs font-medium px-3.5 py-1.5 rounded-full transition-colors whitespace-nowrap ${
-                activeTab === t.id ? "bg-zinc-900 text-zinc-100 shadow-card" : "text-zinc-500 hover:text-zinc-200"
-              }`}
-            >
-              {t.label}
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                  activeTab === t.id ? "bg-orange-500/10 text-orange-400" : "bg-zinc-900 text-zinc-500"
-                }`}
-              >
-                {t.count}
-              </span>
-            </button>
+          <option value="ALL">All departments</option>
+          {departments.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
           ))}
-        </div>
-
-        {/* Search & Department Filters */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 min-w-0">
-          <div className="w-full sm:w-72">
-            <Input
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setCurrentPage(1);
-              }}
-              placeholder="Search faculty name, ID, purpose..."
-              aria-label="Search faculty requests"
-              icon={<Search className="h-4 w-4" />}
-              className="h-10 rounded-full text-sm focus:ring-4 focus:ring-orange-500/10"
-            />
-          </div>
-
-          {departments.length > 0 && (
-            <ThemedSelect
-              value={selectedDept}
-              onChange={(e) => {
-                setSelectedDept(e.target.value);
-                setCurrentPage(1);
-              }}
-              aria-label="Filter by department"
-              className="h-10 w-full sm:w-auto sm:max-w-[16rem] rounded-full border border-zinc-800 bg-zinc-900 px-4 text-sm text-zinc-200 outline-none transition-colors hover:border-zinc-700 focus:border-orange-500/50 focus:ring-4 focus:ring-orange-500/10"
-            >
-              <option value="ALL">All Departments</option>
-              {departments.map((dept) => (
-                <option key={dept} value={dept}>
-                  {dept}
-                </option>
-              ))}
-            </ThemedSelect>
-          )}
+        </ThemedSelect>
+        <div className="min-w-0 flex-1">
+          <SearchBox
+            value={searchQuery}
+            onChange={(v) => {
+              setSearchQuery(v);
+              setCurrentPage(1);
+            }}
+            placeholder="Search name, employee ID…"
+          />
         </div>
       </div>
 
-      {/* Requests List */}
-      {paginatedRequests.length === 0 ? (
-        <Card>
-          <EmptyState
-            title={`No ${activeTab.toLowerCase()} requests`}
-            description={
-              searchQuery || selectedDept !== "ALL"
-                ? "No faculty requests match your filter criteria."
-                : `There are currently no ${activeTab.toLowerCase()} faculty gate pass requests.`
-            }
-            icon={<ClipboardCheck className="h-6 w-6" />}
-          />
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {paginatedRequests.map((item: any) => {
-            const facultyName = item.faculty?.profile?.name || "Faculty Member";
-            const dept = item.faculty?.department || "Department";
-            const desig = item.faculty?.designation || "Faculty";
-            const empId = item.faculty?.employeeId || "N/A";
-            const isItemProcessing = processing.has(item.id);
-            const isSelected = selectedIds.has(item.id);
-
-            return (
-              <Card
-                key={item.id}
-                className={isSelected ? "border-orange-500/40 ring-1 ring-orange-500/20" : ""}
-              >
-                <CardContent className="p-4 sm:p-5">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                    {/* Left: Checkbox + Profile */}
-                    <div className="flex items-start gap-3 sm:gap-4 min-w-0">
-                      {activeTab === "PENDING" && (
-                        <button
-                          onClick={() => toggleSelect(item.id)}
-                          aria-label={isSelected ? `Deselect ${facultyName}` : `Select ${facultyName}`}
-                          aria-pressed={isSelected}
-                          className="-ml-2 -my-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-950 hover:text-orange-400 transition-colors"
-                        >
-                          {isSelected ? (
-                            <CheckSquare className="h-5 w-5 text-orange-400" />
-                          ) : (
-                            <Square className="h-5 w-5" />
-                          )}
-                        </button>
-                      )}
-
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-sm font-semibold text-orange-400">
-                        {facultyName
-                          .split(" ")
-                          .map((n: string) => n[0])
-                          .slice(0, 2)
-                          .join("")
-                          .toUpperCase()}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
-                          <h3 className="text-sm font-medium text-zinc-100 break-words">{facultyName}</h3>
-                          <span className="font-mono text-xs text-zinc-500">{empId}</span>
-                        </div>
-                        <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                          <span className="rounded-full border border-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-400">
-                            {getDepartmentCode(dept)}
-                          </span>
-                          {item.faculty?.profile?.role === "FACULTY_ADMIN" ||
-                          item.faculty?.designation?.toLowerCase().includes("head") ||
-                          item.faculty?.designation?.toLowerCase().includes("hod") ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-medium text-orange-400">
-                              <Shield className="h-3 w-3" />
-                              HOD
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-zinc-950 border border-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-400">
-                              <Briefcase className="h-3 w-3" />
-                              Faculty
-                            </span>
-                          )}
-                          <StatusBadge status={item.status} pass={item} />
-                          {/* Faculty still out past the end of their pass (the QR keeps working) */}
-                          {item.facultyId && item.status === "EXITED" && delayMinutes(returnDueAt(item)) > 0 && (
-                            <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-600 whitespace-nowrap">
-                              Delayed return · {formatDelay(delayMinutes(returnDueAt(item)))}
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1.5 text-xs text-zinc-500">
-                          {desig} • Department of {dept}
-                        </p>
-
-                        {/* Request Meta */}
-                        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-2xl bg-zinc-950 p-3 text-xs">
-                          <div className="flex items-start gap-1.5 min-w-0">
-                            <span className="shrink-0 text-zinc-500">Purpose:</span>
-                            <span className="font-medium text-zinc-200 break-words">{item.purpose || "Official Duty"}</span>
-                          </div>
-                          <PassExtraDetails pass={item} className="w-full" />
-                          {item.destination && (
-                            <div className="flex items-start gap-1.5 min-w-0">
-                              <span className="shrink-0 text-zinc-500">Destination:</span>
-                              <span className="font-medium text-zinc-200 break-words">{item.destination}</span>
-                            </div>
-                          )}
-                          <div className="flex items-start gap-1.5 text-zinc-500 min-w-0">
-                            <Clock className="h-3.5 w-3.5 shrink-0 mt-px" />
-                            <span>Requested: {formatDateTime(item.createdAt)}{scheduledNote(item)}</span>
-                          </div>
-                          {item.rejectionReason && (
-                            <div className="font-medium text-red-400 break-words sm:col-span-2">
-                              Reason: {item.rejectionReason}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Right: Actions */}
-                    {item.status === "PENDING" && item.approvalMode === "BOTH" && item.deanApprovedAt && (
-                      <div className="shrink-0 sm:self-center rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-400 w-fit">
-                        ✓ You approved — waiting for the HOD
-                      </div>
-                    )}
-                    {item.status === "PENDING" && !(item.approvalMode === "BOTH" && item.deanApprovedAt) && (
-                      <div className="flex flex-wrap items-center gap-2 shrink-0 sm:self-center sm:justify-end">
-                        {item.approvalMode === "BOTH" && (
-                          <span className="w-full sm:w-auto rounded-full bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-400 text-center">
-                            Needs HOD + Dean
-                          </span>
-                        )}
-                        <Button
-                          size="sm"
-                          variant="success"
-                          onClick={() => setApproveModal({ id: item.id, name: facultyName })}
-                          loading={isItemProcessing}
-                          className="flex-1 sm:flex-none h-10 sm:h-9"
-                        >
-                          <CheckCircle2 className="h-4 w-4" />
-                          Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setRejectModal({ id: item.id, name: facultyName })}
-                          disabled={isItemProcessing}
-                          className="flex-1 sm:flex-none h-10 sm:h-9 border-red-500/30 text-red-400 hover:bg-red-500/10"
-                        >
-                          <XCircle className="h-4 w-4" />
-                          Reject
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+      {activeTab === "PENDING" && paginatedRequests.length > 0 && (
+        <button
+          type="button"
+          onClick={() =>
+            setSelectedIds((prev) => (prev.size > 0 ? new Set() : new Set(paginatedRequests.filter((r: any) => r.status === "PENDING").slice(0, 5).map((r: any) => r.id))))
+          }
+          className="inline-flex h-10 items-center gap-2 rounded-full border border-zinc-800 bg-white px-4 text-sm font-semibold text-zinc-300 transition-colors hover:border-orange-500/40 hover:text-zinc-100"
+        >
+          <span className={`flex h-5 w-5 items-center justify-center rounded-md border-2 ${selectedIds.size > 0 ? "border-[#d23420] bg-[#d23420] text-white" : "border-zinc-600"}`}>
+            {selectedIds.size > 0 && <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />}
+          </span>
+          {selectedIds.size > 0 ? `${selectedIds.size} selected · clear` : "Select up to 5"}
+        </button>
       )}
 
-      {/* Pagination (docked at the bottom of the screen) */}
-      <PagerBar
-        page={currentPage}
-        pageSize={PAGE_SIZE}
-        total={filteredRequests.length}
-        onPageChange={setCurrentPage}
-        itemLabel="requests"
+      {paginatedRequests.length === 0 ? (
+        <div className="glass-card flex flex-col items-center gap-3 rounded-3xl px-5 py-12 text-center">
+          <span className="icon-tile flex h-14 w-14 items-center justify-center rounded-2xl">
+            <ClipboardCheck className="h-7 w-7" aria-hidden="true" />
+          </span>
+          <p className="text-base font-semibold text-zinc-100">{activeTab === "PENDING" ? "Nothing waiting for you" : "No requests here"}</p>
+        </div>
+      ) : (
+        <ul className="space-y-2.5">
+          {paginatedRequests.map((req: any) => (
+            <RequestRow
+              key={req.id}
+              req={req}
+              onOpen={setOpenReq}
+              select={activeTab === "PENDING" && req.status === "PENDING" ? { checked: selectedIds.has(req.id), toggle: () => toggleSelect(req.id) } : undefined}
+            />
+          ))}
+        </ul>
+      )}
+
+      <PagerBar page={currentPage} pageSize={PAGE_SIZE} total={filteredRequests.length} onPageChange={setCurrentPage} itemLabel="requests" />
+
+      <RequestPopup
+        req={openReq}
+        onClose={() => setOpenReq(null)}
+        decide={
+          openReq && openReq.status === "PENDING"
+            ? {
+                busy: processing.has(openReq.id),
+                approve: (mins) => {
+                  const id = openReq.id;
+                  setOpenReq(null);
+                  void handleSingleApprove(id, mins);
+                },
+                reject: (reason) => {
+                  const id = openReq.id;
+                  setOpenReq(null);
+                  void handleSingleReject(id, reason);
+                },
+              }
+            : undefined
+        }
       />
 
-      {/* Approve Modal with Validity Window */}
-      {approveModal && (
-        <Modal
-          open={!!approveModal}
-          onClose={() => setApproveModal(null)}
-          title="Authorize Faculty Gate Pass"
-        >
-          <div className="space-y-4">
-            <p className="text-sm text-zinc-300 leading-relaxed">
-              You are authorizing the gate pass for <span className="font-medium text-zinc-100">{approveModal.name}</span>.
-              A secure QR code credential will be issued.
-            </p>
-
-            <div className="space-y-1.5">
-              <label htmlFor="dean-pass-validity" className="block text-xs font-medium uppercase tracking-wider text-zinc-500">
-                Valid from the planned exit time for
-              </label>
-              <ThemedSelect
-                id="dean-pass-validity"
-                value={expiryMinutes}
-                onChange={(e) => setExpiryMinutes(Number(e.target.value))}
-                className="h-12 w-full rounded-2xl border border-zinc-800 bg-zinc-900 px-4 text-sm text-zinc-100 outline-none transition-colors hover:border-zinc-700 focus:border-orange-500/50 focus:ring-4 focus:ring-orange-500/10"
-              >
-                <option value={15}>15 Minutes (Standard)</option>
-                <option value={30}>30 Minutes</option>
-                <option value={60}>1 Hour</option>
-                <option value={120}>2 Hours</option>
-                <option value={240}>4 Hours</option>
-                <option value={480}>8 Hours (Full Working Day)</option>
-                <option value={720}>12 Hours</option>
-              </ThemedSelect>
-            </div>
-
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
-              <Button variant="outline" size="sm" className="h-11 sm:h-9 w-full sm:w-auto" onClick={() => setApproveModal(null)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                variant="success"
-                className="h-11 sm:h-9 w-full sm:w-auto"
-                onClick={() => handleSingleApprove(approveModal.id, expiryMinutes)}
-              >
-                Confirm Approval & Issue QR
-              </Button>
-            </div>
+      <Modal open={batchRejectModal} onClose={() => setBatchRejectModal(false)} title={`Reject ${selectedIds.size} requests`}>
+        <div className="space-y-4">
+          <p className="text-sm font-semibold text-zinc-300">Reason for rejecting</p>
+          <Textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} rows={3} />
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button variant="outline" onClick={() => setBatchRejectModal(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" disabled={!rejectReason.trim()} onClick={() => void handleBatchReject()}>
+              Reject all
+            </Button>
           </div>
-        </Modal>
-      )}
+        </div>
+      </Modal>
 
-      {/* Reject Modal */}
-      {rejectModal && (
-        <Modal
-          open={!!rejectModal}
-          onClose={() => {
-            setRejectModal(null);
-            setRejectReason("");
-          }}
-          title="Deny Faculty Gate Pass"
-        >
-          <div className="space-y-4">
-            <p className="text-sm text-zinc-300 leading-relaxed">
-              Provide a reason for rejecting the gate pass for{" "}
-              <span className="font-medium text-zinc-100">{rejectModal.name}</span>.
-            </p>
-
-            <Textarea
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="e.g. Schedule conflict with academic committee meeting..."
-              rows={3}
-            />
-
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
-              <Button variant="outline" size="sm" className="h-11 sm:h-9 w-full sm:w-auto" onClick={() => setRejectModal(null)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                variant="destructive"
-                className="h-11 sm:h-9 w-full sm:w-auto"
-                disabled={!rejectReason.trim()}
-                onClick={() => handleSingleReject(rejectModal.id, rejectReason)}
-              >
-                Confirm Denial
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {/* Batch Reject Modal */}
-      {batchRejectModal && (
-        <Modal
-          open={batchRejectModal}
-          onClose={() => {
-            setBatchRejectModal(false);
-            setRejectReason("");
-          }}
-          title={`Deny ${selectedIds.size} Selected Passes`}
-        >
-          <div className="space-y-4">
-            <p className="text-sm text-zinc-300 leading-relaxed">
-              Provide a reason for denying the selected {selectedIds.size} faculty gate pass requests.
-            </p>
-
-            <Textarea
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="e.g. University-wide faculty convocation today..."
-              rows={3}
-            />
-
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
-              <Button variant="outline" size="sm" className="h-11 sm:h-9 w-full sm:w-auto" onClick={() => setBatchRejectModal(false)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                variant="destructive"
-                className="h-11 sm:h-9 w-full sm:w-auto"
-                disabled={!rejectReason.trim()}
-                onClick={handleBatchReject}
-              >
-                Deny All Selected
-              </Button>
-            </div>
-          </div>
-        </Modal>
+      {selectedIds.size > 0 && activeTab === "PENDING" && (
+        <div className="fixed bottom-[5.25rem] left-1/2 z-50 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-orange-500/20 bg-white py-1.5 pl-4 pr-1.5 shadow-[0_16px_36px_-14px_rgba(16,24,40,0.4)] sm:bottom-24">
+          <span className="whitespace-nowrap pr-1 text-sm font-semibold text-zinc-100">{selectedIds.size} selected</span>
+          <button
+            type="button"
+            disabled={batchProcessing}
+            onClick={() => setBatchRejectModal(true)}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-red-500/30 bg-white px-4 text-sm font-semibold text-red-600 hover:bg-red-500/[0.06] disabled:opacity-60"
+          >
+            <XCircle className="h-4 w-4" aria-hidden="true" /> Reject
+          </button>
+          <button
+            type="button"
+            disabled={batchProcessing}
+            onClick={() => void handleBatchApprove()}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] hover:brightness-105 disabled:opacity-60"
+          >
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Approve
+          </button>
+        </div>
       )}
     </div>
   );
