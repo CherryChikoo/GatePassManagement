@@ -1,6 +1,6 @@
 import { Shield } from "lucide-react";
-import { SignOutButton } from "@/components/ui/sign-out-submit-button";
-import { getAuthUser } from "@/lib/auth/helpers";
+import { AutoLeave } from "@/components/ui/auto-leave";
+import { getAuthUser, getRoleDashboardPath } from "@/lib/auth/helpers";
 import { redirect } from "next/navigation";
 
 export default async function UnauthorizedPage() {
@@ -24,8 +24,8 @@ export default async function UnauthorizedPage() {
         </p>
 
         <div className="mt-6">
-          {/* Only action: sign out and go to the login page */}
-          <SignOutButton className="w-full inline-flex h-11 items-center justify-center gap-2 rounded-full bg-orange-600 hover:bg-orange-700 px-5 text-sm font-medium text-white transition-colors cursor-pointer disabled:opacity-70 disabled:cursor-wait" />
+          {/* Signed out by itself after a short countdown. Security stays signed in: back to their own home instead */}
+          <AutoLeave mode={user.role === "SECURITY" ? "home" : "signout"} home={getRoleDashboardPath(user.role)} />
         </div>
       </div>
     </div>
