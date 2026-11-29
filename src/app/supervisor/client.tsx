@@ -84,7 +84,7 @@ export function SupervisorDashboardClient({ user }: { user: { name: string } }) 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 lg:gap-6">
         {/* Left: recent requests */}
         <Card className="xl:col-span-2">
-          <CardHeader className="pb-2">
+          <CardHeader className="pb-2 sm:pb-2">
             <div className="flex items-center justify-between gap-3">
               <CardTitle className="font-medium">Recent requests</CardTitle>
               <Link
@@ -95,7 +95,7 @@ export function SupervisorDashboardClient({ user }: { user: { name: string } }) 
               </Link>
             </div>
           </CardHeader>
-          <CardContent className="pt-2">
+          <CardContent className="pt-2 sm:pt-2">
             {recent.length === 0 ? (
               <EmptyState
                 icon={<ClipboardCheck className="h-6 w-6" />}

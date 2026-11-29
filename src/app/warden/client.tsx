@@ -114,7 +114,7 @@ export function WardenDashboardClient({ user }: Props) {
             </div>
 
             <Card>
-              <CardHeader className="pb-2">
+              <CardHeader className="pb-2 sm:pb-2">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <CardTitle className="font-medium">Requests</CardTitle>
                   <div className="inline-flex max-w-full rounded-full bg-zinc-950 p-1 border border-zinc-800 overflow-x-auto scrollbar-none" role="tablist" aria-label="Filter requests">
@@ -134,7 +134,7 @@ export function WardenDashboardClient({ user }: Props) {
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="pt-2">
+              <CardContent className="pt-2 sm:pt-2">
                 {filteredActivity.length === 0 ? (
                   <p className="text-center text-sm text-zinc-500 py-10">
                     No {activeTab === "ALL" ? "recent" : activeTab.toLowerCase().replace('_', ' ')} requests found.

@@ -103,7 +103,7 @@ export function DirectorOversightClient() {
 
       {/* Department Distribution Grid */}
       <Card>
-        <CardHeader className="pb-2">
+        <CardHeader className="pb-2 sm:pb-2">
           <CardTitle className="font-medium flex items-center gap-2">
             <Building2 className="h-4 w-4 text-orange-400" />
             Academic Departments Breakdown
@@ -112,7 +112,7 @@ export function DirectorOversightClient() {
             Faculty staffing and HOD assignment overview by department
           </p>
         </CardHeader>
-        <CardContent className="pt-2">
+        <CardContent className="pt-2 sm:pt-2">
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             {DEPARTMENTS.map((dept) => {
               const count = deptFacultyCounts[dept.name] || deptFacultyCounts[dept.code] || 0;

@@ -174,7 +174,7 @@ export function DirectorDashboardClient({ user, title }: Props & { title?: strin
           {/* Left: recent passes */}
           <div className="xl:col-span-2 min-w-0">
             <Card>
-              <CardHeader className="pb-2">
+              <CardHeader className="pb-2 sm:pb-2">
                 <div className="min-w-0">
                   <CardTitle className="font-medium">Recent Gate Passes</CardTitle>
                 </div>
@@ -231,7 +231,7 @@ export function DirectorDashboardClient({ user, title }: Props & { title?: strin
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="pt-2">
+              <CardContent className="pt-2 sm:pt-2">
                 {filteredActivity.length === 0 ? (
                   <p className="py-12 text-center text-sm text-zinc-500">
                     No pass activity found matching the selected filter.

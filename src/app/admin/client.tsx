@@ -150,10 +150,10 @@ export function AdminDashboardClient({ user }: Props) {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 lg:gap-6">
           {/* Live movement feed */}
           <Card className="xl:col-span-2">
-            <CardHeader className="pb-2">
+            <CardHeader className="pb-2 sm:pb-2">
               <CardTitle className="font-medium">Live Movement Feed</CardTitle>
             </CardHeader>
-            <CardContent className="pt-2">
+            <CardContent className="pt-2 sm:pt-2">
               {recentMovements.length === 0 ? (
                 <div className="flex flex-col items-center py-12 text-center">
                   <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-950 text-zinc-500">

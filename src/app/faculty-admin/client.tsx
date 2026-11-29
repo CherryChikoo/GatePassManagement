@@ -131,7 +131,7 @@ export function FacultyAdminDashboardClient({ user }: Props) {
             </div>
 
             <Card>
-              <CardHeader className="pb-2">
+              <CardHeader className="pb-2 sm:pb-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="font-medium flex items-center gap-2">
                     Department requests &amp; activity
@@ -178,7 +178,7 @@ export function FacultyAdminDashboardClient({ user }: Props) {
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="pt-2">
+              <CardContent className="pt-2 sm:pt-2">
                 {filteredActivity.length === 0 ? (
                   <div className="flex flex-col items-center py-12 text-sm text-zinc-500">
                     <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-zinc-950 text-zinc-500">

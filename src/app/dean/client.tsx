@@ -169,7 +169,7 @@ export function DeanDashboardClient({ user, title }: Props & { title?: string })
 
             {/* Recent gate passes */}
             <Card>
-              <CardHeader className="pb-2">
+              <CardHeader className="pb-2 sm:pb-2">
                 <div className="min-w-0">
                   <CardTitle className="font-medium">Recent Gate Passes</CardTitle>
                 </div>
@@ -227,7 +227,7 @@ export function DeanDashboardClient({ user, title }: Props & { title?: string })
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="pt-2">
+              <CardContent className="pt-2 sm:pt-2">
                 {filteredActivity.length === 0 ? (
                   <p className="py-12 text-center text-sm text-zinc-500">
                     No pass activity found matching the selected filter.
