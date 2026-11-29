@@ -87,7 +87,8 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
   // null = not chosen: Working now if any vehicle is working, else Finished
   const [tab, setTab] = useState<"working" | "finished" | null>(null);
   const view = tab ?? (!ok || ok.counts.working > 0 ? "working" : "finished");
-  const workingRows = ok ? ok.working.slice((workingPage - 1) * WORKING_PAGE, workingPage * WORKING_PAGE) : [];
+  const workingPageNow = ok ? Math.min(workingPage, Math.max(1, Math.ceil(ok.working.length / WORKING_PAGE))) : 1;
+  const workingRows = ok ? ok.working.slice((workingPageNow - 1) * WORKING_PAGE, workingPageNow * WORKING_PAGE) : [];
   const listRef = useRef<HTMLDivElement>(null);
   const goPage = (p: number) => {
     setPage(p);
@@ -115,8 +116,8 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
       )}
       <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Work vehicles")}</h1>
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search vehicles…")} />
-        <ToolbarDate value={day} max={today()} allowAll onChange={(v) => { setDay(v); setPage(1); }} />
+        <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); setWorkingPage(1); }} placeholder={t("Search vehicles…")} />
+        <ToolbarDate value={day} max={today()} allowAll onChange={(v) => { setDay(v); setPage(1); setWorkingPage(1); }} />
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
@@ -153,7 +154,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
             role="tab"
             aria-selected={view === key}
             // Only the view changes (both lists are already loaded): no reload, no spinner
-            onClick={() => setTab(key)}
+            onClick={() => { setTab(key); setWorkingPage(1); }}
             className={cn(
               "h-11 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold transition-colors duration-300",
               view === key ? "text-white" : "text-zinc-400 hover:text-zinc-100"
@@ -185,7 +186,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
             {ok.total > 0 && (
               <button
                 type="button"
-                onClick={() => setTab("finished")}
+                onClick={() => { setTab("finished"); setWorkingPage(1); }}
                 className="inline-flex h-11 items-center gap-1.5 rounded-full border border-orange-500/25 bg-orange-500/5 px-4 text-sm font-semibold text-orange-600 transition-colors hover:bg-orange-500/10"
               >
                 {t("See finished vehicles")} <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -194,7 +195,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
           </div>
         )}
         {ok && ok.working.length > WORKING_PAGE && (
-          <PagerBar page={workingPage} pageSize={WORKING_PAGE} total={ok.working.length} onPageChange={(p) => { setWorkingPage(p); scrollListIntoView(listRef.current); }} itemLabel={t("vehicles")} />
+          <PagerBar page={workingPageNow} pageSize={WORKING_PAGE} total={ok.working.length} onPageChange={(p) => { setWorkingPage(p); scrollListIntoView(listRef.current); }} itemLabel={t("vehicles")} />
         )}
         <div className={cn("grid grid-cols-1 gap-3 lg:gap-4", ok && ok.working.length > 1 && "xl:grid-cols-2")}>
           {workingRows.map((row) => {
