@@ -67,7 +67,7 @@ function TripLine({ r, big }: { r: CoolieRowInfo; big: boolean }) {
           )}
           {p.i && p.o && <span className="text-zinc-400" aria-hidden="true">→</span>}
           {p.o && (
-            <span className="rounded-md bg-zinc-500/10 px-1.5 py-0.5 font-semibold text-zinc-600">
+            <span className="rounded-md bg-violet-500/10 px-1.5 py-0.5 font-semibold text-violet-700">
               {t("Out")} {clock12(p.o)}
             </span>
           )}
@@ -81,8 +81,16 @@ export function StatusPill({ r, big = false }: { r: Pick<CoolieRowInfo, "outTime
   const t = useT();
   const size = big ? "px-3 py-1.5 text-base" : "px-2.5 py-1 text-xs";
   if (r.final) return <span className={cn("inline-flex items-center rounded-full bg-zinc-800 font-semibold text-white", size)}>{t("Left for the day")}</span>;
-  if (r.outTime) return <span className={cn("inline-flex items-center rounded-full bg-zinc-500/10 font-semibold text-zinc-600", size)}>{t("Out")}</span>;
-  return <span className={cn("inline-flex items-center rounded-full bg-sky-500/10 font-semibold text-sky-700", size)}>{t("Inside")}</span>;
+  if (r.outTime) return <span className={cn("inline-flex items-center gap-1.5 rounded-full bg-violet-500/10 font-semibold text-violet-700", size)}>{t("Out")}</span>;
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 font-semibold text-amber-800", size)}>
+      <span className="relative flex h-1.5 w-1.5">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-60" />
+        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-amber-500" />
+      </span>
+      {t("Inside")}
+    </span>
+  );
 }
 
 export function PaidPill({ paid, big = false }: { paid: NonNullable<CoolieRowInfo["paid"]>; big?: boolean }) {
@@ -159,10 +167,15 @@ export function CoolieRowCard({
         </span>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <StatusPill r={r} big={big} />
-        {r.paid && <PaidPill paid={r.paid} big={big} />}
+        <span className="flex items-center gap-1.5">
+          <StatusPill r={r} big={big} />
+          {r.paid && <PaidPill paid={r.paid} big={big} />}
+        </span>
+        {(open && (actions.out || actions.in || actions.final)) || (actions.pay && !r.paid) ? (
+          <span className="mx-1 hidden h-6 w-px bg-zinc-800 sm:block" aria-hidden="true" />
+        ) : null}
         {open && actions.out && (
-          <button type="button" onClick={(e) => { e.stopPropagation(); actions.out!.onClick(); }} className={cn(btn, "border border-sky-500/40 bg-sky-50 text-sky-700 hover:bg-sky-100")}>
+          <button type="button" onClick={(e) => { e.stopPropagation(); actions.out!.onClick(); }} className={cn(btn, "border border-violet-500/30 bg-violet-500/5 text-violet-700 hover:bg-violet-500/10")}>
             <LogOut className={icon} aria-hidden="true" /> {t("Mark Out")}
           </button>
         )}
@@ -376,7 +389,7 @@ export function CoolieBar({
       {form === null && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {on.out && can.out && (
-            <button type="button" onClick={() => setForm("out")} className={cn(btn, "border border-sky-500/40 bg-sky-50 text-sky-700 hover:bg-sky-100")}>
+            <button type="button" onClick={() => setForm("out")} className={cn(btn, "border border-violet-500/30 bg-violet-500/5 text-violet-700 hover:bg-violet-500/10")}>
               <LogOut className="h-5 w-5" aria-hidden="true" /> {t("Mark selected Out")}
             </button>
           )}

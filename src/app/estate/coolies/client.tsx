@@ -310,7 +310,7 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
                   }}
                   extra={
                     <>
-                      {!date && <span className="inline-flex items-center rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-zinc-600">{shortDay(r.date)}</span>}
+                      {!date && <span className="inline-flex items-center gap-1 rounded-full bg-zinc-950 px-2.5 py-1 text-xs font-semibold tabular-nums text-zinc-300"><CalendarDays className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />{shortDay(r.date)}</span>}
                       <ChevronRight className="h-4 w-4 text-orange-500" aria-hidden="true" />
                     </>
                   }
