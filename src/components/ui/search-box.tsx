@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarDays, Search, X } from "lucide-react";
+import { CalendarDays, ChevronDown, Search, X } from "lucide-react";
 import { DateField } from "@/components/ui/date-field";
 import { useT } from "@/components/providers/language-provider";
 import { cn } from "@/lib/utils";
@@ -40,7 +40,11 @@ export function ToolbarDate({ value, onChange, max, allowAll }: { value: string;
   const t = useT();
   return (
     <div className="relative flex items-center md:shrink-0">
+      <span className="icon-tile pointer-events-none absolute left-1.5 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full" aria-hidden="true">
+        <CalendarDays className="h-4 w-4" />
+      </span>
       <DateField
+        showIcon={false}
         value={value}
         max={max}
         placeholder={t("All dates")}
@@ -51,19 +55,23 @@ export function ToolbarDate({ value, onChange, max, allowAll }: { value: string;
           if (!v && !allowAll) return;
           onChange(v);
         }}
-        className={cn("h-12 min-w-0 flex-1 rounded-full! border-zinc-800! bg-zinc-900! sm:h-12 md:w-56 md:flex-none", allowAll && value && "pr-24")}
+        className={cn("h-12 min-w-0 flex-1 rounded-full! bg-white! pl-[3.25rem]! text-[15px]! font-semibold sm:h-12 md:w-60 md:flex-none", allowAll && value ? "pr-12!" : "pr-10!")}
       />
       {/* A day is chosen: a small ✕ inside the box goes back to all dates */}
-      {allowAll && value && (
+      {allowAll && value ? (
         <button
           type="button"
           onClick={() => onChange("")}
           aria-label={t("All dates")}
           title={t("All dates")}
-          className="absolute right-11 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-orange-500/10 hover:text-orange-600"
+          className="group absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full"
         >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-950 text-zinc-400 transition-colors group-hover:bg-orange-500/10 group-hover:text-orange-600">
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
         </button>
+      ) : (
+        <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" aria-hidden="true" />
       )}
     </div>
   );
