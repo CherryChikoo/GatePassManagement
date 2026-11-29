@@ -23,7 +23,7 @@ export type VehicleEventType = "START" | "PAUSE" | "RESUME" | "HOUR_PHOTO" | "FI
  * their clock at Security's In time; later ones wait for Start.
  * Set to the day the Start button goes live.
  */
-export const START_BUTTON_FROM = Date.parse("2026-11-29T18:15:00+05:30");
+export const START_BUTTON_FROM = Date.parse("2026-11-29T20:51:00+05:30");
 
 export type VehicleEvent = {
   event: VehicleEventType;
