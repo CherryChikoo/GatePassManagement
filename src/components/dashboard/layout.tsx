@@ -158,7 +158,6 @@ export function DashboardLayout({
   role,
   userName,
   userEmail,
-  onLogout,
   defaultCollapsed = false,
   roleTitle,
   avatarUrl = null,
@@ -201,15 +200,9 @@ export function DashboardLayout({
     if (signingOut) return;
     setSigningOut(true);
     setSidebarOpen(false);
-    try {
-      await logoutAndClear(async () => onLogout());
-    } catch (err: any) {
-      // A successful logout redirects (navigation unmounts this overlay).
-      // Anything else is a real failure: let the user try again.
-      if (!String(err?.digest ?? err?.message ?? "").includes("NEXT_REDIRECT")) {
-        setSigningOut(false);
-      }
-    }
+    // Success leaves for the sign-in page (the overlay stays until then); a failure says so
+    // and lets the person try again
+    if (!(await logoutAndClear())) setSigningOut(false);
   };
 
   // Estate logins: counts on Bills, Work vehicles and Coolie payments (live topics + opening a page, no polling)

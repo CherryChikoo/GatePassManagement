@@ -18,6 +18,18 @@ export function SignOutNotice() {
   const [left, setLeft] = useState(SIGN_OUT_SECONDS);
   const [leaving, setLeaving] = useState(false);
 
+  // One sign-out run; if it could not finish the card closes (a message says so) and the idle
+  // check asks again about a minute later
+  const signOut = (why: SignOutReason) => {
+    setLeaving(true);
+    void signOutNow(why).then((ok) => {
+      if (!ok) {
+        setLeaving(false);
+        setReason(null);
+      }
+    });
+  };
+
   // Back / swipe after signing out: never show the old screen (reload → the server sends it to sign-in)
   useEffect(() => {
     const onLogin = window.location.pathname === "/login";
@@ -33,6 +45,7 @@ export function SignOutNotice() {
       document.documentElement.classList.add("signed-out");
       window.location.replace("/login");
     }
+    // The only back / forward-cache reload handler in the portal (the store has none)
     const onShow = (e: PageTransitionEvent) => {
       if (!e.persisted || window.location.pathname === "/login") return;
       document.documentElement.classList.add("signed-out");
@@ -55,8 +68,7 @@ export function SignOutNotice() {
   useEffect(() => {
     if (!reason || leaving) return;
     if (left <= 0) {
-      setLeaving(true);
-      signOutNow(reason);
+      signOut(reason);
       return;
     }
     const id = setTimeout(() => setLeft((n) => n - 1), 1000);
@@ -65,10 +77,7 @@ export function SignOutNotice() {
 
   if (!reason) return null;
   const shown = Math.max(0, left);
-  const leave = () => {
-    setLeaving(true);
-    signOutNow(reason);
-  };
+  const leave = () => signOut(reason);
 
   return (
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="are-you-there">

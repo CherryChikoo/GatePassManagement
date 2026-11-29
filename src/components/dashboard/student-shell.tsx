@@ -22,7 +22,6 @@ export function StudentShell({
   userName,
   userEmail,
   avatarUrl = null,
-  onLogout,
   children,
 }: {
   userName: string;
@@ -41,14 +40,8 @@ export function StudentShell({
   const handleLogout = async () => {
     if (signingOut) return;
     setSigningOut(true);
-    try {
-      await logoutAndClear(async () => onLogout());
-    } catch (err: any) {
-      // A successful logout redirects; any other failure lets the user retry.
-      if (!String(err?.digest ?? err?.message ?? "").includes("NEXT_REDIRECT")) {
-        setSigningOut(false);
-      }
-    }
+    // Success leaves for the sign-in page; a failure says so and lets the person try again
+    if (!(await logoutAndClear())) setSigningOut(false);
   };
 
   return (

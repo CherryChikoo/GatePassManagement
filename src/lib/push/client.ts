@@ -40,6 +40,21 @@ export function registerWorker(): Promise<ServiceWorkerRegistration | null> {
   return registration;
 }
 
+/**
+ * This device's push address, for the sign-out request to remove on the server. Never waits more
+ * than about 0.8 s and never registers anything (null when there is none).
+ */
+export async function currentPushEndpoint(): Promise<string | null> {
+  try {
+    if (!pushSupported() || Notification.permission !== "granted") return null;
+    const read = navigator.serviceWorker.getRegistration("/").then((reg) => reg?.pushManager.getSubscription() ?? null);
+    const sub = await Promise.race([read, new Promise<null>((r) => setTimeout(() => r(null), 800))]);
+    return sub?.endpoint ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function save(sub: PushSubscription) {
   await fetch("/api/push/subscribe", {
     method: "POST",

@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Home, Loader2, LogOut } from "lucide-react";
 import { logoutAndClear } from "@/stores/app-store";
-import { logoutAction } from "@/server/actions/auth";
 import { SigningOutOverlay } from "@/components/ui/signing-out-overlay";
 import { cn } from "@/lib/utils";
 
@@ -30,10 +29,8 @@ export function AutoLeave({ mode, home, seconds = 5 }: { mode: "signout" | "home
       router.replace(home);
       return;
     }
-    try {
-      await logoutAndClear(logoutAction);
-    } catch {
-      // A failed sign-out: let them press the button again
+    // A failed sign-out (the message shows): let them press the button again
+    if (!(await logoutAndClear())) {
       done.current = false;
       setLeaving(false);
     }

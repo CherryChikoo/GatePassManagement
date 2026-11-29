@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Loader2, LogOut } from "lucide-react";
 import { logoutAndClear } from "@/stores/app-store";
-import { logoutAction } from "@/server/actions/auth";
 import { SigningOutOverlay } from "@/components/ui/signing-out-overlay";
 
 /** Standalone sign-out button (e.g. on the Access Denied page) with a loading state. */
@@ -18,11 +17,7 @@ export function SignOutButton({ className }: { className?: string }) {
         aria-busy={pending}
         onClick={async () => {
           setPending(true);
-          try {
-            await logoutAndClear(logoutAction);
-          } catch {
-            setPending(false);
-          }
+          if (!(await logoutAndClear())) setPending(false);
         }}
         className={className}
       >

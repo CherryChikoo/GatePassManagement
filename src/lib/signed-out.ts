@@ -30,14 +30,175 @@ export function undoHideScreenForSignOut() {
   } catch {}
 }
 
-/** Clears this device's login cookies (this device only), then the sign-in page */
-export function signOutNow(reason: SignOutReason) {
-  fetch("/api/auth/logout", { method: "POST", credentials: "include", signal: timeoutSignal(5_000) })
-    .then((res) => {
-      if (res.ok) hideScreenForSignOut();
-    })
-    .catch(() => {})
-    .finally(() => window.location.replace(`/login?${reason}=1`));
+// ─── One sign-out routine for every caller ─────────────────────────────────
+
+let loggingOut = false;
+/** True from the moment a sign-out starts until it fails: background requests stand still meanwhile */
+export function isLoggingOut() {
+  return loggingOut;
+}
+
+/** Requests of the portal's own that can be cancelled when a sign-out starts (see trackedSignal) */
+const tracked = new Set<AbortController>();
+
+/** Like timeoutSignal, but also cancelled when a sign-out starts (so no answer can renew the login) */
+export function trackedSignal(ms: number): AbortSignal {
+  const c = new AbortController();
+  const id = setTimeout(() => {
+    try {
+      c.abort(new DOMException("The operation timed out.", "TimeoutError"));
+    } catch {
+      c.abort();
+    }
+  }, ms);
+  tracked.add(c);
+  c.signal.addEventListener("abort", () => {
+    clearTimeout(id);
+    tracked.delete(c);
+  });
+  return c.signal;
+}
+
+function abortTracked() {
+  for (const c of [...tracked]) {
+    try {
+      c.abort();
+    } catch {}
+  }
+  tracked.clear();
+}
+
+export const SIGN_OUT_FAILED_MESSAGE = "Could not sign out. Check the connection and try again.";
+
+let signOutInFlight: Promise<boolean> | null = null;
+
+async function postLogout(pushEndpoint: string | null): Promise<boolean> {
+  // Twice at most: a plain request with its own timeout (no server-action fallback)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pushEndpoint }),
+        signal: timeoutSignal(8_000),
+      });
+      if (res.ok) return true;
+    } catch {}
+  }
+  return false;
+}
+
+/**
+ * Signs this device out. Every caller (Log out buttons, the idle notice, an ended login, the
+ * access-denied timer) shares one run: a double press or a timer plus a press cannot clash.
+ * Nothing on screen changes until the server says the login is cleared; on failure the screen
+ * stays as it was and a message says so. Resolves true once the sign-out is done (the page is
+ * then on its way to the sign-in page).
+ */
+export function signOutEverywhere(to = "/login"): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  signOutInFlight ??= (async () => {
+    // Stand still first: no background sync, no new requests, cancel the ones running — a
+    // request still in flight could otherwise renew the login while it is being cleared
+    loggingOut = true;
+    const store = await import("@/stores/app-store");
+    store.prepareForSignOut();
+    abortTracked();
+    // This device's phone alerts are removed on the server with the logout (never waited for long)
+    let endpoint: string | null = null;
+    try {
+      const push = await import("@/lib/push/client");
+      endpoint = await push.currentPushEndpoint();
+    } catch {}
+    const ok = await postLogout(endpoint);
+    if (!ok) {
+      loggingOut = false;
+      open = false;
+      undoHideScreenForSignOut();
+      store.resumeAfterFailedSignOut();
+      const { showToast } = await import("@/lib/toast");
+      showToast({ id: "sign-out-failed", message: SIGN_OUT_FAILED_MESSAGE, tone: "error", durationMs: 8_000 });
+      return false;
+    }
+    // Next sign-in starts a new inactivity clock
+    resetActivity();
+    // Blank the screen first: a Back / swipe snapshot of it shows nothing
+    hideScreenForSignOut();
+    store.broadcastSessionEvent("logout");
+    store.useAppStore.getState().reset();
+    // Replace (not push) so Back/swipe cannot return to the signed-in screens
+    window.location.replace(to);
+    return true;
+  })().finally(() => {
+    signOutInFlight = null;
+  });
+  return signOutInFlight;
+}
+
+/** Signs out for a reason (login ended / idle); navigates only after the server confirmed */
+export function signOutNow(reason: SignOutReason): Promise<boolean> {
+  return signOutEverywhere(`/login?${reason}=1`);
+}
+
+// ─── Screens that must never be reloaded (a student / faculty pass waiting or showing its QR) ───
+
+let passScreenBusy = 0;
+/** The pass screen is in PENDING or QR_CODE: no automatic reload while true (returns the release function) */
+export function holdPassScreen(): () => void {
+  passScreenBusy++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    passScreenBusy = Math.max(0, passScreenBusy - 1);
+  };
+}
+export function isPassScreenHeld() {
+  return passScreenBusy > 0;
+}
+
+// ─── A refused request: renew the login first, then retry once ──────────────
+
+let renewing: Promise<boolean> | null = null;
+/**
+ * One cheap GET the proxy covers: it renews the login cookie when it is due (the hourly renewal
+ * can race across server instances, so a request made a moment earlier may have been refused).
+ * Shared by every caller at the same time. True = the login is accepted now.
+ */
+export function renewLogin(): Promise<boolean> {
+  renewing ??= fetch("/api/auth/ping", { credentials: "include", cache: "no-store", signal: timeoutSignal(8_000) })
+    .then((res) => res.ok)
+    .catch(() => false)
+    .finally(() => {
+      renewing = null;
+    });
+  return renewing;
+}
+
+/**
+ * Called after a 401. Renews the login and waits about 3 s in all, then says whether to retry
+ * the original call (always once; a second 401 goes to goToSignIn).
+ */
+export async function recoverFromUnauthorized(): Promise<void> {
+  await Promise.all([renewLogin(), new Promise((r) => setTimeout(r, 3_000))]);
+}
+
+let quietTimer: ReturnType<typeof setTimeout> | null = null;
+let quietTries = 0;
+/** On the pass screen (QR / waiting): never reload or sign out — keep asking quietly for the login */
+function renewQuietly() {
+  if (quietTimer) return;
+  const wait = Math.min(60_000, 10_000 * 2 ** Math.min(quietTries, 3));
+  quietTries++;
+  quietTimer = setTimeout(async () => {
+    quietTimer = null;
+    if (isLoggingOut()) return;
+    const ok = await renewLogin();
+    if (ok) quietTries = 0;
+    else if (isPassScreenHeld()) renewQuietly();
+    else goToSignIn("ended");
+  }, wait);
 }
 
 /** "Stay signed in" on the notice */
@@ -51,7 +212,12 @@ export function staySignedIn() {
  * idle: no use for a long time — "Are you there?", then signed out.
  */
 export function goToSignIn(reason: SignOutReason = "ended") {
-  if (typeof window === "undefined" || open || window.location.pathname === "/login") return;
+  if (typeof window === "undefined" || open || loggingOut || window.location.pathname === "/login") return;
+  // The pass screen (QR / waiting) is never reloaded or signed out by a refused request
+  if (reason === "ended" && isPassScreenHeld()) {
+    renewQuietly();
+    return;
+  }
   // A refused request (often right after the laptop wakes, while the login is being renewed by
   // another request) never signs out at once: the page reloads with the newest login and the
   // server decides — it sends a really ended login to the sign-in page itself. Only a second
@@ -72,7 +238,7 @@ export function goToSignIn(reason: SignOutReason = "ended") {
   }
   open = true;
   if (reason === "ended") {
-    signOutNow(reason);
+    void signOutNow(reason);
     return;
   }
   window.dispatchEvent(new CustomEvent<SignOutReason>(SIGN_OUT_EVENT, { detail: reason }));

@@ -5,6 +5,7 @@ import "./globals.css";
 import '@/lib/config/validate-env';
 import { VersionWatcher } from "@/components/providers/version-watcher";
 import { SignOutNotice } from "@/components/providers/sign-out-notice";
+import { AppToast } from "@/components/providers/app-toast";
 
 // Font files are kept in the app (src/app/fonts), so the build never depends on
 // downloading them from Google — a failed download there once broke a deployment.
@@ -73,6 +74,7 @@ export default function RootLayout({
         <NextTopLoader color="#f2492f" showSpinner={false} />
         <VersionWatcher />
         <SignOutNotice />
+        <AppToast />
         {children}
       </body>
     </html>

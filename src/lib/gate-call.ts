@@ -14,13 +14,14 @@
 import type { GateFunctions } from "@/app/api/gate/route";
 import type { ListFunctions } from "@/app/api/lists/route";
 import { encodeGateArgs } from "@/lib/gate-wire";
-import { goToSignIn } from "@/lib/signed-out";
-import { timeoutSignal } from "@/lib/timeout-signal";
+import { goToSignIn, isLoggingOut, recoverFromUnauthorized, trackedSignal } from "@/lib/signed-out";
 
 type Fn = keyof GateFunctions;
 type Result<K extends Fn> = Awaited<ReturnType<GateFunctions[K]>>;
 
 async function post(url: string, fn: string, args: readonly unknown[], timeoutMs: number, again = true): Promise<unknown> {
+  // Signing out: nothing new is sent (an answer could renew the login being cleared)
+  if (isLoggingOut()) throw new Error("Signing out…");
   let res: Response;
   try {
     res = await fetch(url, {
@@ -29,7 +30,7 @@ async function post(url: string, fn: string, args: readonly unknown[], timeoutMs
       headers: { "Content-Type": "application/json" },
       // Optional arguments left out stay "left out" on the server (see gate-wire.ts)
       body: JSON.stringify({ fn, args: encodeGateArgs(args) }),
-      signal: timeoutSignal(timeoutMs),
+      signal: trackedSignal(timeoutMs),
     });
   } catch (err: any) {
     if (err?.name === "TimeoutError" || err?.name === "AbortError") {
@@ -52,9 +53,11 @@ async function post(url: string, fn: string, args: readonly unknown[], timeoutMs
     else throw new Error("Something went wrong. Please try again.");
   }
   if (res.status === 401) {
-    // Often a login renewed by another request a moment ago: once more, then the sign-in page
+    // Often the hourly renewal racing another request: renew the login (one cheap GET), then send
+    // this call once more after about 3 s; only a second refusal goes on to the sign-in page
+    // (which never reloads or signs out the pass screen while its QR / waiting view is up)
     if (again) {
-      await new Promise((r) => setTimeout(r, 1500));
+      await recoverFromUnauthorized();
       return post(url, fn, args, timeoutMs, false);
     }
     goToSignIn();

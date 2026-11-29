@@ -27,6 +27,13 @@ export const AUTH_GRACE_HEADER = "x-auth-grace";
  */
 export const AUTH_CHECKED_HEADER = "x-auth-checked";
 
+/**
+ * Set by /api/auth/logout for about a minute. While it is present the proxy treats every
+ * request as signed out, never writes refreshed login cookies, and removes any login cookie
+ * a request still in flight at logout time put back. /api/auth/login clears it.
+ */
+export const LOGGED_OUT_COOKIE = "gp_logged_out";
+
 type VerifiedUser = { id: string; email: string };
 
 // Short-lived cache of VERIFIED sessions, keyed by the exact auth cookie value.
@@ -203,6 +210,29 @@ export async function updateSession(request: NextRequest) {
   }
 
   const isPublic = isPublicPath(pathname);
+
+  // Just signed out on this device: signed out for every request, whatever cookies are still there
+  if (pathname !== "/api/auth/login" && pathname !== "/api/auth/callback" && request.cookies.get(LOGGED_OUT_COOKIE)?.value === "1") {
+    const clearLogin = (res: NextResponse) => {
+      for (const c of request.cookies.getAll()) {
+        if (c.name.startsWith("sb-") && c.name.includes("auth-token")) res.cookies.set(c.name, "", { path: "/", maxAge: 0 });
+      }
+      return res;
+    };
+    if (!isPublic) {
+      if (pathname.startsWith("/api/")) return clearLogin(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      url.search = "";
+      return clearLogin(NextResponse.redirect(url));
+    }
+    const headers = new Headers(request.headers);
+    headers.delete(USER_ID_HEADER);
+    headers.delete(USER_EMAIL_HEADER);
+    headers.delete(AUTH_GRACE_HEADER);
+    headers.set(AUTH_CHECKED_HEADER, "1");
+    return clearLogin(NextResponse.next({ request: { headers } }));
+  }
 
   const authCookieKey = request.cookies
     .getAll()

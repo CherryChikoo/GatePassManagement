@@ -1,8 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { goToSignIn, resetActivity, hideScreenForSignOut } from "@/lib/signed-out";
-import { timeoutSignal } from "@/lib/timeout-signal";
+import { goToSignIn, isLoggingOut, isPassScreenHeld, recoverFromUnauthorized, signOutEverywhere, trackedSignal } from "@/lib/signed-out";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -41,8 +40,10 @@ interface AppActions {
    * Background refresh — silent, no loading state. force=true bypasses the
    * throttle (after a save). full=true also reloads the people directories
    * (after adding / changing users); otherwise they come at most every 30 min.
+   * since = when the thing that asked for this happened: a request already running that
+   * started after that moment is joined instead of asking again.
    */
-  refresh: (force?: boolean, full?: boolean) => Promise<void>;
+  refresh: (force?: boolean, full?: boolean, since?: number) => Promise<void>;
   /** Set a single data key */
   setData: (key: string, value: any) => void;
   /** Immutably update a single data key */
@@ -87,14 +88,16 @@ if (typeof window !== "undefined") {
 
 class SessionExpiredError extends Error {}
 
-async function fetchPreload(light = false): Promise<StoreData> {
+async function fetchPreload(light = false, retried = false): Promise<StoreData> {
+  // Signing out: nothing new is asked for (an answer could renew the login being cleared)
+  if (isLoggingOut()) throw new Error("Signing out");
   let res: Response;
   try {
     res = await fetch(light ? "/api/data/preload?light=1" : "/api/data/preload", {
       credentials: "include",
       cache: "no-store",
       // Never waits forever (e.g. after the portal sat idle): the screen offers Retry
-      signal: timeoutSignal(20_000),
+      signal: trackedSignal(20_000),
     });
   } catch (err: any) {
     throw new Error(
@@ -103,7 +106,14 @@ async function fetchPreload(light = false): Promise<StoreData> {
         : "No internet connection. Check the network and retry."
     );
   }
-  if (res.status === 401) throw new SessionExpiredError("Session expired");
+  if (res.status === 401) {
+    // Often the hourly renewal racing another request: renew the login, then ask once more
+    if (!retried) {
+      await recoverFromUnauthorized();
+      return fetchPreload(light, true);
+    }
+    throw new SessionExpiredError("Session expired");
+  }
   if (!res.ok) {
     throw new Error(res.status >= 500 ? "Server error while loading data. Retrying…" : `Failed to load data (${res.status})`);
   }
@@ -148,7 +158,8 @@ export function hardNavigate(path: string) {
 }
 
 function handleSessionExpired() {
-  stopBackgroundSync();
+  // The pass screen (QR / waiting) keeps syncing quietly; everyone else stops
+  if (!isPassScreenHeld()) stopBackgroundSync();
   // A clear message with a 5-second countdown, then signed out and the sign-in page
   goToSignIn();
 }
@@ -216,6 +227,10 @@ let forcedFollowUp: Promise<void> | null = null;
  * forced refresh the screen asks for after its save brings the new data.
  */
 let localChangeNo = 0;
+/** When the last local change was made */
+let localChangeAt = 0;
+/** When the running preload request started */
+let refreshStartedAt = 0;
 let visibilityHandler: (() => void) | null = null;
 
 function startBackgroundSync(refresh: (force?: boolean) => Promise<void>) {
@@ -237,6 +252,17 @@ function startBackgroundSync(refresh: (force?: boolean) => Promise<void>) {
   if (typeof document !== 'undefined') {
     document.addEventListener("visibilitychange", visibilityHandler);
   }
+}
+
+/** A sign-out is starting: the periodic sync and tab-return refresh stop */
+export function prepareForSignOut() {
+  stopBackgroundSync();
+}
+
+/** The sign-out failed and the person stays signed in: the sync starts again */
+export function resumeAfterFailedSignOut() {
+  const state = useAppStore.getState();
+  if (state.user) startBackgroundSync(state.refresh);
 }
 
 function stopBackgroundSync() {
@@ -309,9 +335,10 @@ export const useAppStore = create<AppStore>()(
         }
       },
 
-      refresh: async (force = false, full = false) => {
+      refresh: async (force = false, full = false, since?: number) => {
         const state = get();
-        if (!state.user) return;
+        if (!state.user || isLoggingOut()) return;
+        const askedAt = Date.now();
 
         // Throttle rapid refreshes (e.g. tab spam) unless explicitly forced
         if (!force && Date.now() - state.lastSyncAt < THROTTLE_MS) {
@@ -320,12 +347,15 @@ export const useAppStore = create<AppStore>()(
         if (refreshInFlight) {
           // Not forced (poll, tab return): share the running request.
           if (!force) return refreshInFlight;
+          // Forced because of something that happened before the running request began: it already
+          // carries that (one preload, not two in a row)
+          if (since !== undefined && refreshStartedAt >= since) return refreshInFlight;
           // Forced (after a save): the running request may have left before the
           // save reached the database, so ask again once it is done (one follow-up
           // for any number of saves meanwhile).
           forcedFollowUp ??= refreshInFlight.then(() => {
             forcedFollowUp = null;
-            return get().refresh(true, full);
+            return get().refresh(true, full, askedAt);
           });
           return forcedFollowUp;
         }
@@ -333,7 +363,11 @@ export const useAppStore = create<AppStore>()(
         const startedAt = localChangeNo;
         // Light unless asked for, or the directories are due (or never loaded)
         const light = !full && state.isInitialized && Date.now() - lastFullAt < FULL_RELOAD_MS;
-        refreshInFlight = (async () => {
+        refreshStartedAt = Date.now();
+        // The answer was older than a change made on screen: asked again once, and this call
+        // resolves only after that newer answer is in (callers need not wait a fixed time)
+        let again = false;
+        const running = (async () => {
         try {
           const preloadData = await fetchPreload(light);
           // Another tab signed in as a different user → this tab must not show the old screens
@@ -344,8 +378,7 @@ export const useAppStore = create<AppStore>()(
           // Changed on screen while this was loading: this answer is older than
           // that change (the follow-up refresh brings the up-to-date data)
           if (localChangeNo !== startedAt) {
-            // Asked again once this one is done (the newer answer is needed, e.g. a pass just approved)
-            setTimeout(() => void get().refresh(true, full), 0);
+            again = true;
             return;
           }
           if (!light) lastFullAt = Date.now();
@@ -357,6 +390,7 @@ export const useAppStore = create<AppStore>()(
             error: null,
           });
         } catch (err: any) {
+          if (isLoggingOut()) return;
           if (err instanceof SessionExpiredError) {
             handleSessionExpired();
             return;
@@ -367,11 +401,13 @@ export const useAppStore = create<AppStore>()(
         })().finally(() => {
           refreshInFlight = null;
         });
-        return refreshInFlight;
+        refreshInFlight = running;
+        return running.then(() => (again ? get().refresh(true, full, localChangeAt) : undefined));
       },
 
       setData: (key, value) => {
         localChangeNo++;
+        localChangeAt = Date.now();
         set((state) => ({
           data: { ...state.data, [key]: value },
         }));
@@ -379,6 +415,7 @@ export const useAppStore = create<AppStore>()(
 
       updateData: (key, updater) => {
         localChangeNo++;
+        localChangeAt = Date.now();
         set((state) => ({
           data: { ...state.data, [key]: updater(state.data[key]) },
         }));
@@ -403,25 +440,11 @@ export const useAppStore = create<AppStore>()(
 );
 
 /**
- * Logs the user out: clears all cached client data first (so nothing from this
- * session remains in memory or storage), then ends the server session.
+ * Logs the user out (the shared routine in src/lib/signed-out.ts: one run at a time, nothing on
+ * screen changes until the server confirms, a clear message when it fails). Resolves true when
+ * signed out (the page is then leaving for the sign-in page) and false when it failed — the
+ * caller then lets the person press the button again.
  */
-export async function logoutAndClear(logout: () => Promise<unknown>) {
-  useAppStore.getState().reset();
-  // Next sign-in starts a new inactivity clock
-  resetActivity();
-  // Sign out through POST /api/auth/logout: a plain request that never waits
-  // behind another server action and whose cookie clearing can't be undone by
-  // a session refresh. The server action `logout` is only the fallback.
-  let ok = false;
-  try {
-    const res = await fetch("/api/auth/logout", { method: "POST", credentials: "include", signal: timeoutSignal(4_000) });
-    ok = res.ok;
-  } catch {}
-  if (!ok) await logout(); // throws on failure → caller re-enables the button
-  broadcastSessionEvent("logout");
-  // Blank the screen first: a Back / swipe snapshot of it shows nothing
-  hideScreenForSignOut();
-  // Replace (not push) so Back/swipe cannot return to the signed-in screens
-  hardNavigate("/login");
+export function logoutAndClear(): Promise<boolean> {
+  return signOutEverywhere();
 }
