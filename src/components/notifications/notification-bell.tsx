@@ -38,6 +38,78 @@ function ago(iso: string, now: number) {
  * a short on-screen alert when a new Important / Urgent one arrives while the
  * portal is open. Updates on the person's live "notify" ping — never polled.
  */
+/** Notifications shown at a time in the bell */
+const PAGE = 8;
+
+/**
+ * A row that can be swiped left or right (finger, or mouse drag) to remove it:
+ * past a short distance it slides out and calls onGone; otherwise it springs
+ * back. A swipe never counts as a tap. Up/down still scrolls the list.
+ */
+function SwipeAway({ children, onGone }: { children: React.ReactNode; onGone: () => void }) {
+  const [dx, setDx] = useState(0);
+  const [leaving, setLeaving] = useState<0 | 1 | -1>(0);
+  const start = useRef<{ x: number; y: number; id: number } | null>(null);
+  const moved = useRef(false);
+  const goneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (goneTimer.current) clearTimeout(goneTimer.current);
+  }, []);
+  return (
+    <li
+      className="relative overflow-hidden"
+      style={{ touchAction: "pan-y" }}
+      onPointerDown={(e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        moved.current = false;
+      }}
+      onPointerMove={(e) => {
+        const st = start.current;
+        if (!st || st.id !== e.pointerId || leaving) return;
+        const x = e.clientX - st.x;
+        if (!moved.current) {
+          // A sideways move starts the swipe; an up/down one is a scroll
+          if (Math.abs(x) < 8 || Math.abs(x) < Math.abs(e.clientY - st.y)) return;
+          moved.current = true;
+          (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+        }
+        setDx(x);
+      }}
+      onPointerUp={(e) => {
+        const st = start.current;
+        start.current = null;
+        if (!st || !moved.current) return;
+        const w = (e.currentTarget as HTMLElement).offsetWidth || 320;
+        if (Math.abs(dx) > Math.min(110, w * 0.3)) {
+          const dir = dx > 0 ? 1 : -1;
+          setLeaving(dir);
+          goneTimer.current = setTimeout(onGone, 220);
+        } else setDx(0);
+      }}
+      onPointerCancel={() => {
+        start.current = null;
+        setDx(0);
+      }}
+      onClickCapture={(e) => {
+        // The end of a swipe is not a tap on the notification
+        if (moved.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          moved.current = false;
+        }
+      }}
+    >
+      <div
+        className={cn("bg-white", dx === 0 && !leaving && "transition-transform duration-200 ease-out", leaving && "transition-[transform,opacity] duration-200 ease-in")}
+        style={{ transform: leaving ? `translateX(${leaving * 110}%)` : `translateX(${dx}px)`, opacity: leaving ? 0 : 1 - Math.min(0.6, Math.abs(dx) / 400) }}
+      >
+        {children}
+      </div>
+    </li>
+  );
+}
+
 export function NotificationBell({ showTest = true }: { showTest?: boolean } = {}) {
   const t = useT();
   const router = useRouter();
@@ -50,6 +122,8 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
   const btnRef = useRef<HTMLButtonElement>(null);
   const push = usePush();
   const [testState, setTestState] = useState<"idle" | "sending" | "sent">("idle");
+  // A few at a time; "Show more" adds the next ones
+  const [visible, setVisible] = useState(PAGE);
   // Phone notifications already allowed on this device: kept saved for whoever is signed in now
   useEffect(() => {
     void syncPush();
@@ -136,6 +210,18 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
     }).catch(() => {});
   };
 
+  /** Swiped away: out of the list now, and for good on the server */
+  const dismiss = (n: Note) => {
+    setItems((list) => list.filter((x) => x.id !== n.id));
+    if (!n.readAt) setUnread((u) => Math.max(0, u - 1));
+    void fetch("/api/notifications", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dismiss: [n.id] }),
+    }).catch(() => {});
+  };
+
   const openNote = (n: Note) => {
     if (!n.readAt) void markRead({ ids: [n.id] });
     setOpen(false);
@@ -151,6 +237,7 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
         onClick={() => {
           setOpen((o) => !o);
           setNow(Date.now());
+          setVisible(PAGE);
         }}
         aria-label={unread ? `${t("Notifications")} (${unread})` : t("Notifications")}
         aria-expanded={open}
@@ -173,7 +260,7 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
             ref={panelRef}
             role="dialog"
             aria-label={t("Notifications")}
-            className="fixed inset-x-3 top-[4.75rem] z-[70] flex max-h-[min(60dvh,460px)] flex-col overflow-hidden rounded-3xl border border-zinc-800/80 bg-white shadow-[0_24px_60px_-20px_rgba(16,24,40,0.35)] animate-scale-in sm:inset-x-auto sm:right-6 sm:max-h-[min(70vh,560px)] sm:w-[380px]"
+            className="fixed inset-x-3 top-[4.75rem] z-[70] flex max-h-[min(55dvh,420px)] flex-col overflow-hidden rounded-3xl border border-zinc-800/80 bg-white shadow-[0_24px_60px_-20px_rgba(16,24,40,0.35)] animate-scale-in sm:inset-x-auto sm:right-6 sm:max-h-[min(62vh,500px)] sm:w-[380px]"
           >
             <div className="flex items-center justify-between gap-3 border-b border-zinc-800/70 px-4 py-3">
               <h2 className="flex items-center gap-2 text-[15px] font-semibold text-zinc-100">
@@ -182,15 +269,25 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
                   <span className="rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-bold tabular-nums text-orange-600">{unread}</span>
                 )}
               </h2>
-              {unread > 0 && (
+              <span className="flex items-center gap-1">
+                {unread > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void markRead({ all: true })}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-orange-600 hover:bg-orange-500/10"
+                  >
+                    <CheckCheck className="h-3.5 w-3.5" /> {t("Mark all read")}
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => void markRead({ all: true })}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-orange-600 hover:bg-orange-500/10"
+                  onClick={() => setOpen(false)}
+                  aria-label={t("Close")}
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-950 hover:text-zinc-100"
                 >
-                  <CheckCheck className="h-3.5 w-3.5" /> {t("Mark all read")}
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </button>
-              )}
+              </span>
             </div>
             {push.state === "off" && (
               <div className="mx-3 mb-2 flex items-center gap-3 rounded-2xl border border-orange-500/20 bg-orange-500/[0.06] p-3">
@@ -218,11 +315,11 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
                 </div>
               ) : (
                 <ul className="divide-y divide-zinc-800/60">
-                  {items.map((n) => {
+                  {items.slice(0, visible).map((n) => {
                     const Icon = iconFor(n);
                     const unreadNote = !n.readAt;
                     return (
-                      <li key={n.id}>
+                      <SwipeAway key={n.id} onGone={() => dismiss(n)}>
                         <button
                           type="button"
                           onClick={() => openNote(n)}
@@ -248,10 +345,21 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
                           </span>
                           {unreadNote && <span className="h-2 w-2 shrink-0 rounded-full bg-orange-500" aria-label="Unread" />}
                         </button>
-                      </li>
+                      </SwipeAway>
                     );
                   })}
                 </ul>
+              )}
+              {items.length > visible && (
+                <div className="px-3 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setVisible((v) => v + PAGE)}
+                    className="flex h-10 w-full items-center justify-center rounded-full text-sm font-semibold text-orange-600 transition-colors hover:bg-orange-500/[0.06]"
+                  >
+                    {t("Show more")} · {items.length - visible}
+                  </button>
+                </div>
               )}
             </div>
             {/* Test (every login except Security): arrives in 5 s — in the bell, and on the device if the portal is closed */}
