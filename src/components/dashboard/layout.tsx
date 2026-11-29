@@ -781,11 +781,10 @@ export const deanNavItems: NavItem[] = [
 
 // Security Supervisor: view-only oversight (no approve / reject anywhere)
 /** Estate Manager / Civil Engineer: the books to verify, the bills, and settings */
-/** Civil Supervisor: simple bottom bar (Settings is the gear in the top bar) */
+/** Civil Supervisor: simple bottom bar — Home (with the registers) and Work vehicles; Settings is the gear in the top bar */
 export const civilSupervisorNavItems: NavItem[] = [
   { label: "Home", href: "/estate", icon: <Home className="h-5 w-5" /> },
   { label: "Work vehicles", href: "/estate/vehicles", icon: <Truck className="h-5 w-5" /> },
-  { label: "Registers", href: "/estate/registers", icon: <BookOpen className="h-5 w-5" /> },
 ];
 
 export const estateNavItems: NavItem[] = [

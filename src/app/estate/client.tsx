@@ -209,11 +209,12 @@ function SupervisorHome({ name }: { name: string }) {
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
       <GreetingHero name={name} />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      {/* Work vehicles: one big tile across the top */}
         <SectionTile
           href="/estate/vehicles"
           icon={<Truck />}
           title={t("Work vehicles")}
+          big
           lines={
             v
               ? [
@@ -224,13 +225,19 @@ function SupervisorHome({ name }: { name: string }) {
               : null
           }
         />
-        <SectionTile
-          href="/estate/registers"
-          icon={<BookOpen />}
-          title={t("Registers")}
-          lines={counts.data?.counts ? [toVerify > 0 ? { text: t("{count} to verify", { count: toVerify }), tone: "warn" as const } : { text: t("All verified"), tone: "ok" as const }] : null}
-        />
+      {/* The registers, right here */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <h2 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight text-zinc-100">
+          <BookOpen className="h-6 w-6 text-orange-500" aria-hidden="true" /> {t("Registers")}
+        </h2>
+        {counts.data?.counts &&
+          (toVerify > 0 ? (
+            <span className="inline-flex items-center rounded-full bg-amber-500/15 px-4 py-1.5 text-base font-semibold text-amber-800">{t("{count} to verify", { count: toVerify })}</span>
+          ) : (
+            <span className="inline-flex items-center rounded-full bg-zinc-950 px-4 py-1.5 text-base font-semibold text-zinc-300">{t("All verified")}</span>
+          ))}
       </div>
+      <EstateBookGrid data={counts.data} />
     </div>
   );
 }
@@ -240,17 +247,23 @@ function SectionTile({
   icon,
   title,
   lines,
+  big = false,
 }: {
   href: string;
   icon: React.ReactNode;
   title: string;
   lines: { text: string; tone: "main" | "warn" | "alert" | "ok" }[] | null;
+  /** Full width, larger */
+  big?: boolean;
 }) {
   return (
     <Link
       href={href}
       prefetch={true}
-      className="group flex min-h-[230px] flex-col gap-5 rounded-[28px] border border-zinc-800 bg-white p-6 shadow-card transition-transform duration-200 active:scale-[0.98] sm:p-7"
+      className={cn(
+        "group flex flex-col gap-5 rounded-[28px] border border-zinc-800 bg-white p-6 shadow-card transition-transform duration-200 active:scale-[0.99] sm:p-7",
+        big ? "min-h-[200px] border-orange-500/25 bg-gradient-to-br from-white to-[#fff4f0] sm:p-8" : "min-h-[230px]"
+      )}
     >
       <span className="flex items-start justify-between gap-3">
         <span className="icon-tile flex h-16 w-16 shrink-0 items-center justify-center rounded-3xl [&>svg]:h-8 [&>svg]:w-8">{icon}</span>
@@ -259,7 +272,7 @@ function SectionTile({
         </span>
       </span>
       <span className="mt-auto space-y-3">
-        <span className="block text-2xl font-semibold tracking-tight text-zinc-100 sm:text-3xl">{title}</span>
+        <span className={cn("block font-semibold tracking-tight text-zinc-100", big ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl")}>{title}</span>
         <span className="flex min-h-9 flex-wrap gap-2">
           {lines?.map((l) => (
             <span
