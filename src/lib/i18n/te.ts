@@ -2069,4 +2069,5 @@ export const te: Record<string, string> = {
   "Never started": "ఎప్పుడూ ప్రారంభించలేదు",
   "Work never started": "పని ఎప్పుడూ ప్రారంభించలేదు",
   "Choose a day": "రోజు ఎంచుకోండి",
+  "up to 5": "5 వరకు",
 };
