@@ -36,7 +36,7 @@ export async function getFacultyApproverOptions(user: {
   profileId: string;
 }): Promise<FacultyApproverOptions> {
   const deanRow = await prisma.profile.findFirst({
-    where: { role: "DEAN", active: true, id: { not: user.profileId } },
+    where: { role: "DEAN", active: true, id: { not: user.profileId }, faculty: { maxApprovals: { gt: 0 } } },
     orderBy: { createdAt: "asc" },
     select: { id: true, name: true, faculty: { select: { designation: true } } },
   });

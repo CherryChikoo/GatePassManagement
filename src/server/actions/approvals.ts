@@ -44,7 +44,7 @@ export async function handleApproval(
   }
 
   const scope = await getApprovableScope(user);
-  if (!scope) return { error: "Approver record not found" };
+  if (!scope) return { error: user.role === "DEAN" ? "You do not approve faculty passes" : "Approver record not found" };
 
   const permission = await prisma.permission.findFirst({
     where: { AND: [{ id: permissionId, status: "PENDING" }, scope.where] },

@@ -58,7 +58,7 @@ import { CIVIL_ENGINEER_LIVE, CIVIL_SUPERVISOR_LIVE } from "@/lib/registers/defi
 
 interface Props {
   user: { name: string; email: string; role: string };
-  initialUsers: { users: any[]; total: number };
+  initialUsers: { users: any[]; total: number; noDeanApproves?: boolean };
   faculty: any[];
   wardens: any[];
   gates: any[];
@@ -583,6 +583,9 @@ export function UserManagementClient({
 
         {success && (
           <Banner tone="success" onClose={() => setSuccess(null)}>{success}</Banner>
+        )}
+        {currentRole === "DEAN" && usersData.noDeanApproves && (
+          <Banner tone="warning" keep>No Dean approves faculty passes right now. Open a Dean, choose Edit, and turn on “Approves faculty passes”.</Banner>
         )}
         {pageError && (
           <Banner tone="error" onClose={() => setPageError(null)}>{pageError}</Banner>

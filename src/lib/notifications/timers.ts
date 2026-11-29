@@ -250,14 +250,14 @@ async function approverReminders(now: Date): Promise<NoteInput[]> {
   const [wardens, routed, hodsAndDeans] = await Promise.all([
     wardenIds.length ? prisma.warden.findMany({ where: { id: { in: wardenIds } }, select: { id: true, profile: { select: personSel } } }) : [],
     otherIds.length
-      ? prisma.profile.findMany({ where: { OR: [{ id: { in: otherIds } }, { faculty: { id: { in: otherIds } } }] }, select: { ...personSel, faculty: { select: { id: true } } } })
+      ? prisma.profile.findMany({ where: { OR: [{ id: { in: otherIds } }, { faculty: { id: { in: otherIds } } }] }, select: { ...personSel, faculty: { select: { id: true, maxApprovals: true } } } })
       : [],
     allDepts.length || needDean
       ? prisma.profile.findMany({
           where: {
             active: true,
             OR: [
-              ...(needDean ? [{ role: "DEAN" as const }] : []),
+              ...(needDean ? [{ role: "DEAN" as const, faculty: { maxApprovals: { gt: 0 } } }] : []),
               ...(allDepts.length ? [{ role: "FACULTY_ADMIN" as const, faculty: { department: { in: allDepts } } }] : []),
             ],
           },
@@ -281,7 +281,8 @@ async function approverReminders(now: Date): Promise<NoteInput[]> {
       if (w) people.set(w.id, w);
     } else {
       const a = routed.find((x) => x.id === r.approverId || x.faculty?.id === r.approverId);
-      if (a) people.set(a.id, a);
+      // A Dean who does not approve faculty passes is not reminded
+      if (a && !(a.role === "DEAN" && !((a.faculty?.maxApprovals ?? 0) > 0))) people.set(a.id, a);
     }
     const depts = deptsOf(r);
     for (const h of hodsAndDeans) {

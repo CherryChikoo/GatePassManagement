@@ -167,6 +167,7 @@ function EditForm({
             user.role === "DEAN" ? `Dean of ${get("deanOf").trim().replace(/^dean\s+of\s+/i, "")}` : get("designation"),
           hostelBlock: get("hostelBlock"),
           gateId: get("gateId"),
+          ...(user.role === "DEAN" ? { approvesFacultyPasses: formData.get("approvesFacultyPasses") === "on" } : {}),
           ...(user.role === "SECURITY" ? { isHeadSecurity: formData.get("isHeadSecurity") === "on" } : {}),
         });
       }
@@ -279,7 +280,16 @@ function EditForm({
           <Input label="Employee ID" name="employeeId" defaultValue={user.faculty?.employeeId || ""} className="font-mono" />
           {departmentSelect}
           {user.role === "DEAN" ? (
-            <DeanOfField id="edit-dean-of" defaultValue={(user.faculty?.designation || "").replace(/^dean(\s+of)?\s*/i, "")} />
+            <>
+              <DeanOfField id="edit-dean-of" defaultValue={(user.faculty?.designation || "").replace(/^dean(\s+of)?\s*/i, "")} />
+              <label className="flex items-start gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 px-4 py-3 cursor-pointer sm:col-span-2 hover:border-zinc-700 transition-colors">
+                <input type="checkbox" name="approvesFacultyPasses" defaultChecked={(user.faculty?.maxApprovals ?? 0) > 0} className="mt-0.5 h-4 w-4 accent-orange-500" />
+                <span>
+                  <span className="block text-sm font-medium text-zinc-200">Approves faculty passes</span>
+                  <span className="block text-xs text-zinc-500">Only one Dean can. Turning this on takes it away from the Dean who has it now; the other Deans can still view faculty passes.</span>
+                </span>
+              </label>
+            </>
           ) : (
             <Input
               label={user.role === "DIRECTOR" ? "Title *" : "Designation"}

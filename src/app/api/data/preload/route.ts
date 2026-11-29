@@ -1038,7 +1038,8 @@ async function preloadDean(profileId: string, light = false) {
         department: "All Departments",
         designation: "Dean",
         employeeId: `DEAN-${Date.now().toString().slice(-4)}`,
-        maxApprovals: 999,
+        // Approves faculty passes only when no other active Dean does (one approver; the Admin can switch it)
+        maxApprovals: (await prisma.faculty.count({ where: { maxApprovals: { gt: 0 }, profile: { role: "DEAN", active: true } } })) > 0 ? 0 : 999,
       },
       select: { id: true, department: true, designation: true, maxApprovals: true, employeeId: true },
     });
@@ -1089,9 +1090,10 @@ async function preloadDean(profileId: string, light = false) {
     prisma.movement.count({
       where: { type: "ENTRY", createdAt: { gte: today }, permission: deanScope },
     }),
-    prisma.permission.count({
-      where: { ...deanScope, status: "PENDING" },
-    }),
+    // Only the approving Dean (maxApprovals > 0) has anything waiting for a decision
+    faculty.maxApprovals > 0
+      ? prisma.permission.count({ where: { ...deanScope, status: "PENDING" } })
+      : Promise.resolve(0),
     // Faculty / HOD passes the Dean is responsible for (today only or pending)
     prisma.permission.findMany({
       where: {

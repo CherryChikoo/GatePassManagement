@@ -33,6 +33,8 @@ type ResultKey = "ALL" | "APPROVED" | "OUT" | "BACK" | "REJECTED" | "CANCELLED" 
 type View = "DECIDE" | "HISTORY";
 
 type Feed = {
+  /** false: a Dean who does not approve faculty passes (view only) */
+  canApprove?: boolean;
   rows?: any[];
   total?: number;
   page?: number;
@@ -62,7 +64,6 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
   }, []);
   const viewOnly = VIEW_ONLY.includes(role);
   const showWho = SEES_BOTH.includes(role);
-  const canBatch = BATCH_ROLES.includes(role);
 
   const [view, setView] = useState<View>(initialView === "history" ? "HISTORY" : "DECIDE");
   const [date, setDate] = useState<string>(initialDate === "all" ? "" : initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) ? initialDate : today);
@@ -106,6 +107,9 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
   const params = { view, who, type, result: view === "HISTORY" ? result : "ALL", date: view === "HISTORY" ? date : "", q, page };
   const list = usePagedList<Feed>("passes", params, () => callList("getPassesFeed", [params], 20_000), view === "HISTORY" ? ["requests", "gate"] : ["requests"]);
   const data = list.data;
+  // A Dean who does not approve faculty passes sees them but never gets buttons or select-all
+  const actRole = data?.canApprove === false ? "VIEWER" : role;
+  const canBatch = BATCH_ROLES.includes(actRole);
   const rows = useMemo(() => (data?.rows ?? NO_ROWS).filter((r: any) => !gone.has(r.id)), [data, gone]);
   const decideCount = Math.max(0, (data?.counts?.decide ?? 0) - (view === "DECIDE" ? gone.size : 0));
   const total = Math.max(0, (data?.total ?? 0) - (view === "DECIDE" ? gone.size : 0));
@@ -195,7 +199,7 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
   async function decideBatch(action: "APPROVE" | "REJECT", why?: string) {
     // Passes still with the mentor are skipped (the server refuses them too)
     const ids = Array.from(selected)
-      .filter((id) => canDecide(rows.find((r: any) => r.id === id), role))
+      .filter((id) => canDecide(rows.find((r: any) => r.id === id), actRole))
       .slice(0, 5);
     setBatchReject(false);
     setSelected(new Set());
@@ -234,7 +238,7 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
     });
   }
 
-  const selectable = view === "DECIDE" && canBatch ? rows.filter((r: any) => canDecide(r, role)) : NO_ROWS;
+  const selectable = view === "DECIDE" && canBatch ? rows.filter((r: any) => canDecide(r, actRole)) : NO_ROWS;
   function toggleAll() {
     setSelected(selected.size > 0 ? new Set() : new Set(selectable.slice(0, 5).map((r: any) => r.id)));
   }
@@ -246,7 +250,7 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
     : isWaitingMentor(open)
       ? t("With the mentor — {name}. You can decide after the mentor approves.", { name: open.mentor?.profile?.name || t("mentor") })
       : null;
-  const canDecideOpen = !!open && !openStale && view === "DECIDE" && canDecide(open, role);
+  const canDecideOpen = !!open && !openStale && view === "DECIDE" && canDecide(open, actRole);
 
   const yourLabel = viewOnly ? t("Pending") : t("To decide");
   const isScan = view === "HISTORY" && type === "SCAN";
@@ -441,7 +445,7 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
                   muted={view === "DECIDE" && isWaitingMentor(r)}
                   tag={view === "DECIDE" && r.mine ? t("Your mentee") : undefined}
                   onOpen={setOpenReq}
-                  select={view === "DECIDE" && canBatch && canDecide(r, role) ? { checked: selected.has(r.id), toggle: () => toggleSelect(r.id) } : undefined}
+                  select={view === "DECIDE" && canBatch && canDecide(r, actRole) ? { checked: selected.has(r.id), toggle: () => toggleSelect(r.id) } : undefined}
                 />
               )
             )}

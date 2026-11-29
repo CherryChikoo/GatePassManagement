@@ -32,6 +32,7 @@ import { getDepartmentVariants, listedDepartmentCode } from "@/lib/constants";
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { notifyApprovers } from "@/lib/realtime/notify";
+import { DEAN_APPROVES_WHERE } from "@/server/approvable-scope";
 import { studyProblem } from "@/server/actions/promotion";
 import { fillMovementPeople } from "@/lib/people";
 import { PARENT_FIELDS, PARENT_SELECT, cleanParentDetails, parentDetailsProblem } from "@/lib/students/parents";
@@ -295,7 +296,8 @@ export async function createUser(formData: FormData) {
             employeeId: (formData.get("employeeId") as string) || `DEAN-${Date.now().toString().slice(-4)}`,
             department: data.department || "All Departments",
             designation: deanOf ? deanTitle(deanOf) : "Dean",
-            maxApprovals: 999,
+            // Exactly one Dean approves faculty passes (the Admin picks): a new Dean only when nobody does yet
+            maxApprovals: (await prisma.faculty.count({ where: { ...DEAN_APPROVES_WHERE, profile: { role: "DEAN", active: true } } })) > 0 ? 0 : 999,
           },
         });
         break;
@@ -707,6 +709,7 @@ export async function getUsers(
             employeeId: true,
             department: true,
             designation: true,
+            maxApprovals: true,
             _count: { select: { assignedStudents: true } },
           },
         },
@@ -733,7 +736,12 @@ export async function getUsers(
     prisma.profile.count({ where }),
   ]);
 
-  const result = { users, total };
+  // The Dean tab warns when no active Dean approves faculty passes
+  const noDeanApproves =
+    roleFilter === "DEAN"
+      ? (await prisma.faculty.count({ where: { ...DEAN_APPROVES_WHERE, profile: { role: "DEAN", active: true } } })) === 0
+      : false;
+  const result = { users, total, noDeanApproves };
   return result;
 }
 
@@ -988,6 +996,13 @@ export async function updateUserDetails(profileId: string, rawData: Record<strin
         },
       })
     );
+  }
+  if (profile.role === "DEAN" && profile.faculty && typeof data.approvesFacultyPasses === "boolean") {
+    // ON: this Dean 999 and every other Dean 0 (one approver); OFF: 0. Same transaction as the rest.
+    if (data.approvesFacultyPasses) {
+      writes.push(prisma.faculty.updateMany({ where: { id: { not: profile.faculty.id }, profile: { role: "DEAN" } }, data: { maxApprovals: 0 } }));
+    }
+    writes.push(prisma.faculty.update({ where: { id: profile.faculty.id }, data: { maxApprovals: data.approvesFacultyPasses ? 999 : 0 } }));
   }
   if (["FACULTY", "FACULTY_ADMIN", "DIRECTOR", "DEAN"].includes(profile.role) && profile.faculty) {
     writes.push(

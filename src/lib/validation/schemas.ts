@@ -200,6 +200,8 @@ export const adminUserUpdateSchema = z.object({
   gateId: z.string().uuid().optional().nullable().or(z.literal("")),
   /** Security accounts only: Head Security can take staff attendance */
   isHeadSecurity: z.boolean().optional(),
+  /** Dean accounts only: the ONE Dean who approves faculty passes (maxApprovals 999; every other Dean 0) */
+  approvesFacultyPasses: z.boolean().optional(),
 });
 
 export const updateGateSchema = createGateSchema;

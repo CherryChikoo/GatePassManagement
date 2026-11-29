@@ -201,14 +201,14 @@ export function notifyApprovers(...permissionIds: string[]) {
             : null,
           // approverId is a profile id (HOD / Dean) or a faculty id, depending on the route
           r.approverType !== "WARDEN" && r.approverId
-            ? prisma.profile.findFirst({ where: { OR: [{ id: r.approverId }, { faculty: { id: r.approverId } }] }, select: profileSel })
+            ? prisma.profile.findFirst({ where: { OR: [{ id: r.approverId }, { faculty: { id: r.approverId } }] }, select: { ...profileSel, faculty: { select: { maxApprovals: true } } } })
             : null,
           hodDepts.length
             ? prisma.profile.findMany({
                 where: {
                   active: true,
                   OR: [
-                    ...(facultyDepts.length ? [{ role: "DEAN" as const }] : []),
+                    ...(facultyDepts.length ? [{ role: "DEAN" as const, faculty: { maxApprovals: { gt: 0 } } }] : []),
                     { role: "FACULTY_ADMIN" as const, faculty: { department: { in: hodDepts } } },
                   ],
                 },
@@ -218,6 +218,9 @@ export function notifyApprovers(...permissionIds: string[]) {
         ]);
         const people = new Map<string, Approver>();
         for (const p of [warden?.profile, approver, ...deansAndHods]) {
+          // A Dean who does not approve faculty passes is never alerted (maxApprovals 0)
+          const f = p && "faculty" in p ? (p as { faculty: { maxApprovals: number } | null }).faculty : undefined;
+          if (p && p.role === "DEAN" && f !== undefined && !(f && f.maxApprovals > 0)) continue;
           if (p) people.set(p.userId, { userId: p.userId, profileId: p.id, role: p.role });
         }
         // Never told about their own pass (an HOD asking for leave)

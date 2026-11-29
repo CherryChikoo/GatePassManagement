@@ -4,6 +4,15 @@ import type { AuthUser } from "@/lib/auth/helpers";
 import { getDepartmentVariants } from "@/lib/constants";
 
 /**
+ * ONE rule for "this Dean approves faculty passes": the Dean's Faculty record has
+ * maxApprovals > 0 (the Admin switches exactly one Dean on: 999, all others 0).
+ * No separate column. A Dean without it can still VIEW faculty passes.
+ */
+export const DEAN_APPROVES_WHERE = { maxApprovals: { gt: 0 } } as const;
+export const deanCanApprove = (faculty: { maxApprovals: number | null } | null | undefined): boolean =>
+  !!faculty && (faculty.maxApprovals ?? 0) > 0;
+
+/**
  * Builds the Prisma filter for PENDING permissions the given approver may act on.
  * Returns null when the user has no approver record.
  */
@@ -51,8 +60,9 @@ export async function getApprovableScope(user: AuthUser): Promise<{
       };
     }
     case "DEAN": {
-      const faculty = await prisma.faculty.findUnique({ where: { profileId: user.profileId }, select: { id: true } });
-      if (!faculty) return null;
+      const faculty = await prisma.faculty.findUnique({ where: { profileId: user.profileId }, select: { id: true, maxApprovals: true } });
+      // A Dean who is not the approving Dean decides nothing (viewing is unaffected: see passes-feed historyScope)
+      if (!faculty || !deanCanApprove(faculty)) return null;
       // The Dean acts on faculty / HOD passes routed to the Dean, and on passes
       // where the faculty member asked for BOTH HOD and Dean (never students,
       // never their own). Legacy passes routed to the Director are handled here too.

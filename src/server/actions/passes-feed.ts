@@ -73,9 +73,9 @@ async function historyScope(user: AuthUser): Promise<Scope> {
 }
 
 /** "n to decide" filters of one login (null: view only, every pending pass) */
-async function decideScope(user: AuthUser): Promise<{ approvable: Prisma.PermissionWhereInput | null; mentorOnly: boolean; dual: Prisma.PermissionWhereInput }> {
+async function decideScope(user: AuthUser): Promise<{ approvable: Prisma.PermissionWhereInput | null; mentorOnly: boolean; dual: Prisma.PermissionWhereInput; canApprove: boolean }> {
   const none: Prisma.PermissionWhereInput = {};
-  if (user.role === "FACULTY") return { approvable: null, mentorOnly: true, dual: none };
+  if (user.role === "FACULTY") return { approvable: null, mentorOnly: true, dual: none, canApprove: false };
   if (user.role === "WARDEN" || user.role === "FACULTY_ADMIN" || user.role === "DEAN") {
     const scope = await getApprovableScope(user);
     // No approver record: nothing to decide
@@ -87,9 +87,9 @@ async function decideScope(user: AuthUser): Promise<{ approvable: Prisma.Permiss
         : user.role === "FACULTY_ADMIN"
           ? { NOT: { approvalMode: "BOTH", hodApprovedAt: { not: null } } }
           : none;
-    return { approvable: where, mentorOnly: false, dual };
+    return { approvable: where, mentorOnly: false, dual, canApprove: !!scope };
   }
-  return { approvable: null, mentorOnly: false, dual: none };
+  return { approvable: null, mentorOnly: false, dual: none, canApprove: false };
 }
 
 const PASS_SELECT = {
@@ -264,6 +264,7 @@ export async function getPassesFeed(params?: PassesFeedParams) {
     const decideCount = badge ?? first;
     return {
       view,
+      canApprove: decide.canApprove,
       rows: rows.map((r) => shapePass(r, user)),
       total,
       page: current,
@@ -327,6 +328,7 @@ export async function getPassesFeed(params?: PassesFeedParams) {
       : [];
     return {
       view,
+      canApprove: decide.canApprove,
       rows: rows.map((m) => ({ ...m, scan: true as const })),
       total,
       page: current,
@@ -364,6 +366,7 @@ export async function getPassesFeed(params?: PassesFeedParams) {
     : [];
   return {
     view,
+    canApprove: decide.canApprove,
     rows: rows.map((r) => shapePass(r, user)),
     total,
     page: current,
