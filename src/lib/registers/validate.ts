@@ -586,8 +586,9 @@ export async function validateAdminEdit(
   for (const g of def.groups ?? []) {
     const list = Array.isArray(groups[g.key]) ? (groups[g.key] as unknown[]) : [];
     const rows: Record<string, FieldValue>[] = [];
-    for (const item of list) {
-      const raw = asRecord(item);
+    const currentRows = Array.isArray(current[g.key]) ? (current[g.key] as unknown[]) : [];
+    for (let idx = 0; idx < list.length; idx++) {
+      const raw = asRecord(list[idx]);
       if (g.fields.every((f) => isBlank(raw[f.key]))) continue;
       const row: Record<string, FieldValue> = {};
       for (const f of g.fields) {
@@ -598,12 +599,24 @@ export async function validateAdminEdit(
         }
         row[f.key] = res.value;
       }
+      // Coolie trip history (re-entries, who marked In/Out) is not editable here: keep it for the same coolie
+      if (isCoolieBook(def.key)) {
+        const old = asRecord(currentRows[idx]);
+        if (String(old.no ?? "") === String(row.no ?? "") && String(old.name ?? "") === String(row.name ?? "")) {
+          for (const k of ["trips", "final", "inBy", "outBy", "outRemark"]) {
+            if (old[k] === undefined || old[k] === null) continue;
+            const declared = g.fields.some((f) => f.key === k);
+            if (declared ? raw[k] === undefined : row[k] === undefined) row[k] = old[k] as FieldValue;
+          }
+        }
+      }
       rows.push(row);
     }
     const limit = g.max ?? HARD_GROUP_LIMIT;
     if (rows.length > limit) return { error: `At most ${limit} ${g.label.toLowerCase()} per record` };
     data[g.key] = rows;
   }
+  if (isCoolieBook(def.key) && current.reentry === true) data.reentry = true;
 
   if (isCoolieBook(def.key)) {
     const total = typeof data.totalWorkers === "number" ? data.totalWorkers : null;
