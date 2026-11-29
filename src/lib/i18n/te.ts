@@ -2042,4 +2042,8 @@ export const te: Record<string, string> = {
   "Type a roll number (even last digits) or any part of the name": "రోల్ నంబర్ (చివరి అంకెలైనా) లేదా పేరులో కొంత భాగం టైప్ చేయండి",
   "No student found for": "విద్యార్థి దొరకలేదు:",
   "Type the details yourself": "వివరాలు మీరే టైప్ చేయండి",
+  "past records": "పాత రికార్డులు",
+  "Only coolies whose record is not verified": "రికార్డు ధృవీకరించని కూలీలు మాత్రమే",
+  "Show all": "అన్నీ చూపించు",
+  "This record could not be found.": "ఈ రికార్డు దొరకలేదు.",
 };

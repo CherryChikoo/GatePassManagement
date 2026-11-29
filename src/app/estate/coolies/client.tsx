@@ -8,6 +8,7 @@ import { Loader2, BadgeCheck, CheckCircle2, ChevronRight, Clock, LogIn, LogOut, 
 import { useT } from "@/components/providers/language-provider";
 import { Modal, StatCard } from "@/components/ui/primitives";
 import { ReminderTile } from "@/components/ui/reminder-tile";
+import { ViewingDay } from "@/components/ui/viewing-day";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { newClientToken } from "@/components/registers/format";
 import { CoolieActionForm, CoolieRowCard, type CoolieKind, type CoolieRowInfo } from "@/components/registers/coolie-actions";
@@ -37,7 +38,7 @@ const shortDay = (d: string) => {
 };
 
 /** Earlier days: coolies not paid / coolie entries not verified (alert tiles). The paid one only where asked for. */
-export function CoolieReminderCards({ onShowUnpaid }: { onShowUnpaid?: () => void }) {
+export function CoolieReminderCards({ onShowUnpaid, onShowUnverified }: { onShowUnpaid?: () => void; onShowUnverified?: () => void }) {
   const t = useT();
   const { data } = useGateData<CoolieReminders>("estate-coolie-reminders", () => callGate("getCoolieReminders", [], 15_000) as Promise<CoolieReminders>, LIVE);
   if (!data || !("success" in data)) return null;
@@ -55,7 +56,8 @@ export function CoolieReminderCards({ onShowUnpaid }: { onShowUnpaid?: () => voi
           title={t("coolie records not verified")}
           detail={t("From earlier days")}
           action={t("Review")}
-          href={`/estate/registers/${slugForKey(data.unverifiedBook!)}`}
+          // On Coolie payments: shows them right here; on the home screen: opens Coolie payments
+          {...(onShowUnverified ? { onClick: onShowUnverified } : { href: "/estate/coolies?show=unverified" })}
         />
       )}
     </div>
@@ -65,13 +67,15 @@ export function CoolieReminderCards({ onShowUnpaid }: { onShowUnpaid?: () => voi
 type Book = "ALL" | (typeof COOLIE_BOOKS)[number];
 type State = "ALL" | "UNPAID" | "PAID";
 
-export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: string }) {
+export function CooliePaymentsView({ canPay, role, startUnverified }: { canPay: boolean; role?: string; startUnverified?: boolean }) {
   // A tapped row opens its record right here (pop-up), not the whole book
   const [openRecord, setOpenRecord] = useState<{ key: string; id: string; date: string } | null>(null);
   const t = useT();
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(() => (startUnverified ? "" : today()));
   const [book, setBook] = useState<Book>("ALL");
   const [state, setState] = useState<State>("ALL");
+  // "Review" on the not-verified reminder: only the coolies whose record is not verified yet (all dates)
+  const [unverifiedOnly, setUnverifiedOnly] = useState(!!startUnverified);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const q = useDebounced(search, 300).slice(0, 100).toLowerCase();
@@ -113,7 +117,7 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
   const found = ok && q
     ? ok.rows.filter((r) => [r.no, r.name, r.contractor, REGISTER_BY_KEY[r.book as RegisterKey]?.title].some((v) => v && v.toLowerCase().includes(q)))
     : ok?.rows ?? [];
-  const inBook = found.filter((r) => book === "ALL" || r.book === book);
+  const inBook = found.filter((r) => (book === "ALL" || r.book === book) && (!unverifiedOnly || (!r.verified && act(r))));
   const paidCount = inBook.filter((r) => r.paid).length;
   const shown = inBook.filter((r) => state === "ALL" || (state === "PAID") === !!r.paid);
   const pickedRows = useMemo(() => (ok ? ok.rows.filter((r) => picked.has(rowKey(r)) && canEstateAct(role ?? "", r.book)) : []), [ok, picked, role]);
@@ -191,20 +195,29 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search coolies…")} />
         <ToolbarDate allowAll value={date} max={today()} onChange={(v) => { setDate(v); setPage(1); setPicked(new Set()); }} />
-        {/* Not on today (another day, or all dates after "Show"): one tap back to today's coolies */}
-        {date !== today() && (
+      </div>
+      {/* Which days are shown, and the way back to today */}
+      <ViewingDay date={date} today={today()} onToday={() => { setDate(today()); setState("ALL"); setUnverifiedOnly(false); setPage(1); setPicked(new Set()); }} />
+      <CoolieReminderCards
+        onShowUnpaid={canPay ? () => { setDate(""); setState("UNPAID"); setUnverifiedOnly(false); setBook("ALL"); setPage(1); setPicked(new Set()); } : undefined}
+        onShowUnverified={() => { setDate(""); setState("ALL"); setUnverifiedOnly(true); setBook("ALL"); setPage(1); setPicked(new Set()); }}
+      />
+      {/* Showing only the not-verified ones: said plainly, one tap to show all again */}
+      {unverifiedOnly && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/25 bg-amber-500/[0.07] px-4 py-2.5">
+          <p className="flex items-center gap-2.5 text-[15px] font-semibold text-amber-800">
+            <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {t("Only coolies whose record is not verified")}
+          </p>
           <button
             type="button"
-            onClick={() => { setDate(today()); setState("ALL"); setPage(1); setPicked(new Set()); }}
-            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-5 text-[15px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
+            onClick={() => { setUnverifiedOnly(false); setPage(1); }}
+            className="inline-flex h-11 items-center gap-2 rounded-full border border-amber-500/30 bg-white px-4 text-sm font-semibold text-amber-800 transition-colors hover:bg-amber-500/10"
           >
-            <CalendarDays className="h-4 w-4" aria-hidden="true" /> {t("Back to today")}
+            <X className="h-4 w-4" aria-hidden="true" /> {t("Show all")}
           </button>
-        )}
-      </div>
-      <CoolieReminderCards
-        onShowUnpaid={canPay ? () => { setDate(""); setState("UNPAID"); setBook("ALL"); setPage(1); setPicked(new Set()); } : undefined}
-      />
+        </div>
+      )}
       <div className="flex">
       <div role="tablist" className="flex w-full gap-1 overflow-x-auto rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] scrollbar-none md:w-auto">
         {bookTabs.map((b) => {

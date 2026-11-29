@@ -2737,6 +2737,8 @@ export type CoolieDayRow = {
   /** Earlier trips of the day (came back in): in / out times */
   trips: { in: string | null; out: string | null }[];
   paid: { amount: number | null; mode: string; by: string; at: string } | null;
+  /** The record has been verified */
+  verified: boolean;
 };
 export type CoolieDay =
   | {
@@ -2790,6 +2792,7 @@ export async function getCoolieDay(dateParam?: string): Promise<CoolieDay> {
     const payments = coolieSupplementPayments(r.supplements);
     const workers = Array.isArray(current.workers) ? (current.workers as Record<string, unknown>[]) : [];
     const open = !!pendingActions(def, current).next;
+    const verified = r.supplements.some((s) => s.kind === "VERIFICATION");
     const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
     workers.forEach((w, i) => {
       const p = payments.get(i);
@@ -2810,6 +2813,7 @@ export async function getCoolieDay(dateParam?: string): Promise<CoolieDay> {
         final: w.final === true,
         trips: (Array.isArray(w.trips) ? (w.trips as Record<string, unknown>[]) : []).map((x) => ({ in: text(x?.in), out: text(x?.out) })),
         paid: p ? { amount: p.amount, mode: p.mode, by: p.by, at: p.at } : null,
+        verified,
       });
     });
   }
