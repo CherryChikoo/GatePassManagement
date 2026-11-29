@@ -1,6 +1,7 @@
 "use client";
 
 
+import { useWarmMentorRequests } from "@/components/requests/mentor-request-card";
 import { StatGroup, StatCard } from "@/components/ui/primitives";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { logoutAction } from "@/server/actions/auth";
@@ -31,6 +32,8 @@ interface Props {
 }
 
 export function WardenDashboardClient({ user }: Props) {
+  // Passes opens at once: its list is loaded quietly while this screen shows
+  useWarmMentorRequests();
   const [selectedActivity, setSelectedActivity] = useState<any | null>(null);
   const [activeTab, setActiveTab] = useState<"ALL" | "PENDING" | "ACCEPTED" | "REJECTED">("ALL");
 

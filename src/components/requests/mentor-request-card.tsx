@@ -25,7 +25,7 @@ export function useWarmMentorRequests() {
   useEffect(() => {
     const id = setTimeout(() => {
       const params = { view: "DECIDE" as const, who: "ALL", type: "ALL", result: "ALL", date: "", q: "", page: 1 };
-      prefetchGateData(`passes|${JSON.stringify(params)}`, () => callList("getPassesFeed", [params], 20_000), ["requests", "gate"]);
+      prefetchGateData(`passes|${JSON.stringify(params)}`, () => callList("getPassesFeed", [params], 20_000), ["requests"]);
     }, 800);
     return () => clearTimeout(id);
   }, []);

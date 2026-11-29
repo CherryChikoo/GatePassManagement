@@ -319,9 +319,14 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
             options={[
               { id: "ALL", label: t("All") },
               { id: "STUDENTS", label: t("Students"), count: whoCounts?.STUDENTS },
-              { id: "FACULTY", label: t("Faculty"), count: whoCounts?.FACULTY },
+              {
+                id: "FACULTY",
+                label: t("Faculty"),
+                count: whoCounts?.FACULTY,
+                pill: "from-[#5b8cff] to-[#2f5bd8] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(47,91,216,0.7)]",
+              },
             ]}
-            className="w-full md:w-[320px]"
+            className="w-full md:w-[380px] md:shrink-0"
           />
         )}
         <FilterSelect
@@ -388,7 +393,7 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
         </button>
       )}
 
-      <div className={list.busy && data ? "opacity-70 transition-opacity" : "transition-opacity"}>
+      <div className={list.busy && data ? "opacity-45 transition-opacity duration-200" : "transition-opacity duration-200"} aria-busy={list.busy}>
         {!data && !list.error ? (
           <RequestRowsPlaceholder />
         ) : data && rows.length === 0 ? (

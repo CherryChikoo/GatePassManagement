@@ -1,5 +1,6 @@
 "use client";
 
+import { useWarmMentorRequests } from "@/components/requests/mentor-request-card";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -24,6 +25,8 @@ import { RequestCard } from "./request-card";
 import { GreetingHero, HeroBadge } from "@/components/dashboard/greeting-hero";
 
 export function SupervisorDashboardClient({ user }: { user: { name: string } }) {
+  // Passes opens at once: its list is loaded quietly while this screen shows
+  useWarmMentorRequests();
   const isReady = useStoreReady();
   const dashboard = useAppStore((s) => s.data.dashboard);
 

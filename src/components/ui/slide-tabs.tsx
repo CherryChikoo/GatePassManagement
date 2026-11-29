@@ -14,7 +14,8 @@ export function SlideTabs<T extends string>({
   className,
 }: {
   value: T;
-  options: { id: T; label: string; count?: number }[];
+  /** `pill`: this option's own gradient when chosen (e.g. Faculty in blue) */
+  options: { id: T; label: string; count?: number; pill?: string }[];
   onChange: (v: T) => void;
   label: string;
   className?: string;
@@ -30,7 +31,10 @@ export function SlideTabs<T extends string>({
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-1 left-1 top-1 -z-10 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        className={cn(
+          "pointer-events-none absolute bottom-1 left-1 top-1 -z-10 rounded-full bg-gradient-to-b transition-[transform,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          options[at]?.pill ?? "from-[#ff6a55] to-[#d23420] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)]"
+        )}
         style={{ width: `calc((100% - 8px - ${(n - 1) * 4}px) / ${n})`, transform: `translateX(calc(${at} * (100% + 4px)))` }}
       />
       {options.map((o) => (

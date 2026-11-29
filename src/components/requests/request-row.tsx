@@ -151,7 +151,7 @@ export function RequestRow({
         onClick={() => onOpen(req)}
         className={cn("flex min-w-0 flex-1 items-center gap-3 py-3.5 pr-4 text-left sm:gap-4 sm:pr-5", select ? "pl-2" : "pl-4 sm:pl-5")}
       >
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 font-semibold text-[#d23420]">
+        <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl font-semibold", a.faculty ? "bg-[#2f5bd8]/10 text-[#2f5bd8]" : "bg-orange-500/10 text-[#d23420]")}>
           {a.faculty ? <BriefcaseBusiness className="h-[18px] w-[18px]" aria-hidden="true" /> : initials(a.name)}
         </span>
         <span className="min-w-0 flex-1">

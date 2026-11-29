@@ -1,5 +1,6 @@
 "use client";
 
+import { useWarmMentorRequests } from "@/components/requests/mentor-request-card";
 import { useState } from "react";
 import Link from "next/link";
 import { StatGroup, StatCard, StatusBadge, Modal } from "@/components/ui/primitives";
@@ -34,6 +35,8 @@ interface Props {
 }
 
 export function DeanDashboardClient({ user, title }: Props & { title?: string }) {
+  // Passes opens at once: its list is loaded quietly while this screen shows
+  useWarmMentorRequests();
   const [selectedActivity, setSelectedActivity] = useState<any | null>(null);
   const [activeTab, setActiveTab] = useState<"ALL" | "PENDING" | "APPROVED" | "REJECTED">("ALL");
 
