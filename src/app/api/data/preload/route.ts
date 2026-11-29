@@ -529,12 +529,17 @@ async function preloadStudent(profileId: string) {
   // newer request exists. (A trip they already came back from on another pass is
   // closed first, so it never shows.)
   // (one indexed lookup; more only when a trip is open)
-  await closeAllSupersededTrips(prisma, { studentId: student.id });
-  const [resolution, latest, openTrip] = await Promise.all([
+  // The cleanup runs side by side with the reads; only when it really closed a trip (rare) are the
+  // two pass reads repeated, so a closed trip is never shown as "out"
+  const readLatest = () => prisma.permission.findFirst({ where: { studentId: student.id }, orderBy: { createdAt: "desc" }, select: passSelect });
+  const readOpenTrip = () => prisma.permission.findFirst({ where: { studentId: student.id, ...OPEN_TRIP_WHERE }, orderBy: { createdAt: "desc" }, select: passSelect });
+  const [closedTrips, resolution, latestFirst, openTripFirst] = await Promise.all([
+    closeAllSupersededTrips(prisma, { studentId: student.id }),
     resolveStudentApprover(student),
-    prisma.permission.findFirst({ where: { studentId: student.id }, orderBy: { createdAt: "desc" }, select: passSelect }),
-    prisma.permission.findFirst({ where: { studentId: student.id, ...OPEN_TRIP_WHERE }, orderBy: { createdAt: "desc" }, select: passSelect }),
+    readLatest(),
+    readOpenTrip(),
   ]);
+  const [latest, openTrip] = closedTrips > 0 ? await Promise.all([readLatest(), readOpenTrip()]) : [latestFirst, openTripFirst];
   const latestPermission = openTrip ?? latest;
 
   const assignedApprover = resolution.ok

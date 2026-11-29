@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { getRoleLine } from "@/lib/auth/titles";
+import { getMyRoleLine } from "@/lib/auth/titles";
 import { requireRole, avatarUrlFor } from "@/lib/auth/helpers";
 import { DashboardLayout } from "@/components/dashboard/layout";
 import { logoutAction } from "@/server/actions/auth";
@@ -10,8 +10,7 @@ import { HOST_ROLES } from "@/lib/visits/passes";
 export default async function MyVisitorsLayout({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies();
   const isCollapsed = cookieStore.get("gatepass_sidebar_collapsed")?.value === "true";
-  const user = await requireRole(...HOST_ROLES);
-  const roleTitle = await getRoleLine(user.profileId, user.role);
+  const [user, roleTitle] = await Promise.all([requireRole(...HOST_ROLES), getMyRoleLine()]);
 
   return (
     <LanguageProvider initialLang="en">

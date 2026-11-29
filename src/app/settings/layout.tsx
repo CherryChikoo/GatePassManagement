@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { getRoleLine } from "@/lib/auth/titles";
+import { getMyRoleLine } from "@/lib/auth/titles";
 import { requireAuth, avatarUrlFor } from "@/lib/auth/helpers";
 import { DashboardLayout } from "@/components/dashboard/layout";
 import { StudentShell } from "@/components/dashboard/student-shell";
@@ -12,9 +12,8 @@ export default async function SettingsLayout({ children }: { children: React.Rea
   const cookieStore = await cookies();
   const isCollapsed = cookieStore.get("gatepass_sidebar_collapsed")?.value === "true";
 
-  const user = await requireAuth();
+  const [user, roleTitle] = await Promise.all([requireAuth(), getMyRoleLine()]);
   // Under "Gate Pass": their designation / role (e.g. "Head of Department · CSE")
-  const roleTitle = await getRoleLine(user.profileId, user.role);
   // Telugu is offered only to Security (incl. Head Security); every other role stays in English
   const lang = user.role === "SECURITY" ? securityLang(cookieStore.get(LANG_COOKIE)?.value) : user.role === "CIVIL_SUPERVISOR" ? normalizeLang(cookieStore.get(LANG_COOKIE)?.value) : "en";
 

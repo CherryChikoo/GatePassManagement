@@ -2,6 +2,8 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/db/prisma";
 import { loginSchema } from "@/lib/validation/schemas";
 import { cookies, headers } from "next/headers";
+import { after } from "next/server";
+import { LOGGED_OUT_COOKIE } from "@/lib/supabase/middleware";
 import { AUTH_PROFILE_SELECT, getRoleDashboardPath, rememberProfile } from "@/lib/auth/helpers";
 import { checkRateLimit, resetRateLimit } from "@/lib/auth/rate-limiter";
 import { logger } from "@/lib/logger";
@@ -71,6 +73,10 @@ export async function signIn(input: { email?: unknown; password?: unknown }): Pr
     }
 
     resetRateLimit(`login:${ip}:${email}`);
+    // A sign-in right after a sign-out: the "just signed out" marker no longer applies
+    try {
+      (await cookies()).delete(LOGGED_OUT_COOKIE);
+    } catch {}
 
     // Get the profile to determine role-based redirect
     const profile = await prisma.profile.findUnique({
@@ -110,13 +116,17 @@ export async function signIn(input: { email?: unknown; password?: unknown }): Pr
         }),
         { path: "/", maxAge: 60 * 60 * 24, sameSite: "lax", secure: process.env.NODE_ENV === "production" }
       );
-      try {
-        await createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-          auth: { autoRefreshToken: false, persistSession: false },
-        }).auth.admin.updateUserById(data.user.id, { app_metadata: { password_notice_pending: false } });
-      } catch (err: any) {
-        logger.warn('Could not clear the password notice flag', { error: err?.message });
-      }
+      // After the answer is sent: the sign-in does not wait for it
+      const userId = data.user.id;
+      after(async () => {
+        try {
+          await createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+            auth: { autoRefreshToken: false, persistSession: false },
+          }).auth.admin.updateUserById(userId, { app_metadata: { password_notice_pending: false } });
+        } catch (err: any) {
+          logger.warn('Could not clear the password notice flag', { error: err?.message });
+        }
+      });
     }
 
     const ms = Date.now() - startedAt;

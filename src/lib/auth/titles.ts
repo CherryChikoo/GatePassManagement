@@ -1,5 +1,7 @@
 import { cache } from "react";
+import { headers } from "next/headers";
 import { prisma } from "@/lib/db/prisma";
+import { USER_ID_HEADER } from "@/lib/supabase/middleware";
 
 /**
  * The title shown for a Dean or Director, e.g. "Dean of Placements" or
@@ -83,3 +85,47 @@ export function clearRoleLine(profileId?: string) {
   if (profileId) roleLineCache.delete(profileId);
   else roleLineCache.clear();
 }
+
+const myLineCache = new Map<string, { line: string; expiresAt: number }>();
+
+/**
+ * Same line as getRoleLine, but found from the signed-in user's id (set by the proxy), in ONE
+ * query — so a layout runs it side by side with requireRole instead of after it. Never throws
+ * (a failed lookup shows no line; requireRole decides who is let in).
+ */
+export const getMyRoleLine = cache(async (): Promise<string> => {
+  try {
+    const userId = (await headers()).get(USER_ID_HEADER);
+    if (!userId) return "";
+    const hit = myLineCache.get(userId);
+    if (hit && hit.expiresAt > Date.now()) return hit.line;
+    const p = await prisma.profile.findUnique({
+      where: { userId },
+      select: {
+        role: true,
+        designation: true,
+        securityStaff: { select: { isHead: true } },
+        faculty: { select: { designation: true, department: true } },
+      },
+    });
+    if (!p) return "";
+    const role = p.role as string;
+    let line = role === "ADMIN" ? "" : ROLE_LINE[role] ?? role;
+    if (role === "FACULTY" || role === "FACULTY_ADMIN" || role === "DEAN" || role === "DIRECTOR") {
+      const designation = p.faculty?.designation?.trim();
+      if (role === "FACULTY_ADMIN") {
+        const title = designation || "Head of the Department";
+        line = p.faculty?.department ? `${title} · ${p.faculty.department}` : title;
+      } else if (designation) line = designation;
+    } else {
+      const designation = p.designation?.trim();
+      if (designation) line = designation;
+      else if (role === "SECURITY" && p.securityStaff?.isHead) line = "Head Security";
+    }
+    if (myLineCache.size > 2000) myLineCache.clear();
+    myLineCache.set(userId, { line, expiresAt: Date.now() + 60_000 });
+    return line;
+  } catch {
+    return "";
+  }
+});
