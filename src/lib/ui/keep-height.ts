@@ -16,8 +16,6 @@ import { useEffect, type RefObject } from "react";
  *
  * Typing a note (textarea) or picking a file is not a filter: no hold.
  */
-/** Safety: a hold never outlives this (the reader left the page idle) */
-const HOLD_MAX_MS = 60_000;
 export function useKeepHeightOnFilter(
   scrollRef: RefObject<HTMLElement | null>,
   contentRef: RefObject<HTMLElement | null>,
@@ -28,10 +26,7 @@ export function useKeepHeightOnFilter(
     const content = contentRef.current;
     if (!scroller || !content) return;
     content.style.minHeight = "";
-    let releaseTimer: ReturnType<typeof setTimeout> | null = null;
     const release = () => {
-      if (releaseTimer) clearTimeout(releaseTimer);
-      releaseTimer = null;
       content.style.minHeight = "";
     };
 
@@ -41,8 +36,6 @@ export function useKeepHeightOnFilter(
       if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === "file")) return;
       if (e.type === "click" && !el?.closest('[role="tab"], [role="radio"], [aria-pressed]')) return;
       content.style.minHeight = `${content.offsetHeight}px`;
-      if (releaseTimer) clearTimeout(releaseTimer);
-      releaseTimer = setTimeout(release, HOLD_MAX_MS);
     };
     // The reader scrolls again: let go now (it reads as part of their own scroll)
     const onUserScroll = () => {
@@ -60,10 +53,16 @@ export function useKeepHeightOnFilter(
     scroller.addEventListener("click", hold, true);
     scroller.addEventListener("scroll", onScroll, { passive: true });
     scroller.addEventListener("wheel", onUserScroll, { passive: true });
+    // A scrollbar drag (or any press on the scroller itself) is the reader scrolling
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.target === scroller) onUserScroll();
+    };
+    scroller.addEventListener("pointerdown", onPointerDown);
     scroller.addEventListener("touchmove", onUserScroll, { passive: true });
     window.addEventListener("keydown", onKey);
     return () => {
       scroller.removeEventListener("wheel", onUserScroll);
+      scroller.removeEventListener("pointerdown", onPointerDown);
       scroller.removeEventListener("touchmove", onUserScroll);
       window.removeEventListener("keydown", onKey);
       scroller.removeEventListener("change", hold, true);
