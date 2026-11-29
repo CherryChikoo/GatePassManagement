@@ -18,6 +18,7 @@ import { markVisitMet, type MyVisit, type MyVisitsPage } from "@/server/actions/
 import { callGate } from "@/lib/gate-call";
 import { useGateData } from "@/lib/gate-cache";
 import { ToolbarDate } from "@/components/ui/search-box";
+import { Collapse } from "@/components/ui/collapse";
 import { ViewingDay } from "@/components/ui/viewing-day";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { istDateString } from "@/lib/time/ist";
@@ -268,7 +269,9 @@ export function MyVisitorsClient() {
                         </span>
                         <ChevronDown className={cn("h-5 w-5 shrink-0 text-zinc-500 transition-transform", open && "rotate-180")} />
                       </button>
-                      {open && <div className="px-4 pb-4 animate-fade-in">{details(v)}</div>}
+                      <Collapse open={open}>
+                        <div className="px-4 pb-4">{details(v)}</div>
+                      </Collapse>
                     </li>
                   );
                 })}
@@ -340,13 +343,16 @@ export function MyVisitorsClient() {
                               </RowActions>
                             </td>
                           </tr>
-                          {open && (
-                            <tr className="animate-fade-in">
-                              <td colSpan={6} className="px-0 pt-0 pb-3">
-                                <div className="rounded-b-2xl bg-zinc-950/70 px-4 pb-5 pt-1 sm:px-5">{details(v)}</div>
-                              </td>
-                            </tr>
-                          )}
+                          {/* Always here: its details slide open and closed smoothly */}
+                          <tr aria-hidden={!open}>
+                            <td colSpan={6} className="p-0">
+                              <Collapse open={open}>
+                                <div className="pb-3">
+                                  <div className="rounded-b-2xl bg-zinc-950/70 px-4 pb-5 pt-1 sm:px-5">{details(v)}</div>
+                                </div>
+                              </Collapse>
+                            </td>
+                          </tr>
                         </React.Fragment>
                       );
                     })}

@@ -1,0 +1,30 @@
+"use client";
+
+import { useState } from "react";
+import { cn } from "@/lib/utils";
+
+/**
+ * Opens and closes its content with one smooth slide (height + fade), both
+ * ways. The content stays on screen while it closes, then leaves.
+ */
+export function Collapse({ open, children, className }: { open: boolean; children: React.ReactNode; className?: string }) {
+  const [shown, setShown] = useState(open);
+  // Opening: put the content in at once (it slides open)
+  if (open && !shown) setShown(true);
+  return (
+    <div
+      className={cn(
+        "grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+        open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        className
+      )}
+      onTransitionEnd={(e) => {
+        // Closed: the content leaves once the slide is done
+        if (!open && e.target === e.currentTarget) setShown(false);
+      }}
+      aria-hidden={!open}
+    >
+      <div className="min-h-0 overflow-hidden">{shown && children}</div>
+    </div>
+  );
+}
