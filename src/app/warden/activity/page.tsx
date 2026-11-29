@@ -41,10 +41,10 @@ export default async function WardenActivityPage({
   // Entries / Exits = passes scanned at the gate that day, as on the dashboard cards
   const tab = resolvedParams.tab === "ENTRIES" || resolvedParams.tab === "EXITS" ? resolvedParams.tab : "ALL";
   const q = (resolvedParams.q ?? "").trim().slice(0, 60);
-  const listWhere: Prisma.PermissionWhereInput = {
+  const withTab = (kind: "ALL" | "ENTRIES" | "EXITS"): Prisma.PermissionWhereInput => ({
     AND: [
       dayWhere,
-      tab === "ALL" ? {} : { movements: { some: { type: tab === "ENTRIES" ? "ENTRY" : "EXIT", createdAt: { gte: startDate, lte: endDate } } } },
+      kind === "ALL" ? {} : { movements: { some: { type: kind === "ENTRIES" ? "ENTRY" : "EXIT", createdAt: { gte: startDate, lte: endDate } } } },
       q
         ? {
             OR: [
@@ -54,11 +54,11 @@ export default async function WardenActivityPage({
           }
         : {},
     ],
-  };
+  });
 
-  const [permissions, total] = await Promise.all([
+  const [permissions, all, entries, exits] = await Promise.all([
     prisma.permission.findMany({
-      where: listWhere,
+      where: withTab(tab),
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
@@ -71,14 +71,17 @@ export default async function WardenActivityPage({
         }
       },
     }),
-    prisma.permission.count({ where: listWhere }),
+    prisma.permission.count({ where: withTab("ALL") }),
+    prisma.permission.count({ where: withTab("ENTRIES") }),
+    prisma.permission.count({ where: withTab("EXITS") }),
   ]);
+  const counts = { ALL: all, ENTRIES: entries, EXITS: exits };
 
   return (
-    <WardenActivityClient 
-      user={user} 
-      permissions={permissions} 
-      total={total}
+    <WardenActivityClient
+      permissions={permissions}
+      total={counts[tab]}
+      counts={counts}
       currentPage={page}
       selectedDate={dateStr}
       tab={tab}

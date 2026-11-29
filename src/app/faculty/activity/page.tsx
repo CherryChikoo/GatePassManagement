@@ -50,11 +50,11 @@ export default async function FacultyActivityPage({
 
   // Same rule as "My Students": only the students assigned to this faculty member
   const scopeWhere = studentWhereForScope(await getStaffScope(user)) ?? { facultyId: faculty.id };
-  const studentsWhere = {
+  // Day and search first: the tab counts follow them
+  const baseWhere = {
     AND: [
       { student: scopeWhere },
       dateCondition,
-      ...(tab === "ENTRIES" ? [{ type: "ENTRY" as const }] : tab === "EXITS" ? [{ type: "EXIT" as const }] : []),
       ...(q
         ? [{
             student: {
@@ -67,8 +67,9 @@ export default async function FacultyActivityPage({
         : []),
     ],
   };
+  const studentsWhere = tab === "ALL" ? baseWhere : { AND: [baseWhere, { type: tab === "ENTRIES" ? ("ENTRY" as const) : ("EXIT" as const) }] };
 
-  const [permissions, total] = await Promise.all([
+  const [permissions, byType] = await Promise.all([
     prisma.permission.findMany({
       where: studentsWhere,
       orderBy: { createdAt: "desc" },
@@ -83,14 +84,17 @@ export default async function FacultyActivityPage({
         }
       },
     }),
-    prisma.permission.count({ where: studentsWhere }),
+    prisma.permission.groupBy({ by: ["type"], where: baseWhere, _count: { _all: true } }),
   ]);
+  const entries = byType.find((g) => g.type === "ENTRY")?._count._all ?? 0;
+  const exits = byType.find((g) => g.type === "EXIT")?._count._all ?? 0;
+  const counts = { ALL: entries + exits, ENTRIES: entries, EXITS: exits };
 
   return (
     <FacultyActivityClient
-      user={user}
       permissions={permissions}
-      total={total}
+      total={counts[tab]}
+      counts={counts}
       currentPage={page}
       pageSize={pageSize}
       selectedDate={dateStr}
