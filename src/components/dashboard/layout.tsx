@@ -46,6 +46,7 @@ import {
   Warehouse,
   Receipt,
   Truck,
+  Home,
 } from "lucide-react";
 import { useEstateReminders } from "@/lib/estate-reminders";
 import { securityTabFor } from "@/lib/security-tab";
@@ -212,7 +213,7 @@ export function DashboardLayout({
   };
 
   // Estate logins: counts on Bills, Work vehicles and Coolie payments (live topics + opening a page, no polling)
-  const estateReminders = useEstateReminders(role === "ESTATE_MANAGER" || role === "CIVIL_ENGINEER");
+  const estateReminders = useEstateReminders(role === "ESTATE_MANAGER" || role === "CIVIL_ENGINEER" || role === "CIVIL_SUPERVISOR");
   let navItems: NavItem[] = [];
   if (role === "ADMIN") navItems = adminNavItems;
   else if (role === "FACULTY") navItems = facultyNavItems;
@@ -222,7 +223,12 @@ export function DashboardLayout({
   else if (role === "DIRECTOR") navItems = directorNavItems;
   else if (role === "DEAN") navItems = deanNavItems;
   else if (role === "SECURITY_SUPERVISOR") navItems = supervisorNavItems;
-  else if (role === "ESTATE_MANAGER" || role === "CIVIL_ENGINEER" || role === "CIVIL_SUPERVISOR") {
+  else if (role === "CIVIL_SUPERVISOR") {
+    // Home · Work vehicles · Registers (a count on Work vehicles: photos due + vehicles not started)
+    const v = estateReminders?.vehicles;
+    const due = v ? v.photoDue + (v.notStarted ?? 0) : 0;
+    navItems = civilSupervisorNavItems.map((i) => (i.href === "/estate/vehicles" && due ? { ...i, badge: due } : i));
+  } else if (role === "ESTATE_MANAGER" || role === "CIVIL_ENGINEER") {
     const b = estateReminders;
     const badges: Record<string, number> = b
       ? {
@@ -231,16 +237,16 @@ export function DashboardLayout({
           "/estate/coolies": b.coolies.unpaidEarlier + b.coolies.unpaidToday,
         }
       : {};
-    // Civil Supervisor (on hold) has no Bills / Work vehicles / Coolie payments
-    const items = role === "CIVIL_SUPERVISOR" ? estateNavItems.filter((i) => i.href === "/estate") : estateNavItems;
-    navItems = items.map((i) => (badges[i.href] ? { ...i, badge: badges[i.href] } : i));
+    navItems = estateNavItems.map((i) => (badges[i.href] ? { ...i, badge: badges[i.href] } : i));
   }
 
   const handleNavigation = () => {
     setSidebarOpen(false);
   };
 
-  const isMobileNavRole = role === "STUDENT" || role === "SECURITY";
+  // Security and the Civil Supervisor: simple screens, the bottom bar is their navigation on every size
+  const simpleBar = role === "SECURITY" || role === "CIVIL_SUPERVISOR";
+  const isMobileNavRole = role === "STUDENT" || simpleBar;
   // Staff sections whose page reads the browser store are pre-loaded in full (the
   // page, not just its loading screen), so a tap opens them at once. Pages that
   // load their own data on the server (see HEAVY_PAGE) are left
@@ -249,7 +255,7 @@ export function DashboardLayout({
   const fullPrefetch = (href: string) =>
     role !== "STUDENT" && !HEAVY_PAGE.test(href) ? true : undefined;
   // Security works from the bottom bar only (no sidebar / ☰ menu); Settings is the gear in the top bar
-  const hasSidebar = navItems.length > 0 && role !== "SECURITY";
+  const hasSidebar = navItems.length > 0 && !simpleBar;
   // Security's phone bar: 4 sections + the centre Scan button (Settings stays in the ☰ menu)
   const bottomNavItems =
     role === "SECURITY" ? navItems.filter((i) => i.href !== "/security/scan" && i.href !== "/settings") : navItems;
@@ -490,7 +496,7 @@ export function DashboardLayout({
             </button>
           ) : null}
           <div className={cn("min-w-0", hasSidebar ? "lg:hidden" : "")}>
-            <BrandMark roleLine={roleLine} phoneLogoOnly={role === "SECURITY"} />
+            <BrandMark roleLine={roleLine} phoneLogoOnly={simpleBar} />
           </div>
           {/* Desktop: the page you are on, with its icon */}
           {hasSidebar && activeItem && (
@@ -505,7 +511,7 @@ export function DashboardLayout({
           <div className="flex-1" />
 
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            {role === "SECURITY" && <LanguageToggle />}
+            {simpleBar && <LanguageToggle />}
             <NotificationBell showTest={role !== "SECURITY"} />
             {/* Settings: its own button for every login (lights up on the Settings page) */}
             {(
@@ -576,7 +582,7 @@ export function DashboardLayout({
           ref={scrollRef}
           data-page-scroll
           // Security has no sidebar: its pages stay centred under the bottom bar
-          data-centred={role === "SECURITY" ? "" : undefined}
+          data-centred={simpleBar ? "" : undefined}
           // Solid page colour behind the scrolling content: Chrome can then scroll it on the
           // graphics card (a see-through scroll area is re-drawn by the processor instead)
           className="scrollbar-none flex-1 min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain bg-zinc-950 px-3 sm:px-4 lg:px-6"
@@ -613,7 +619,7 @@ export function DashboardLayout({
           className={cn(
             "fixed bottom-3 z-40 flex items-center justify-around rounded-[26px] glass shadow-card px-1 h-16",
             // Security has no sidebar: the bar is their navigation on every screen size
-            role === "SECURITY" ? "left-3 right-3 lg:left-1/2 lg:right-auto lg:w-[520px] lg:-translate-x-1/2" : "lg:hidden left-3 right-3"
+            simpleBar ? "left-3 right-3 lg:left-1/2 lg:right-auto lg:w-[520px] lg:-translate-x-1/2" : "lg:hidden left-3 right-3"
           )}
           style={{ marginBottom: "env(safe-area-inset-bottom)" }}
           aria-label="Main"
@@ -775,6 +781,13 @@ export const deanNavItems: NavItem[] = [
 
 // Security Supervisor: view-only oversight (no approve / reject anywhere)
 /** Estate Manager / Civil Engineer: the books to verify, the bills, and settings */
+/** Civil Supervisor: simple bottom bar (Settings is the gear in the top bar) */
+export const civilSupervisorNavItems: NavItem[] = [
+  { label: "Home", href: "/estate", icon: <Home className="h-5 w-5" /> },
+  { label: "Work vehicles", href: "/estate/vehicles", icon: <Truck className="h-5 w-5" /> },
+  { label: "Registers", href: "/estate/registers", icon: <BookOpen className="h-5 w-5" /> },
+];
+
 export const estateNavItems: NavItem[] = [
   { label: "To verify", href: "/estate", icon: <ClipboardCheck className="h-5 w-5" /> },
   { label: "Bills", href: "/estate/bills", icon: <Receipt className="h-5 w-5" /> },

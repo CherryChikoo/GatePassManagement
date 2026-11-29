@@ -26,7 +26,7 @@ const ROLES: { value: string; label: string; hint: string }[] = [
   { value: "SECURITY_SUPERVISOR", label: "Security Supervisor", hint: "Sees the gate registers and logs; changes nothing." },
   { value: "ESTATE_MANAGER", label: "Estate Manager", hint: "Checks the stock, labour and work-vehicle books and marks entries verified." },
   { value: "CIVIL_ENGINEER", label: "Civil Engineer", hint: "Checks every estate book, fills in details, attaches bills and marks them paid." },
-  // Civil Supervisor: added here when CIVIL_SUPERVISOR_LIVE is turned on (src/lib/registers/definitions.ts)
+  { value: "CIVIL_SUPERVISOR", label: "Civil Supervisor", hint: "Runs the work-vehicle clock (Start, Break, End) and checks the estate books, on simple screens." },
   { value: "ADMIN", label: "Admin", hint: "Full access: users, records and settings." },
 ];
 
