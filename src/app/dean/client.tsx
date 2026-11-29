@@ -26,6 +26,7 @@ import {
 import { useAppStore } from "@/stores/app-store";
 import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
 import { useStoreReady } from "@/components/providers/store-hydrator";
+import { RequestPopup, RequestRow } from "@/components/requests/request-row";
 import { GreetingHero } from "@/components/dashboard/greeting-hero";
 
 interface Props {
@@ -101,7 +102,7 @@ export function DeanDashboardClient({ user, title }: Props & { title?: string })
       if (activeTab === "REJECTED") return item.status === "REJECTED";
       return true;
     })
-    .slice(0, 10);
+    .slice(0, 5);
 
   // The greeting shows the full name (with any title, e.g. "Dr.")
   const firstName = user?.name?.trim() || title || "Dean";
@@ -110,8 +111,8 @@ export function DeanDashboardClient({ user, title }: Props & { title?: string })
   const todayLabel = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }).format(new Date());
 
   const segBtn = (active: boolean) =>
-    `inline-flex items-center gap-1.5 text-xs font-medium px-3.5 py-1.5 rounded-full transition-colors whitespace-nowrap ${
-      active ? "bg-zinc-900 text-zinc-100 shadow-card" : "text-zinc-500 hover:text-zinc-200"
+    `inline-flex h-9 items-center gap-1.5 text-sm font-semibold px-3.5 rounded-full transition-colors whitespace-nowrap ${
+      active ? "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]" : "text-zinc-400 hover:text-zinc-100"
     }`;
 
   const quickLinks = [
@@ -168,14 +169,11 @@ export function DeanDashboardClient({ user, title }: Props & { title?: string })
               <CardHeader className="pb-2">
                 <div className="min-w-0">
                   <CardTitle className="font-medium">Recent Gate Passes</CardTitle>
-                  <p className="mt-1 text-xs text-zinc-500">
-                    Latest gate passes and permissions requested across campus divisions
-                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-2">
                   {/* Category Filter: All / Faculty / Students */}
                   <div
-                    className="inline-flex max-w-full rounded-full bg-zinc-950 p-1 border border-zinc-800 overflow-x-auto scrollbar-none"
+                    className="inline-flex max-w-full overflow-x-auto rounded-full border border-orange-500/15 bg-white p-1 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] scrollbar-none"
                     role="tablist"
                     aria-label="Filter by requester"
                   >
@@ -208,7 +206,7 @@ export function DeanDashboardClient({ user, title }: Props & { title?: string })
 
                   {/* Status Tabs */}
                   <div
-                    className="inline-flex max-w-full rounded-full bg-zinc-950 p-1 border border-zinc-800 overflow-x-auto scrollbar-none"
+                    className="inline-flex max-w-full overflow-x-auto rounded-full border border-orange-500/15 bg-white p-1 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] scrollbar-none"
                     role="tablist"
                     aria-label="Filter by status"
                   >
@@ -232,68 +230,18 @@ export function DeanDashboardClient({ user, title }: Props & { title?: string })
                     No pass activity found matching the selected filter.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-zinc-800/70">
-                    {filteredActivity.map((item: any) => {
-                      const isStudent = !!item.student;
-                      const requesterName = isStudent
-                        ? item.student.profile?.name || "Student"
-                        : item.faculty?.profile?.name || "Faculty Member";
-                      const dept = isStudent
-                        ? item.student.department || "Department"
-                        : item.faculty?.department || "Department";
-                      const desig = isStudent
-                        ? "Student"
-                        : item.faculty?.designation || (item.faculty?.profile?.role === "FACULTY_ADMIN" ? "HOD" : "Faculty");
-                      const idTag = isStudent
-                        ? item.student.studentRoll
-                        : item.faculty?.employeeId || "N/A";
-
-                      return (
-                        <li key={item.id}>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedActivity(item)}
-                            className="w-full flex items-center gap-3 sm:gap-4 py-3 text-left rounded-2xl px-2 -mx-2 hover:bg-zinc-950 transition-colors"
-                          >
-                            <span
-                              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
-                                isStudent ? "bg-zinc-950 text-zinc-400" : "bg-orange-500/10 text-orange-400"
-                              }`}
-                            >
-                              {isStudent ? <GraduationCap className="h-5 w-5" /> : <Briefcase className="h-5 w-5" />}
-                            </span>
-                            <span className="flex-1 min-w-0">
-                              <span className="block text-sm font-medium text-zinc-100 truncate">
-                                {requesterName}
-                                {idTag && <span className="text-zinc-500 font-normal"> · {idTag}</span>}
-                              </span>
-                              <span className="mt-1 flex items-center gap-1.5 min-w-0">
-                                <span
-                                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                                    isStudent ? "bg-zinc-950 text-zinc-400 border border-zinc-800" : "bg-orange-500/10 text-orange-400"
-                                  }`}
-                                >
-                                  {isStudent ? "Student" : "Faculty"}
-                                </span>
-                                <span className="shrink-0 rounded-full border border-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
-                                  {getDepartmentCode(dept)}
-                                </span>
-                                <span className="min-w-0 truncate text-xs text-zinc-500">
-                                  {desig} • Purpose: {item.purpose || "Official"}
-                                  {item.destination && ` • Destination: ${item.destination}`}
-                                </span>
-                              </span>
-                            </span>
-                            <span className="flex flex-col items-end gap-1 shrink-0">
-                              <StatusBadge status={item.status} pass={item} />
-                              <span className="text-[11px] text-zinc-500">{formatDateTime(item.createdAt)}</span>
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
+                  <ul className="space-y-2.5">
+                    {filteredActivity.map((item: any) => (
+                      <RequestRow key={item.id} req={item} onOpen={setSelectedActivity} />
+                    ))}
                   </ul>
                 )}
+                <Link
+                  href="/dean/activity"
+                  className="mt-3 inline-flex h-11 items-center gap-1.5 rounded-full border border-orange-500/25 bg-white px-4 text-sm font-semibold text-[#b4412c] transition-colors hover:bg-orange-500/[0.06]"
+                >
+                  View all activity <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
               </CardContent>
             </Card>
           </div>
@@ -354,113 +302,43 @@ export function DeanDashboardClient({ user, title }: Props & { title?: string })
           </div>
         </div>
 
-        {/* Academic Departments Breakdown */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="font-medium flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-orange-400" />
-              Academic Departments Breakdown
-            </CardTitle>
-            <p className="text-xs text-zinc-500">
-              Departmental staffing and student enrollment overview across academic divisions
-            </p>
-          </CardHeader>
-          <CardContent className="pt-2">
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-              {DEPARTMENTS.map((dept) => {
-                const facCount = deptFacultyCounts[dept.name] || deptFacultyCounts[dept.code] || 0;
-                const stuCount = deptStudentCounts[dept.name] || deptStudentCounts[dept.code] || 0;
-
-                return (
-                  <div key={dept.code} className="min-w-0 rounded-2xl border border-zinc-800 p-3.5 sm:p-4">
-                    <span className="inline-flex rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-semibold text-orange-400">
-                      {dept.code}
-                    </span>
-                    <p className="mt-2 text-xs font-medium text-zinc-200 truncate" title={dept.name}>
-                      {dept.name}
-                    </p>
-                    <p className="text-[11px] text-zinc-500">Academic Department</p>
-                    <div className="mt-3 flex items-end gap-4">
-                      <div>
-                        <span className="block text-xl font-light leading-none text-zinc-100">{facCount}</span>
-                        <span className="mt-1 block text-[10px] text-zinc-500">Faculty</span>
-                      </div>
-                      <div className="border-l border-zinc-800 pl-4">
-                        <span className="block text-xl font-light leading-none text-zinc-100">{stuCount}</span>
-                        <span className="mt-1 block text-[10px] text-zinc-500">Students</span>
-                      </div>
-                    </div>
+        {/* Departments: people in each, at a glance */}
+        <section className="glass-card rounded-3xl p-4 sm:p-6">
+          <h2 className="flex items-center gap-2.5 text-lg font-semibold text-zinc-100">
+            <span className="icon-tile flex h-9 w-9 items-center justify-center rounded-xl">
+              <Building2 className="h-4 w-4" aria-hidden="true" />
+            </span>
+            Departments
+          </h2>
+          <ul className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {DEPARTMENTS.map((dept) => {
+              const facCount = deptFacultyCounts[dept.name] || deptFacultyCounts[dept.code] || 0;
+              const stuCount = deptStudentCounts[dept.name] || deptStudentCounts[dept.code] || 0;
+              return (
+                <li key={dept.code} className="min-w-0 rounded-2xl border border-orange-500/15 bg-white p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+                  <div className="flex items-start gap-2.5">
+                    <span className="shrink-0 rounded-lg bg-orange-500/10 px-2 py-0.5 text-xs font-bold text-[#b4412c]">{dept.code}</span>
+                    <span className="min-w-0 text-[13px] font-semibold leading-snug text-zinc-100">{dept.name}</span>
                   </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <span className="rounded-xl bg-zinc-950 px-3 py-2">
+                      <span className="block text-lg font-semibold leading-none tabular-nums text-zinc-100">{facCount}</span>
+                      <span className="mt-1 block text-xs font-medium text-zinc-500">Faculty</span>
+                    </span>
+                    <span className="rounded-xl bg-zinc-950 px-3 py-2">
+                      <span className="block text-lg font-semibold leading-none tabular-nums text-zinc-100">{stuCount}</span>
+                      <span className="mt-1 block text-xs font-medium text-zinc-500">Students</span>
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       </div>
 
-      {/* Activity Detail Modal */}
-      {selectedActivity && (
-        <Modal
-          open={!!selectedActivity}
-          onClose={() => setSelectedActivity(null)}
-          title="Gate Pass Request Details"
-        >
-          <div className="space-y-4">
-            <div className="rounded-2xl bg-zinc-950 p-4 space-y-1.5">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                  {selectedActivity.student ? "Student Applicant" : "Faculty Member"}
-                </span>
-                <StatusBadge status={selectedActivity.status} pass={selectedActivity} />
-              </div>
-              <p className="text-base font-medium text-zinc-100 break-words">
-                {selectedActivity.student?.profile?.name ||
-                  selectedActivity.faculty?.profile?.name ||
-                  "Requester"}
-              </p>
-              <p className="text-xs text-zinc-500">
-                {selectedActivity.student
-                  ? `Roll: ${selectedActivity.student.studentRoll} • Department of ${selectedActivity.student.department || "General"}`
-                  : `${selectedActivity.faculty?.designation || "Faculty"} • Department of ${selectedActivity.faculty?.department || "General"}`}
-              </p>
-              {(selectedActivity.student?.profile?.phone || selectedActivity.faculty?.profile?.phone) && (
-                <p className="text-xs text-zinc-500">
-                  Phone: {selectedActivity.student?.profile?.phone || selectedActivity.faculty?.profile?.phone}
-                </p>
-              )}
-            </div>
-
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="rounded-2xl border border-zinc-800 p-3">
-                <dt className="text-[11px] uppercase tracking-wider text-zinc-500">Purpose</dt>
-                <dd className="mt-0.5 text-sm text-zinc-200 break-words">{selectedActivity.purpose || "N/A"}</dd>
-              </div>
-              <div className="rounded-2xl border border-zinc-800 p-3">
-                <dt className="text-[11px] uppercase tracking-wider text-zinc-500">Destination</dt>
-                <dd className="mt-0.5 text-sm text-zinc-200 break-words">{selectedActivity.destination || "N/A"}</dd>
-              </div>
-              <div className="rounded-2xl border border-zinc-800 p-3">
-                <dt className="text-[11px] uppercase tracking-wider text-zinc-500">Requested At</dt>
-                <dd className="mt-0.5 text-sm text-zinc-200 break-words">{formatDateTime(selectedActivity.createdAt)}</dd>
-              </div>
-              <div className="rounded-2xl border border-zinc-800 p-3">
-                <dt className="text-[11px] uppercase tracking-wider text-zinc-500">Approver Role</dt>
-                <dd className="mt-0.5 text-sm text-zinc-200 break-words">{selectedActivity.approverType || "DEAN"}</dd>
-              </div>
-            </dl>
-
-            {selectedActivity.status === "PENDING" && !selectedActivity.student && (
-              <div className="pt-2">
-                <Link href="/dean/requests" className="block">
-                  <Button className="w-full">
-                    Go to Pass Review to Approve / Reject
-                  </Button>
-                </Link>
-              </div>
-            )}
-          </div>
-        </Modal>
-      )}
+      {/* The pass in full */}
+      <RequestPopup req={selectedActivity} onClose={() => setSelectedActivity(null)} />
     </>
   );
 }
