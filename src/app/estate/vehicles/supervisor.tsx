@@ -1,0 +1,352 @@
+"use client";
+
+import { useState } from "react";
+import { AlertCircle, BadgeCheck, Camera, ChevronRight, Loader2, LogIn, LogOut, Pause, Play, Square, Truck, Wallet } from "lucide-react";
+import { useT } from "@/components/providers/language-provider";
+import { RecordPopup } from "@/components/registers/register-pages";
+import { registerMessage } from "@/components/registers/localize";
+import { useMinuteClock } from "@/components/visits/hub-tiles";
+import { PagerBar } from "@/components/ui/pager-bar";
+import { useKeepPrevious } from "@/components/ui/search-box";
+import { VEHICLE_BOOK, vehicleState, type VehicleEvent, type VehicleState } from "@/lib/registers/work-vehicle";
+import type { VehicleBoard, VehicleRow } from "@/server/actions/registers";
+import { useGateData } from "@/lib/gate-cache";
+import { callGate } from "@/lib/gate-call";
+import { useLiveTopics } from "@/lib/realtime/live";
+import { cn } from "@/lib/utils";
+import { ActionDialog, ConfirmOut, GRADIENT, LiveTimer, StateChip, VehicleThumb, clock, clockText, dur, runQuick, type Dialog, type QuickFn } from "./client";
+
+const LIVE = [`reg:${VEHICLE_BOOK}`];
+
+/** The last step anyone took, shown as "Break · Ramesh · 10:30 AM" (the Civil Engineer and the Civil Supervisor both see it) */
+const STEP_TEXT: Partial<Record<VehicleEvent["event"], string>> = {
+  START: "Started",
+  PAUSE: "Break",
+  RESUME: "Resumed",
+  HOUR_PHOTO: "Hour photo taken",
+  MISSED: "Hour photo missed",
+  FINISH: "Work ended",
+  PAID: "Paid",
+};
+function lastStep(events: VehicleEvent[]): VehicleEvent | null {
+  for (let i = events.length - 1; i >= 0; i--) if (STEP_TEXT[events[i].event]) return events[i];
+  return null;
+}
+
+/**
+ * Civil Supervisor's Work vehicles: simple, big, one clear next step per vehicle.
+ * Start → (hour photos) → Break / Resume → End work → Mark Out → Mark paid.
+ * Same records and rules as the Civil Engineer's screen.
+ */
+export function SupervisorVehiclesView() {
+  const t = useT();
+  const now = useMinuteClock(true);
+  const [page, setPage] = useState(1);
+  const [tab, setTab] = useState<"working" | "finished">("working");
+  const { data, error: loadError, reload } = useGateData<VehicleBoard>(`estate-vehicles|${page}|||`, () => callGate("getVehicleBoard", [page, "", "", false], 15_000) as Promise<VehicleBoard>, LIVE);
+  useLiveTopics(LIVE, () => {});
+  const kept = useKeepPrevious(data);
+  const ok = kept.shown && "success" in kept.shown ? kept.shown : null;
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [confirmOut, setConfirmOut] = useState<VehicleRow | null>(null);
+  const [openRecord, setOpenRecord] = useState<VehicleRow | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function quick(row: VehicleRow, fn: QuickFn) {
+    if (busyId) return;
+    setBusyId(row.id);
+    setError(null);
+    try {
+      const res: any = await runQuick(row, fn);
+      if (res?.error) setError(res.error);
+      else await reload();
+    } catch {
+      setError("Could not save. Please try again.");
+    }
+    setBusyId(null);
+  }
+
+  const name = (row: VehicleRow) => row.number ?? row.details ?? t("Vehicle");
+
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-5">
+      {openRecord && (
+        <RecordPopup registerKey={VEHICLE_BOOK} id={openRecord.id} date={openRecord.src.entryDay} estateRole="CIVIL_SUPERVISOR" onClose={() => setOpenRecord(null)} />
+      )}
+      <h1 className="text-2xl font-semibold tracking-tight text-zinc-100 sm:text-3xl">{t("Work vehicles")}</h1>
+
+      {/* Working now / Finished: two big buttons */}
+      <div role="tablist" className="grid grid-cols-2 gap-2 rounded-3xl border border-zinc-800 bg-white p-1.5">
+        {([
+          ["working", t("Working now"), ok?.counts.working],
+          ["finished", t("Finished"), ok?.total],
+        ] as const).map(([key, title, n]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={cn(
+              "flex h-14 items-center justify-center gap-2 rounded-2xl px-3 text-lg font-semibold transition-colors",
+              tab === key ? GRADIENT : "text-zinc-400 hover:text-zinc-100"
+            )}
+          >
+            {title}
+            <span className={cn("rounded-full px-2.5 py-0.5 text-base tabular-nums", tab === key ? "bg-white/25" : "bg-zinc-950 text-zinc-300")}>{n ?? 0}</span>
+          </button>
+        ))}
+      </div>
+
+      {(loadError && !kept.shown) || (kept.shown && "error" in kept.shown && !kept.stale) ? (
+        <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-base font-semibold text-red-600">{t("Could not load. Please try again.")}</p>
+      ) : null}
+      {error && (
+        <p role="alert" className="flex items-center gap-2 rounded-2xl bg-red-500/10 px-4 py-3 text-base font-semibold text-red-600">
+          <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" /> {registerMessage(t, error)}
+        </p>
+      )}
+      {!ok && !loadError && (
+        <p className="flex items-center justify-center gap-2 py-10 text-base font-semibold text-zinc-400">
+          <Loader2 className="h-5 w-5 animate-spin text-orange-500" aria-hidden="true" /> {t("Loading…")}
+        </p>
+      )}
+
+      {/* Working now */}
+      {ok && tab === "working" && (
+        <div className="space-y-4">
+          {ok.working.length === 0 && <Empty text={t("No vehicle is working now.")} />}
+          {ok.working.map((row) => {
+            const st = vehicleState(row.src, row.events, now);
+            if (!st) return null;
+            const busy = busyId === row.id;
+            const last = lastStep(row.events);
+            return (
+              <article key={row.id} className="overflow-hidden rounded-3xl border border-zinc-800 bg-white shadow-card">
+                {/* Which vehicle (tap: the full record) */}
+                <button type="button" onClick={() => setOpenRecord(row)} className="flex w-full items-center gap-3 p-4 text-left sm:p-5">
+                  <VehicleThumb photo={row.photo} small />
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-xl font-semibold leading-snug text-zinc-100">{name(row)}</span>
+                    <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <StateChip st={st} />
+                      {row.workArea && <span className="rounded-full bg-zinc-950 px-2.5 py-1 text-[13px] font-semibold text-zinc-300">{row.workArea}</span>}
+                    </span>
+                  </span>
+                  <ChevronRight className="h-6 w-6 shrink-0 text-orange-500" aria-hidden="true" />
+                </button>
+
+                <div className="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
+                  {/* The clock */}
+                  {st.waiting ? (
+                    <div className="flex items-center gap-3 rounded-2xl bg-zinc-950 px-4 py-4">
+                      <LogIn className="h-6 w-6 shrink-0 text-zinc-500" aria-hidden="true" />
+                      <p className="text-lg font-semibold text-zinc-100">
+                        {t("Inside since {time}", { time: row.src.timeIn ? clockText(row.src.timeIn) : "—" })}
+                        <span className="mt-0.5 block text-base font-medium text-zinc-500">{t("Not started")}</span>
+                      </p>
+                    </div>
+                  ) : (
+                    <LiveTimer src={row.src} events={row.events} />
+                  )}
+                  {last && (
+                    <p className="px-1 text-[15px] font-medium text-zinc-500">
+                      {t(STEP_TEXT[last.event] ?? "Updated")} · {last.by ? `${last.by} · ` : ""}
+                      {clock(Date.parse(last.at))}
+                    </p>
+                  )}
+
+                  {/* The next step: big buttons */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {st.waiting ? (
+                      <Big tone="main" wide busy={busy} onClick={() => quick(row, "startVehicle")} icon={<Play />}>
+                        {t("Start")}
+                      </Big>
+                    ) : (
+                      <>
+                        {st.missing.length > 0 && (
+                          <Big tone="main" wide onClick={() => setDialog({ kind: "hour", row, state: st })} icon={<Camera />}>
+                            {t("Photo for hour {n}", { n: st.missing[0] })}
+                          </Big>
+                        )}
+                        {st.paused ? (
+                          <Big tone={st.missing.length ? "plain" : "main"} busy={busy} onClick={() => quick(row, "resumeVehicle")} icon={<Play />}>
+                            {t("Resume")}
+                          </Big>
+                        ) : (
+                          <Big tone="break" busy={busy} onClick={() => quick(row, "pauseVehicle")} icon={<Pause />}>
+                            {t("Break")}
+                          </Big>
+                        )}
+                        <Big tone="end" disabled={busy || st.missing.length > 0} onClick={() => setDialog({ kind: "finish", row, state: st })} icon={<Square />}>
+                          {t("End work")}
+                        </Big>
+                      </>
+                    )}
+                    <Big tone="plain" wide disabled={busy} onClick={() => setConfirmOut(row)} icon={<LogOut />}>
+                      {t("Mark Out (vehicle left)")}
+                    </Big>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Finished */}
+      {ok && tab === "finished" && (
+        <div className="space-y-4">
+          {ok.finished.length === 0 && <Empty text={t("No finished vehicles yet.")} />}
+          {ok.finished.map((row) => {
+            const st = vehicleState(row.src, row.events, now);
+            if (!st) return null;
+            return (
+              <article key={row.id} className="overflow-hidden rounded-3xl border border-zinc-800 bg-white shadow-card">
+                <button type="button" onClick={() => setOpenRecord(row)} className="flex w-full items-center gap-3 p-4 text-left sm:p-5">
+                  <VehicleThumb photo={row.photo} small />
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-xl font-semibold leading-snug text-zinc-100">{name(row)}</span>
+                    <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <PayChip st={st} />
+                      <span className="rounded-full bg-zinc-950 px-2.5 py-1 text-[13px] font-semibold tabular-nums text-zinc-300">{shortDay(row.src.entryDay)}</span>
+                    </span>
+                  </span>
+                  <ChevronRight className="h-6 w-6 shrink-0 text-orange-500" aria-hidden="true" />
+                </button>
+                <div className="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
+                  {/* Worked time, big */}
+                  <div className="rounded-2xl bg-zinc-950 px-4 py-3">
+                    <p className="text-sm font-semibold text-zinc-500">{t("Worked")}</p>
+                    <p className="mt-0.5 text-2xl font-semibold tabular-nums text-zinc-100">{st.started ? dur(t, st.workMs) : t("Not started")}</p>
+                    {st.started && (
+                      <p className="mt-0.5 text-[15px] font-medium tabular-nums text-zinc-500">
+                        {clock(st.startedAt)} – {clock(st.endAt ?? st.startedAt)}
+                        {st.pausedMs >= 60_000 ? ` · ${t("Breaks in total: {time}", { time: dur(t, st.pausedMs) })}` : ""}
+                      </p>
+                    )}
+                  </div>
+                  {(st.missing.length > 0 || !row.src.timeOut || !st.paid) && (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {st.missing.length > 0 && (
+                        <Big tone="main" wide onClick={() => setDialog({ kind: "hour", row, state: st })} icon={<Camera />}>
+                          {t("Photo for hour {n}", { n: st.missing[0] })}
+                        </Big>
+                      )}
+                      {!row.src.timeOut && (
+                        <Big tone="plain" wide={!!st.paid || st.missing.length > 0} disabled={busyId === row.id} onClick={() => setConfirmOut(row)} icon={<LogOut />}>
+                          {t("Mark Out")}
+                        </Big>
+                      )}
+                      {!st.paid && st.missing.length === 0 && (
+                        <Big tone="main" wide={!!row.src.timeOut} onClick={() => setDialog({ kind: "paid", row, state: st })} icon={<Wallet />}>
+                          {t("Mark paid")}
+                        </Big>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+          <PagerBar page={ok.page} pageSize={ok.pageSize} total={ok.total} onPageChange={setPage} itemLabel={t("records")} />
+        </div>
+      )}
+
+      {confirmOut && (
+        <ConfirmOut
+          big
+          row={confirmOut}
+          onClose={() => setConfirmOut(null)}
+          onYes={() => {
+            const row = confirmOut;
+            setConfirmOut(null);
+            quick(row, "markVehicleOut");
+          }}
+        />
+      )}
+      {dialog && (
+        <ActionDialog
+          key={`${dialog.kind}-${dialog.row.id}-${dialog.kind === "hour" ? dialog.state.missing[0] : ""}`}
+          dialog={dialog}
+          onClose={() => setDialog(null)}
+          onDone={async () => {
+            setDialog(null);
+            await reload();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** "2026-11-29" → "29 Nov" */
+function shortDay(d: string) {
+  const dt = new Date(`${d}T00:00:00Z`);
+  return Number.isNaN(+dt) ? d : dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+function Empty({ text }: { text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-3xl border border-zinc-800 bg-white px-5 py-12 text-center">
+      <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-500">
+        <Truck className="h-8 w-8" aria-hidden="true" />
+      </span>
+      <p className="text-lg font-semibold text-zinc-100">{text}</p>
+    </div>
+  );
+}
+
+function PayChip({ st }: { st: VehicleState }) {
+  const t = useT();
+  const [text, tone] = st.paid
+    ? [st.paid.amount ? `${t("Paid")} · ₹${st.paid.amount}` : t("Paid"), "bg-orange-500/10 text-orange-700"]
+    : st.missing.length > 0
+    ? [t("Photo due for hour {n}", { n: st.missing[0] }), "bg-red-500/10 text-red-600"]
+    : [t("Not paid"), "bg-amber-500/15 text-amber-800"];
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-semibold", tone)}>
+      {st.paid && <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+      {text}
+    </span>
+  );
+}
+
+/** The big tablet buttons */
+function Big({
+  tone,
+  wide = false,
+  busy = false,
+  disabled = false,
+  onClick,
+  icon,
+  children,
+}: {
+  tone: "main" | "break" | "end" | "plain";
+  wide?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={busy || disabled}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-14 min-w-0 items-center justify-center gap-2 rounded-2xl px-4 text-lg font-semibold transition-[filter,transform,background-color] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0",
+        wide && "col-span-2",
+        tone === "main" && GRADIENT,
+        tone === "break" && "border-[1.5px] border-amber-500/50 bg-amber-50 text-amber-800 hover:bg-amber-100",
+        tone === "end" && "bg-slate-700 text-white hover:bg-slate-800",
+        tone === "plain" && "border-[1.5px] border-zinc-800 bg-white text-zinc-200 hover:border-orange-500/40"
+      )}
+    >
+      {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : icon}
+      <span className="truncate">{children}</span>
+    </button>
+  );
+}

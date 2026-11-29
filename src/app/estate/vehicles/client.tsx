@@ -3,7 +3,7 @@
 import { useRef, useState, useEffect } from "react";
 import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
-import { AlertCircle, BadgeCheck, Camera, CheckCircle2, Clock, Loader2, Pause, Play, Timer, Truck, Wallet, ChevronRight, LogIn } from "lucide-react";
+import { AlertCircle, BadgeCheck, Camera, CheckCircle2, Clock, Loader2, Pause, Play, Timer, Truck, Wallet, ChevronRight, LogIn, LogOut } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { StatCard, Modal } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
@@ -31,11 +31,11 @@ const LIVE = [`reg:${VEHICLE_BOOK}`];
 
 /** The portal's input box (grey, coral focus ring) */
 const FIELD = "field-box flex h-12 w-full rounded-2xl border px-4 text-base text-zinc-100 outline-none";
-const GRADIENT = "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]";
-const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
+export const GRADIENT = "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]";
+export const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
-function dur(t: Translate, ms: number) {
+export function dur(t: Translate, ms: number) {
   const mins = Math.max(0, Math.floor(ms / 60_000));
   return mins >= 60 ? t("{h} h {m} min", { h: Math.floor(mins / 60), m: mins % 60 }) : t("{m} min", { m: mins });
 }
@@ -62,7 +62,45 @@ function proofText(t: Translate, st: VehicleState) {
 /** Working vehicles per page */
 const WORKING_PAGE = 6;
 
-type Dialog = { kind: "hour" | "finish" | "paid"; row: VehicleRow; state: VehicleState };
+export type Dialog = { kind: "hour" | "finish" | "paid"; row: VehicleRow; state: VehicleState };
+
+export type QuickFn = "startVehicle" | "pauseVehicle" | "resumeVehicle" | "markVehicleOut";
+/** Start / Break / Resume / Mark Out: one tap, saved once (fresh token) */
+export function runQuick(row: VehicleRow, fn: QuickFn): Promise<unknown> {
+  return fn === "pauseVehicle" ? callGate("pauseVehicle", [row.id, "", newClientToken()]) : callGate(fn, [row.id, newClientToken()]);
+}
+
+/** "09:46" → "9:46 AM" */
+export const clockText = (v: string) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(v);
+  if (!m) return v;
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? "AM" : "PM"}`;
+};
+
+/** "Did it leave now?" before saving the Out time (it ends the clock) */
+export function ConfirmOut({ row, onClose, onYes, big = false }: { row: VehicleRow; onClose: () => void; onYes: () => void; big?: boolean }) {
+  const t = useT();
+  const h = big ? "h-14 text-lg" : "h-12 text-base";
+  return (
+    <Modal open onClose={onClose} title={t("Mark Out")} className="md:max-w-md">
+      <div className="space-y-5">
+        <div className="flex items-center gap-3">
+          <VehicleThumb photo={row.photo} small />
+          <p className={cn("min-w-0 break-words font-semibold text-zinc-100", big ? "text-xl" : "text-base")}>{t("{vehicle} left the college now?", { vehicle: row.number ?? row.details ?? t("Vehicle") })}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={onClose} className={cn("inline-flex items-center justify-center rounded-full border border-zinc-800 bg-white px-4 font-semibold text-zinc-200", h)}>
+            {t("Cancel")}
+          </button>
+          <button type="button" onClick={onYes} className={cn("inline-flex items-center justify-center gap-2 rounded-full px-4 font-semibold", h, GRADIENT)}>
+            <LogOut className="h-5 w-5" aria-hidden="true" /> {t("Mark Out")}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 export function VehiclesView({ canPay }: { canPay: boolean }) {
   // A tapped finished vehicle opens its record right here
@@ -79,6 +117,8 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
   const [unpaidOnly, setUnpaidOnly] = useState(false);
   const reminders = useEstateReminders();
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  // "Mark Out": asked once before saving (it ends the clock)
+  const [confirmOut, setConfirmOut] = useState<VehicleRow | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { data, error: loadError, reload } = useGateData<VehicleBoard>(`estate-vehicles|${page}|${q}|${day}|${unpaidOnly ? "u" : ""}`, () => callGate("getVehicleBoard", [page, q, day, unpaidOnly], 15_000) as Promise<VehicleBoard>, LIVE);
@@ -96,12 +136,12 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
     scrollListIntoView(listRef.current);
   };
 
-  async function quick(row: VehicleRow, fn: "pauseVehicle" | "resumeVehicle") {
+  async function quick(row: VehicleRow, fn: QuickFn) {
     if (busyId) return;
     setBusyId(row.id);
     setError(null);
     try {
-      const res: any = fn === "pauseVehicle" ? await callGate("pauseVehicle", [row.id, "", newClientToken()]) : await callGate("resumeVehicle", [row.id, newClientToken()]);
+      const res: any = await runQuick(row, fn);
       if (res?.error) setError(res.error);
       else await reload();
     } catch {
@@ -254,18 +294,36 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         {row.workArea && <span className="rounded-full bg-zinc-950 px-2.5 py-0.5 text-[13px] font-semibold text-zinc-300">{row.workArea}</span>}
                         <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-0.5 text-[13px] font-semibold text-sky-700">
-                          <LogIn className="h-3.5 w-3.5" aria-hidden="true" /> {clock(st.startedAt)}
+                          <LogIn className="h-3.5 w-3.5" aria-hidden="true" /> {st.started ? clock(st.startedAt) : row.src.timeIn ? clockText(row.src.timeIn) : ""}
                         </span>
                       </div>
                     </div>
                   </div>
 
                   {/* Live timer (only this part redraws every second) */}
-                  <LiveTimer src={row.src} events={row.events} />
+                  {st.waiting ? (
+                    <div className="rounded-2xl bg-zinc-950 px-4 py-3">
+                      <p className="text-2xl font-light tracking-tight text-zinc-400">{t("Not started")}</p>
+                      <p className="mt-1 text-sm font-medium text-zinc-500">{t("The clock starts when Start is pressed")}</p>
+                    </div>
+                  ) : (
+                    <LiveTimer src={row.src} events={row.events} />
+                  )}
 
                   {/* Actions */}
                   {canPay && (
                   <div className="grid grid-cols-2 gap-2 md:col-span-2 md:flex md:flex-wrap lg:col-span-1 lg:flex-col lg:items-stretch" onClick={(e) => e.stopPropagation()}>
+                    {st.waiting ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => quick(row, "startVehicle")}
+                        className={cn("col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold disabled:opacity-60 md:min-w-[170px] md:flex-1 lg:flex-none", GRADIENT)}
+                      >
+                        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />} {t("Start")}
+                      </button>
+                    ) : null}
+                    {!st.waiting && (<>
                     {st.missing.length > 0 ? (
                       <button
                         type="button"
@@ -297,6 +355,15 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                       className={`inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 md:min-w-[170px] md:flex-1 lg:flex-none bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> {t("Finish work")}
+                    </button>
+                    </>)}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmOut(row)}
+                      className="col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-full border border-zinc-800 bg-white px-4 text-[15px] font-semibold text-zinc-200 transition-colors hover:border-orange-500/40 hover:text-orange-600 disabled:opacity-60 md:min-w-[170px] md:flex-1 lg:flex-none"
+                    >
+                      <LogOut className="h-4 w-4 text-orange-500" aria-hidden="true" /> {t("Mark Out")}
                     </button>
                   </div>
                   )}
@@ -345,7 +412,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                       <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
                         {row.workArea && <VCell label={t("Work area")} value={row.workArea} />}
                         <VCell label={t("Date")} value={formatFieldValue({ key: "d", label: "", type: "date" }, row.src.entryDay)} />
-                        <VCell label={t("Time")} value={`${clock(st.startedAt)} – ${clock(st.endAt ?? st.startedAt)}`} />
+                        <VCell label={t("Time")} value={st.started ? `${clock(st.startedAt)} – ${clock(st.endAt ?? st.startedAt)}` : t("Not started")} />
                         <VCell label={t("Worked")} value={`${dur(t, st.workMs)} · ${workHours(st.workMs)} ${t("h")}`} />
                       </dl>
                       <p className="mt-2.5 text-sm font-medium text-zinc-500">{proofText(t, st)}</p>
@@ -353,6 +420,11 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end" onClick={(e) => e.stopPropagation()}>
+                    {canPay && !row.src.timeOut && (
+                      <button type="button" onClick={() => setConfirmOut(row)} className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-zinc-800 bg-white px-4 text-[15px] font-semibold text-zinc-200 transition-colors hover:border-orange-500/40 hover:text-orange-600">
+                        <LogOut className="h-4 w-4 text-orange-500" aria-hidden="true" /> {t("Mark Out")}
+                      </button>
+                    )}
                     {st.paid ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1.5 text-sm font-semibold text-emerald-700">
                         <BadgeCheck className="h-4 w-4" aria-hidden="true" />
@@ -380,6 +452,17 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
       </section>
       </div>
 
+      {confirmOut && (
+        <ConfirmOut
+          row={confirmOut}
+          onClose={() => setConfirmOut(null)}
+          onYes={() => {
+            const row = confirmOut;
+            setConfirmOut(null);
+            quick(row, "markVehicleOut");
+          }}
+        />
+      )}
       {dialog && (
         <ActionDialog
           key={`${dialog.kind}-${dialog.row.id}-${dialog.kind === "hour" ? dialog.state.missing[0] : ""}`}
@@ -395,7 +478,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
   );
 }
 
-function VehicleThumb({ photo, small = false }: { photo: string | null; small?: boolean }) {
+export function VehicleThumb({ photo, small = false }: { photo: string | null; small?: boolean }) {
   const size = small ? "h-14 w-14" : "h-16 w-16 sm:h-20 sm:w-20";
   return photo ? (
     <StoredPhoto path={photo} className={cn(size, "shrink-0 rounded-2xl border border-zinc-800 object-cover")} alt="" />
@@ -407,7 +490,7 @@ function VehicleThumb({ photo, small = false }: { photo: string | null; small?: 
 }
 
 /** The working timer: time worked and this hour's time left, ticking every second (only this redraws) */
-function LiveTimer({ src, events }: { src: VehicleRow["src"]; events: VehicleRow["events"] }) {
+export function LiveTimer({ src, events }: { src: VehicleRow["src"]; events: VehicleRow["events"] }) {
   const t = useT();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -491,10 +574,12 @@ function MissedTag({ st }: { st: VehicleState }) {
   );
 }
 
-function StateChip({ st }: { st: VehicleState }) {
+export function StateChip({ st }: { st: VehicleState }) {
   const t = useT();
   const overdue = st.missingInfo.some((m) => m.overdue);
-  const [text, tone, Icon] = st.missing.length
+  const [text, tone, Icon] = st.waiting
+    ? [t("Not started"), "bg-zinc-500/10 text-zinc-600", Clock]
+    : st.missing.length
     ? overdue
       ? [t("Photo overdue"), "bg-red-500/15 text-red-700", Camera]
       : [t("Photo due"), "bg-amber-500/15 text-amber-700", Camera]
@@ -566,7 +651,7 @@ function DialogAlert({ children }: { children: React.ReactNode }) {
 }
 
 /** Hour photo / Finish work (photo + remark) / Mark paid, one popup; the token is made once so a double tap saves once */
-function ActionDialog({ dialog, onClose, onDone }: { dialog: Dialog; onClose: () => void; onDone: () => Promise<void> }) {
+export function ActionDialog({ dialog, onClose, onDone }: { dialog: Dialog; onClose: () => void; onDone: () => Promise<void> }) {
   const t = useT();
   const token = useRef(newClientToken());
   const [photo, setPhoto] = useState("");
