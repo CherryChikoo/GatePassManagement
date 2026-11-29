@@ -37,11 +37,12 @@ export const dt = {
   /** White rows, hairline between them, a faint coral wash on hover */
   td: "px-4 py-4 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-zinc-300",
   tdMuted:
-    "px-4 py-4 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-zinc-500 text-xs",
+    "px-4 py-4 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-zinc-300 text-sm font-medium",
   tdActions:
     "px-4 py-4 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-right whitespace-nowrap",
   /** Small neutral chip, e.g. roll number / employee ID / department code */
-  chip: "inline-flex items-center rounded-lg border border-zinc-800 bg-white px-2.5 py-1 font-mono text-[12px] font-medium text-zinc-400 shadow-[0_1px_2px_rgba(16,24,40,0.04)]",
+  /** Roll number / employee ID: coral, bold, easy to spot */
+  chip: "inline-flex items-center rounded-lg border border-orange-500/25 bg-orange-500/[0.07] px-2.5 py-1 font-mono text-[13px] font-semibold tracking-wide text-[#b4412c]",
   /** Mobile stacked rows (same data, below the table breakpoint) */
   // Lines between rows; on Security each row is its own card on a grey tray (.dt-cards in globals.css)
   mobileList: "dt-cards divide-y divide-zinc-800/70",
@@ -78,7 +79,7 @@ export function PersonCell({
           <span className="truncate text-[15px] font-semibold text-zinc-100">{name}</span>
           {chip}
         </div>
-        {sub && <div className="mt-0.5 truncate text-[13px] text-zinc-500">{sub}</div>}
+        {sub && <div className="mt-0.5 truncate text-sm font-medium text-zinc-400">{sub}</div>}
       </div>
     </div>
   );
