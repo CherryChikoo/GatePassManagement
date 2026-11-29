@@ -1283,7 +1283,8 @@ export async function adminUpdateRegisterEntry(entryId: string, payload: RawPayl
       const checked = await validateAdminEdit(def, current, payload, resolveStaff);
       if ("error" in checked) return { error: checked.error };
 
-      await tx.registerEntry.deleteMany({ where: { parentId: original.id } });
+      // Payments, vehicle timers and verifications stay; only completions and corrections are folded in
+      await tx.registerEntry.deleteMany({ where: { parentId: original.id, kind: { in: ["COMPLETION", "CORRECTION"] } } });
       await tx.registerEntry.update({
         where: { id: original.id },
         data: {
@@ -1331,6 +1332,7 @@ export async function addRegisterDetails(entryId: string, changes: Record<string
       const def = await getEntryRegister(original.register, tx);
       if (!def) return { error: "Unknown register" };
       if (!access.canView(def.key)) return { error: "You do not have access to this register" };
+      if (user.role === "ESTATE_MANAGER" && !canEstateAct(user.role, original.register)) return { error: CE_ONLY_ERROR };
 
       const current = effectiveData(def, original.data as RegisterData, original.supplements);
       const allowed = detailEditFields(def, current);
@@ -1792,7 +1794,7 @@ export type VehicleBoard =
  */
 export async function getVehicleBoard(pageParam?: number, q?: string, dateParam?: string, unpaidOnly?: boolean): Promise<VehicleBoard> {
   // Optional day (YYYY-MM-DD) for the Finished list; the working board is never filtered
-  const day = typeof dateParam === "string" && /^d{4}-d{2}-d{2}$/.test(dateParam) ? dateParam : "";
+  const day = typeof dateParam === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : "";
   const needle = (typeof q === "string" ? q.trim().slice(0, 100) : "").toLowerCase();
   const user = await requireRole(...VEHICLE_ROLES);
   const [def, access, rows] = await Promise.all([
@@ -1863,7 +1865,7 @@ const BILL_SCAN_CAP = 800;
  */
 export async function listEstateBills(state: string, pageParam?: number, q?: string, dateParam?: string): Promise<BillsPage> {
   // Optional entry day (YYYY-MM-DD, India); the counts follow it
-  const day = typeof dateParam === "string" && /^d{4}-d{2}-d{2}$/.test(dateParam) ? dateParam : "";
+  const day = typeof dateParam === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : "";
   const needle = (typeof q === "string" ? q.trim().slice(0, 100) : "").toLowerCase();
   const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
   const want: BillState = state === "PAID" ? "PAID" : state === "UNPAID" ? "UNPAID" : "NONE";
