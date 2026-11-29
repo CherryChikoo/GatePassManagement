@@ -875,14 +875,16 @@ export const REGISTERS: RegisterDef[] = [
       firstDirections: ["IN"],
       fixedStart: true,
     },
-    listFields: ["vehicleDetails", "workArea", "vehicleNumber", "timeIn", "timeOut"],
+    listFields: ["vehicleDetails", "workArea", "timeIn", "timeOut"],
     fields: [
       // Photo first (at the top of the form)
-      { key: "vehiclePhoto", label: "Vehicle Photo", type: "photo" },
+      // Several photos of the vehicle (up to 4)
+      { key: "vehiclePhoto", label: "Vehicle Photos", type: "photo", maxPhotos: 4 },
       // General Work / Siros Venture first, then what was typed before
       { key: "workArea", label: "Work Location", type: "text", combo: "suggest", suggestFirst: ["General Work", "Siros Venture"] },
       { key: "vehicleDetails", label: "Vehicle Details", type: "text", placeholder: "e.g. Tractor with sand" },
-      { key: "vehicleNumber", label: "Vehicle Number", type: "text", upFront: true },
+      // No longer asked (kept hidden so older records still show their number)
+      { key: "vehicleNumber", label: "Vehicle Number", type: "text", formHidden: true },
       { key: "remarks", label: "Remarks", type: "textarea" },
       { key: "date", label: "Date", type: "date" },
       { key: "timeIn", label: "In Time", type: "time" },

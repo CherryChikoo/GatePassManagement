@@ -1983,4 +1983,5 @@ export const te: Record<string, string> = {
   "Total ₹{amount}": "మొత్తం ₹{amount}",
   "Tick coolies to mark them Out or paid.": "కూలీలను ఎంచుకుని బయటకు లేదా చెల్లించినట్లు నమోదు చేయండి.",
   "Tick coolies to mark them Out. The Civil Engineer marks them paid.": "కూలీలను ఎంచుకుని బయటకు నమోదు చేయండి. చెల్లింపును సివిల్ ఇంజనీర్ నమోదు చేస్తారు.",
+  "Vehicle Photos": "వాహన ఫోటోలు",
 };
