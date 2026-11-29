@@ -9,7 +9,7 @@ import { istDateString, istDateTime, istDayRange } from "@/lib/time/ist";
 import { checkerBooks } from "@/lib/registers/definitions";
 import { effectiveData } from "@/lib/registers/validate";
 import { getEntryRegister } from "@/lib/registers/catalog";
-import { VEHICLE_BOOK, vehicleEventsOf, vehicleState } from "@/lib/registers/work-vehicle";
+import { GRACE_MIN, VEHICLE_BOOK, vehicleEventsOf, vehicleState } from "@/lib/registers/work-vehicle";
 import { pingUsersNow } from "@/lib/realtime/notify";
 import { passLinkFor, requestsLinkFor, saveNotifications, type NoteInput } from "./send";
 import { getNotificationTimers, type NotificationTimers } from "./config";
@@ -320,7 +320,12 @@ async function estateToVerify(now: Date, today: string): Promise<NoteInput[]> {
   return todo.map((t) => ({ ...t, title: `${n} entries to verify`, body: null, link: "/estate" }));
 }
 
-/** g. Work vehicles: an hour of work is complete and its photo is not taken yet: Civil Engineer (Estate Manager when there is none). One alert per hour. */
+/**
+ * g. Work vehicles: an hour of work is complete and its photo is not taken yet.
+ * At the hour's end: Civil Engineer (Estate Manager when there is none); a reminder
+ * `GRACE_MIN` minutes later (end of the grace window); 2 x GRACE_MIN later the Estate Manager.
+ * One alert of each kind per hour.
+ */
 async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
   const def = await getEntryRegister(VEHICLE_BOOK);
   if (!def) return [];
@@ -330,7 +335,7 @@ async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
     orderBy: { createdAt: "desc" },
     take: 200,
   });
-  const due: { id: string; number: string; block: number }[] = [];
+  const due: { id: string; number: string; block: number; ageMin: number }[] = [];
   for (const r of rows) {
     const cur = effectiveData(def, r.data as Parameters<typeof effectiveData>[1], r.supplements);
     const time = (k: string) => (typeof cur[k] === "string" && cur[k] ? (cur[k] as string) : null);
@@ -340,27 +345,35 @@ async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
       vehicleEventsOf(r.supplements),
       now.getTime(),
     );
-    // Still working, and an hour that is complete has no photo (the latest one is alerted)
+    // Still working, and an hour that is complete has no photo (and was not marked "can't take photo")
     if (!st || st.endAt !== null || !st.missing.length) continue;
     // 3 hours without a photo: probably never marked Out — no more alerts for it
     if (st.missing.length > 3) continue;
-    due.push({ id: r.id, number: time("vehicleNumber") ?? (typeof cur.vehicleDetails === "string" ? cur.vehicleDetails : "Vehicle"), block: st.missing[st.missing.length - 1] });
+    const number = time("vehicleNumber") ?? (typeof cur.vehicleDetails === "string" ? cur.vehicleDetails : "Vehicle");
+    for (const m of st.missingInfo) due.push({ id: r.id, number, block: m.block, ageMin: Math.floor((now.getTime() - m.endedAt) / 60_000) });
   }
   if (!due.length) return [];
-  let people = await prisma.profile.findMany({ where: { role: "CIVIL_ENGINEER", active: true }, select: personSel, take: 20 });
-  if (!people.length) people = await prisma.profile.findMany({ where: { role: "ESTATE_MANAGER", active: true }, select: personSel, take: 20 });
-  return due.flatMap((d) =>
-    people.map((p) => ({
-      profileId: p.id,
-      userId: p.userId,
-      kind: "system" as const,
-      level: "IMPORTANT" as const,
-      title: "Vehicle hour complete",
-      body: `${d.number} · hour ${d.block} done · take the photo`,
-      link: "/estate/vehicles",
-      dedupeKey: `vehicle:${d.id}:${d.block}`,
-    })),
-  );
+  const engineers = await prisma.profile.findMany({ where: { role: "CIVIL_ENGINEER", active: true }, select: personSel, take: 20 });
+  const managers = await prisma.profile.findMany({ where: { role: "ESTATE_MANAGER", active: true }, select: personSel, take: 20 });
+  const people = engineers.length ? engineers : managers;
+  const note = (p: (typeof people)[number], title: string, body: string, key: string) => ({
+    profileId: p.id,
+    userId: p.userId,
+    kind: "system" as const,
+    level: "IMPORTANT" as const,
+    title,
+    body,
+    link: "/estate/vehicles",
+    dedupeKey: key,
+  });
+  return due.flatMap((d) => [
+    ...people.map((p) => note(p, "Vehicle hour complete", `${d.number} · hour ${d.block} done · take the photo`, `vehicle:${d.id}:${d.block}`)),
+    ...(d.ageMin >= GRACE_MIN ? people.map((p) => note(p, "Vehicle photo reminder", `${d.number} · hour ${d.block} photo is overdue`, `vehicle:${d.id}:${d.block}:r`)) : []),
+    // The Estate Manager hears about it when still missing after twice the grace window (not when they already got the first alerts)
+    ...(d.ageMin >= GRACE_MIN * 2 && engineers.length
+      ? managers.map((p) => note(p, "Vehicle photo still missing", `${d.number} · hour ${d.block} photo not taken after ${d.ageMin} min`, `vehicle:${d.id}:${d.block}:em`))
+      : []),
+  ]);
 }
 
 /** Runs every job once; a failing job never stops the others. Returns counts sent per job. */

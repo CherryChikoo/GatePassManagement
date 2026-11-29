@@ -32,7 +32,7 @@ import {
   type BillState,
 } from "@/lib/registers/definitions";
 import { PAYMENT_KIND, coolieSupplementPayments } from "@/lib/registers/coolie-pay";
-import { VEHICLE_BOOK, VEHICLE_KIND, vehicleEventsOf, vehicleState, type VehicleEvent, type VehicleSource, type VehicleState } from "@/lib/registers/work-vehicle";
+import { GRACE_MIN, VEHICLE_BOOK, VEHICLE_KIND, vehicleEventsOf, vehicleState, type VehicleEvent, type VehicleSource, type VehicleState } from "@/lib/registers/work-vehicle";
 import {
   buildSearchText,
   effectiveData,
@@ -1621,7 +1621,7 @@ async function saveVehicleEvent(
   user: AuthUser,
   entryId: string,
   clientToken: string,
-  build: (state: VehicleState) => { error: string } | VehicleStep,
+  build: (state: VehicleState) => { error: string } | { skip: true } | VehicleStep,
 ) {
   if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
   if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
@@ -1643,6 +1643,7 @@ async function saveVehicleEvent(
       if (!state) return { error: "This record has no In time" };
       const step = build(state);
       if ("error" in step) return { error: step.error };
+      if ("skip" in step) return { success: true as const, duplicate: true as const };
       const data = { ...step.event, at: new Date().toISOString(), by: user.name };
       await tx.registerEntry.create({
         data: {
@@ -1701,7 +1702,24 @@ export async function addVehicleHourPhoto(entryId: string, block: unknown, photo
   return saveVehicleEvent(user, entryId, clientToken, (s) => {
     if (!Number.isInteger(n) || n < 1 || n > s.blocksDone) return { error: "This hour is not complete yet" };
     if (s.photos[n]) return { error: "This hour already has its photo" };
-    return { event: { event: "HOUR_PHOTO", block: n, photo: photoPath }, reason: `Hour ${n} photo` };
+    // Minutes after the grace window (10 min after the hour ended), worked out here, not by the browser
+    const endedAt = s.missingInfo.find((m) => m.block === n)?.endedAt ?? Date.now();
+    const late = Math.max(0, Math.floor((Date.now() - endedAt) / 60_000) - GRACE_MIN);
+    return { event: { event: "HOUR_PHOTO", block: n, photo: photoPath, late }, reason: `Hour ${n} photo` };
+  });
+}
+
+/** "Can't take photo": the hour is closed without a photo; a reason is required and shown with the record. */
+export async function markHourPhotoMissed(entryId: string, block: unknown, remark: unknown, clientToken: string) {
+  const user = await requireRole(...VEHICLE_ROLES);
+  const note = cleanRemark(remark);
+  if (note.length < 3) return { error: "Remark: write why the photo could not be taken" };
+  if (note.length > 300) return { error: "Remark: at most 300 characters" };
+  const n = Number(block);
+  return saveVehicleEvent(user, entryId, clientToken, (s) => {
+    if (!Number.isInteger(n) || n < 1 || n > s.blocksDone) return { error: "This hour is not complete yet" };
+    if (s.photos[n] || s.missed.some((m) => m.block === n)) return { skip: true };
+    return { event: { event: "MISSED", block: n, remark: note }, reason: `Hour ${n} photo missed — ${note}` };
   });
 }
 

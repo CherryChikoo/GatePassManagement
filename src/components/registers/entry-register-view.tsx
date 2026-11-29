@@ -2552,6 +2552,30 @@ function VehicleSummary({ entry }: { entry: Entry }) {
           </div>
         ))}
       </dl>
+      {(photos > 0 || st.missed.length > 0) && (
+        <div className="space-y-2 border-t border-zinc-800/80 pt-3">
+          <p className="text-sm font-semibold text-zinc-300">
+            {t("{time} worked · {n} photos on time · {late} late · {missed} missed", { time: mins(st.workMs), n: st.proof.onTime, late: st.proof.late, missed: st.proof.missed })}
+          </p>
+          <ul className="flex flex-wrap gap-2">
+            {[...Object.keys(st.photos).map((n) => ({ n: Number(n), late: st.photoLate[Number(n)] ?? 0, why: null as string | null })), ...st.missed.map((m) => ({ n: m.block, late: -1, why: m.remark }))]
+              .sort((a, b) => a.n - b.n)
+              .map((h) => (
+                <li
+                  key={h.n}
+                  title={h.why ?? undefined}
+                  className={cn("rounded-full px-3 py-1.5 text-sm font-semibold", h.late === 0 ? "bg-orange-500/10 text-orange-700" : "bg-red-500/10 text-red-600")}
+                >
+                  {h.late < 0
+                    ? `${t("Hour {n} · missed", { n: h.n })}: ${h.why}`
+                    : h.late > 0
+                    ? t("Hour {n} · {m} min late", { n: h.n, m: h.late })
+                    : t("Hour {n} · on time", { n: h.n })}
+                </li>
+              ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }
@@ -2858,8 +2882,13 @@ function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep &
     }
     if (step.kind === "VEHICLE") {
       const ev = step.data?.event;
-      const text = ev === "PAUSE" ? t("Work paused") : ev === "RESUME" ? t("Work resumed") : ev === "FINISH" ? t("Work finished") : ev === "PAID" ? t("Paid") : t("Hour {n} photo", { n: step.data?.block ?? "" });
-      return { text, tone: ev === "PAID" ? "bg-emerald-500/15 text-emerald-700" : "bg-orange-500/10 text-orange-700", icon: Timer };
+      const text = ev === "PAUSE" ? t("Work paused") : ev === "RESUME" ? t("Work resumed") : ev === "FINISH" ? t("Work finished") : ev === "PAID" ? t("Paid") : ev === "MISSED" ? t("Hour {n} photo missed", { n: step.data?.block ?? "" }) : t("Hour {n} photo", { n: step.data?.block ?? "" });
+      const late = ev === "HOUR_PHOTO" ? Math.max(0, Math.floor(Number(step.data?.late) || 0)) : 0;
+      return {
+        text: ev === "HOUR_PHOTO" ? `${text} · ${late > 0 ? t("{m} min late", { m: late }) : t("on time")}` : text,
+        tone: ev === "PAID" ? "bg-emerald-500/15 text-emerald-700" : ev === "MISSED" || late > 0 ? "bg-red-500/10 text-red-600" : "bg-orange-500/10 text-orange-700",
+        icon: Timer,
+      };
     }
     if (step.kind === "VERIFICATION") return { text: verifiedText(t, step.recordedByRole), tone: "bg-emerald-600 text-white", icon: ShieldCheck };
     if (step.kind === "CORRECTION" && step.reason === "Bill paid") return { text: t("Bill paid"), tone: "bg-emerald-500/15 text-emerald-700", icon: BadgeCheck };

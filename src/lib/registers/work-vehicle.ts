@@ -11,8 +11,10 @@
 export const VEHICLE_BOOK = "WORK_VEHICLES";
 export const VEHICLE_KIND = "VEHICLE";
 export const BLOCK_MIN = 60;
+/** A block's photo is "due" for this many minutes after the block ends, then "overdue" */
+export const GRACE_MIN = 10;
 
-export type VehicleEventType = "PAUSE" | "RESUME" | "HOUR_PHOTO" | "FINISH" | "PAID";
+export type VehicleEventType = "PAUSE" | "RESUME" | "HOUR_PHOTO" | "FINISH" | "PAID" | "MISSED";
 
 export type VehicleEvent = {
   event: VehicleEventType;
@@ -20,6 +22,8 @@ export type VehicleEvent = {
   at: string;
   block?: number;
   photo?: string;
+  /** HOUR_PHOTO: minutes taken after the grace window (0 = on time); set by the server */
+  late?: number;
   remark?: string | null;
   amount?: number;
   mode?: string;
@@ -55,8 +59,16 @@ export type VehicleState = {
   blockLeftMin: number;
   /** Hour photos taken, by block */
   photos: Record<number, string>;
-  /** Blocks complete whose photo is still missing */
+  /** Minutes late per photographed block (0 = on time; older photos without the figure count as on time) */
+  photoLate: Record<number, number>;
+  /** Blocks complete whose photo is still missing (hours marked "can't take photo" are not here) */
   missing: number[];
+  /** The same blocks with the instant each ended and whether the grace window is over */
+  missingInfo: { block: number; endedAt: number; overdue: boolean }[];
+  /** Hours marked "can't take photo", with the reason */
+  missed: { block: number; remark: string; by?: string }[];
+  /** Counts for payment proof */
+  proof: { blocks: number; onTime: number; late: number; missed: number };
   finish: VehicleEvent | null;
   paid: VehicleEvent | null;
 };
@@ -71,10 +83,29 @@ export function vehicleEventsOf(supplements: { kind: string; data: unknown }[]):
     if (s.kind !== VEHICLE_KIND || !s.data || typeof s.data !== "object") continue;
     const d = s.data as Partial<VehicleEvent>;
     if (typeof d.event !== "string" || typeof d.at !== "string" || !Number.isFinite(Date.parse(d.at))) continue;
-    if (!["PAUSE", "RESUME", "HOUR_PHOTO", "FINISH", "PAID"].includes(d.event)) continue;
+    if (!["PAUSE", "RESUME", "HOUR_PHOTO", "FINISH", "PAID", "MISSED"].includes(d.event)) continue;
     out.push(d as VehicleEvent);
   }
   return out.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+/**
+ * The wall-clock instant working time reached `block` full blocks (start + pauses).
+ * `end` caps an open pause.
+ */
+export function blockEndInstant(startedAt: number, pauses: VehiclePause[], block: number, end: number): number {
+  let remaining = block * BLOCK_MIN * 60_000;
+  let cursor = startedAt;
+  for (const p of [...pauses].sort((a, b) => a.from - b.from)) {
+    const from = Math.max(p.from, cursor);
+    const to = Math.min(p.to ?? end, end);
+    if (to <= from) continue;
+    const workable = from - cursor;
+    if (remaining <= workable) return cursor + remaining;
+    remaining -= workable;
+    cursor = to;
+  }
+  return cursor + remaining;
 }
 
 /** null when the record has no In time (older records) */
@@ -124,8 +155,23 @@ export function vehicleState(src: VehicleSource, events: VehicleEvent[], now: nu
 
   const photos: Record<number, string> = {};
   for (const e of events) if (e.event === "HOUR_PHOTO" && e.block && e.photo && !photos[e.block]) photos[e.block] = e.photo;
+  const photoLate: Record<number, number> = {};
+  for (const e of events) if (e.event === "HOUR_PHOTO" && e.block && e.photo && photoLate[e.block] === undefined) photoLate[e.block] = Math.max(0, Math.floor(Number(e.late) || 0));
+  const missed: VehicleState["missed"] = [];
+  for (const e of events) {
+    if (e.event !== "MISSED" || !e.block || photos[e.block] || missed.some((m) => m.block === e.block)) continue;
+    missed.push({ block: e.block, remark: typeof e.remark === "string" ? e.remark : "", by: e.by });
+  }
   const missing: number[] = [];
-  for (let b = 1; b <= blocksDone; b++) if (!photos[b]) missing.push(b);
+  const missingInfo: VehicleState["missingInfo"] = [];
+  for (let b = 1; b <= blocksDone; b++) {
+    if (photos[b] || missed.some((m) => m.block === b)) continue;
+    missing.push(b);
+    const endedAt = blockEndInstant(startedAt, pauses, b, end);
+    missingInfo.push({ block: b, endedAt, overdue: now > endedAt + GRACE_MIN * 60_000 });
+  }
+  const lateN = Object.values(photoLate).filter((m) => m > 0).length;
+  const proof = { blocks: blocksDone, onTime: Object.keys(photos).length - lateN, late: lateN, missed: missed.filter((m) => m.block <= blocksDone).length };
 
   return {
     startedAt,
@@ -138,7 +184,11 @@ export function vehicleState(src: VehicleSource, events: VehicleEvent[], now: nu
     blocksDone,
     blockLeftMin,
     photos,
+    photoLate,
     missing,
+    missingInfo,
+    missed,
+    proof,
     finish,
     paid: events.find((e) => e.event === "PAID") ?? null,
   };

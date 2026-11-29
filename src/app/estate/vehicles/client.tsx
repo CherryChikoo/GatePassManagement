@@ -3,17 +3,18 @@
 import { useRef, useState, useEffect } from "react";
 import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
-import { BadgeCheck, Camera, CheckCircle2, Clock, Loader2, Pause, Play, Timer, Truck, Wallet, ChevronRight, LogIn } from "lucide-react";
+import { AlertCircle, BadgeCheck, Camera, CheckCircle2, Clock, Loader2, Pause, Play, Timer, Truck, Wallet, ChevronRight, LogIn } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { StatCard, Modal } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
+import { DateField } from "@/components/ui/date-field";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { PhotoInput, StoredPhoto } from "@/components/registers/register-form";
 import { formatFieldValue, newClientToken } from "@/components/registers/format";
 import { registerMessage } from "@/components/registers/localize";
 import { useMinuteClock } from "@/components/visits/hub-tiles";
 import { BILL_PAY_MODES } from "@/lib/registers/definitions";
-import { BLOCK_MIN, VEHICLE_BOOK, vehicleState, workHours, type VehicleState } from "@/lib/registers/work-vehicle";
+import { BLOCK_MIN, GRACE_MIN, VEHICLE_BOOK, vehicleState, workHours, type VehicleState } from "@/lib/registers/work-vehicle";
 import type { VehicleBoard, VehicleRow } from "@/server/actions/registers";
 import { useGateData } from "@/lib/gate-cache";
 import { callGate } from "@/lib/gate-call";
@@ -25,7 +26,9 @@ import { RecordPopup } from "@/components/registers/register-pages";
 // Any save in the Work Vehicles Book (Security's In / Out, or ours) refreshes the screen
 const LIVE = [`reg:${VEHICLE_BOOK}`];
 
-const FIELD = "flex h-12 w-full rounded-2xl border-[1.5px] border-zinc-600 bg-zinc-950 px-4 text-base text-zinc-100 outline-none focus:border-orange-500 focus:bg-zinc-900";
+/** The portal's input box (grey, coral focus ring) */
+const FIELD = "field-box flex h-12 w-full rounded-2xl border px-4 text-base text-zinc-100 outline-none";
+const GRADIENT = "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]";
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
@@ -42,6 +45,17 @@ function tick(ms: number) {
   const sec = String(total % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
+/** "0:12" hours:minutes */
+const hm = (ms: number) => {
+  const m = Math.max(0, Math.floor(ms / 60_000));
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+};
+
+/** "4 h worked · 3 photos on time · 1 late · 0 missed" */
+function proofText(t: Translate, st: VehicleState) {
+  return t("{time} worked · {n} photos on time · {late} late · {missed} missed", { time: dur(t, st.workMs), n: st.proof.onTime, late: st.proof.late, missed: st.proof.missed });
+}
+
 /** Working vehicles per page */
 const WORKING_PAGE = 6;
 
@@ -214,7 +228,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                       <button
                         type="button"
                         onClick={() => setDialog({ kind: "hour", row, state: st })}
-                        className={`col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold lg:min-w-[170px] bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
+                        className={`col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold lg:min-w-[170px] bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
                       >
                         <Camera className="h-4 w-4" aria-hidden="true" /> {t("Photo for hour {n}", { n: st.missing[0] })}
                       </button>
@@ -223,7 +237,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                       type="button"
                       disabled={busy}
                       onClick={() => quick(row, st.paused ? "resumeVehicle" : "pauseVehicle")}
-                      className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-zinc-800 bg-white px-4 text-sm font-semibold text-zinc-200 transition-colors hover:border-orange-500/40 hover:text-orange-600 disabled:opacity-60 lg:min-w-[170px]"
+                      className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-zinc-800 bg-white px-4 text-sm font-semibold text-zinc-200 transition-colors hover:border-orange-500/40 hover:text-orange-600 disabled:opacity-60 lg:min-w-[170px]"
                     >
                       {busy ? (
                         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -238,7 +252,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                       type="button"
                       disabled={busy || st.missing.length > 0}
                       onClick={() => setDialog({ kind: "finish", row, state: st })}
-                      className={`inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 lg:min-w-[170px] bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
+                      className={`inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 lg:min-w-[170px] bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> {t("Finish work")}
                     </button>
@@ -293,6 +307,8 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                         <VCell label={t("Time")} value={`${clock(st.startedAt)} – ${clock(st.endAt ?? st.startedAt)}`} />
                         <VCell label={t("Worked")} value={`${dur(t, st.workMs)} · ${workHours(st.workMs)} ${t("h")}`} />
                       </dl>
+                      <p className="mt-2.5 text-sm font-medium text-zinc-500">{proofText(t, st)}</p>
+                      <MissedTag st={st} />
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2 sm:justify-end" onClick={(e) => e.stopPropagation()}>
@@ -307,9 +323,9 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                         <Camera className="h-5 w-5" aria-hidden="true" /> {t("Take photo")}
                       </Button>
                     ) : canPay ? (
-                      <Button variant="success" className="h-11" onClick={() => setDialog({ kind: "paid", row, state: st })}>
+                      <button type="button" onClick={() => setDialog({ kind: "paid", row, state: st })} className={cn("inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold", GRADIENT)}>
                         <Wallet className="h-5 w-5" aria-hidden="true" /> {t("Mark paid")}
-                      </Button>
+                      </button>
                     ) : null}
                     <ChevronRight className="hidden h-5 w-5 shrink-0 text-orange-500 sm:block" aria-hidden="true" />
                   </div>
@@ -380,15 +396,68 @@ function LiveTimer({ src, events }: { src: VehicleRow["src"]; events: VehicleRow
           style={{ width: `${Math.max(2, Math.round(inBlock * 100))}%` }}
         />
       </div>
+      {st.missingInfo[0] && <PhotoDue endedAt={st.missingInfo[0].endedAt} now={now} />}
       {st.pausedMs >= 60_000 && <p className="mt-1.5 text-xs font-medium text-zinc-500">{t("Paused in total: {time}", { time: dur(t, st.pausedMs) })}</p>}
+    </div>
+  );
+}
+
+/** Amber while the 10-minute window runs ("take within mm:ss"), red after it ("hh:mm late") */
+function PhotoDue({ endedAt, now }: { endedAt: number; now: number }) {
+  const t = useT();
+  const left = endedAt + GRACE_MIN * 60_000 - now;
+  const overdue = left <= 0;
+  return (
+    <p
+      className={cn(
+        "mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold tabular-nums",
+        overdue ? "bg-red-500/10 text-red-600" : "bg-amber-500/15 text-amber-700"
+      )}
+    >
+      <Camera className="h-4 w-4" aria-hidden="true" />
+      {overdue ? t("Photo overdue · {time} late", { time: hm(-left) }) : t("Photo due · take within {time}", { time: tick(left) })}
+    </p>
+  );
+}
+
+/** "1 hour photo missed" warning (red); tap to read the reason(s) */
+function MissedTag({ st }: { st: VehicleState }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  if (!st.missed.length) return null;
+  const why = st.missed.map((m) => t("Hour {n}", { n: m.block }) + ": " + m.remark).join("\n");
+  return (
+    <div className="mt-2" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        title={why}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-red-500/10 px-3.5 text-sm font-semibold text-red-600"
+      >
+        <AlertCircle className="h-4 w-4" aria-hidden="true" />
+        {st.missed.length === 1 ? t("1 hour photo missed") : t("{n} hour photos missed", { n: st.missed.length })}
+      </button>
+      {open && (
+        <ul className="mt-1.5 space-y-1 text-[15px] text-zinc-300">
+          {st.missed.map((m) => (
+            <li key={m.block} className="break-words">
+              <span className="font-semibold">{t("Hour {n}", { n: m.block })}:</span> {m.remark}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
 
 function StateChip({ st }: { st: VehicleState }) {
   const t = useT();
+  const overdue = st.missingInfo.some((m) => m.overdue);
   const [text, tone, Icon] = st.missing.length
-    ? [t("Photo due"), "bg-red-500/15 text-red-700", Camera]
+    ? overdue
+      ? [t("Photo overdue"), "bg-red-500/15 text-red-700", Camera]
+      : [t("Photo due"), "bg-amber-500/15 text-amber-700", Camera]
     : st.paused
     ? [t("Paused"), "bg-amber-500/15 text-amber-700", Pause]
     : [t("Working"), "bg-orange-500/10 text-orange-700", Timer];
@@ -404,14 +473,24 @@ function HourGallery({ st }: { st: VehicleState }) {
   const t = useT();
   const hours = Object.entries(st.photos).sort((a, b) => Number(a[0]) - Number(b[0]));
   const final = st.finish?.photo;
-  if (!hours.length && !final && !st.missing.length) return null;
+  if (!hours.length && !final && !st.missing.length && !st.missed.length) return null;
   return (
     <div className="flex flex-wrap gap-3">
       {hours.map(([n, path]) => (
         <figure key={n} className="space-y-1">
           <StoredPhoto path={path} className="h-16 w-16 rounded-xl border border-zinc-800 object-cover sm:h-20 sm:w-20" alt={t("Hour {n}", { n })} />
-          <figcaption className="text-center text-xs font-medium text-zinc-500">{t("Hour {n}", { n })}</figcaption>
+          <figcaption className={cn("max-w-20 text-center text-xs font-medium sm:max-w-24", st.photoLate[Number(n)] > 0 ? "text-red-600" : "text-zinc-500")}>
+            {st.photoLate[Number(n)] > 0 ? t("Hour {n} · {m} min late", { n, m: st.photoLate[Number(n)] }) : t("Hour {n} · on time", { n })}
+          </figcaption>
         </figure>
+      ))}
+      {st.missed.map((m) => (
+        <div key={`x${m.block}`} className="space-y-1" title={m.remark}>
+          <span className="flex h-16 w-16 items-center justify-center rounded-xl border-2 border-red-500/50 bg-red-500/10 text-red-500 sm:h-20 sm:w-20">
+            <AlertCircle className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <p className="max-w-20 text-center text-xs font-medium text-red-600 sm:max-w-24">{t("Hour {n} · missed", { n: m.block })}</p>
+        </div>
       ))}
       {st.missing.map((n) => (
         <div key={`m${n}`} className="space-y-1">
@@ -431,6 +510,21 @@ function HourGallery({ st }: { st: VehicleState }) {
   );
 }
 
+/** A form problem: compact white card with a red tile (same as the record screens) */
+function DialogAlert({ children }: { children: React.ReactNode }) {
+  return (
+    <p
+      role="alert"
+      className="flex w-fit max-w-full items-center gap-2.5 rounded-2xl border border-red-500/20 bg-white py-2 pl-2 pr-4 text-[15px] font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.6)] animate-in fade-in-0 slide-in-from-top-1 duration-200"
+    >
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-[#ff6b5e] to-[#d92d20] text-white">
+        <AlertCircle className="h-4 w-4" aria-hidden="true" />
+      </span>
+      <span className="min-w-0 break-words">{children}</span>
+    </p>
+  );
+}
+
 /** Hour photo / Finish work (photo + remark) / Mark paid, one popup; the token is made once so a double tap saves once */
 function ActionDialog({ dialog, onClose, onDone }: { dialog: Dialog; onClose: () => void; onDone: () => Promise<void> }) {
   const t = useT();
@@ -440,24 +534,34 @@ function ActionDialog({ dialog, onClose, onDone }: { dialog: Dialog; onClose: ()
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today);
   const [how, setHow] = useState<string>(BILL_PAY_MODES[0]);
+  // "Can't take photo": a reason instead of the photo
+  const [cant, setCant] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { kind, row, state } = dialog;
   const block = state.missing[0];
+  const missedMode = kind === "hour" && cant;
   const title = kind === "hour" ? t("Photo due for hour {n}", { n: block }) : kind === "finish" ? t("Finish work") : t("Mark paid");
+  const label = (text: string, optional = false) => (
+    <span className="text-[15px] font-bold text-zinc-100">
+      {text} {optional && <span className="font-medium text-zinc-500">({t("optional")})</span>}
+    </span>
+  );
 
   async function save() {
     if (busy) return;
-    if (kind !== "paid" && !photo) return setError(kind === "hour" ? "Take the photo again" : "Take the final photo");
+    if (missedMode && remark.trim().length < 3) return setError("Remark: write why the photo could not be taken");
+    if (kind !== "paid" && !missedMode && !photo) return setError(kind === "hour" ? "Take the photo again" : "Take the final photo");
     setBusy(true);
     setError(null);
     try {
-      const res: any =
-        kind === "hour"
-          ? await callGate("addVehicleHourPhoto", [row.id, block, photo, token.current])
-          : kind === "finish"
-          ? await callGate("finishVehicleWork", [row.id, photo, remark.trim(), token.current])
-          : await callGate("markVehiclePaid", [row.id, { amount, mode: how, date, remark: remark.trim() }, token.current]);
+      const res: any = missedMode
+        ? await callGate("markHourPhotoMissed", [row.id, block, remark.trim(), token.current])
+        : kind === "hour"
+        ? await callGate("addVehicleHourPhoto", [row.id, block, photo, token.current])
+        : kind === "finish"
+        ? await callGate("finishVehicleWork", [row.id, photo, remark.trim(), token.current])
+        : await callGate("markVehiclePaid", [row.id, { amount, mode: how, date, remark: remark.trim() }, token.current]);
       if (res?.error) setError(res.error);
       else {
         await onDone();
@@ -472,46 +576,106 @@ function ActionDialog({ dialog, onClose, onDone }: { dialog: Dialog; onClose: ()
   return (
     <Modal open onClose={busy ? () => {} : onClose} title={title}>
       <div className="space-y-4">
-        <p className="break-words text-base font-semibold text-zinc-100">{[row.number ?? row.details, row.workArea].filter(Boolean).join(" · ")}</p>
-        {kind !== "paid" && (
+        {/* Which vehicle */}
+        <div className="flex items-center gap-3 rounded-2xl border border-zinc-800/80 bg-white p-3">
+          <VehicleThumb photo={row.photo} small />
+          <div className="min-w-0 flex-1">
+            <p className="break-words text-base font-semibold text-zinc-100">{row.number ?? row.details ?? t("Vehicle")}</p>
+            {row.workArea && <p className="mt-0.5 break-words text-[15px] text-zinc-400">{row.workArea}</p>}
+            {kind === "paid" && <p className="mt-1 text-sm font-semibold text-zinc-300">{proofText(t, state)}</p>}
+          </div>
+        </div>
+        {kind === "paid" && <HourGallery st={state} />}
+
+        {kind !== "paid" && !missedMode && (
           <div className="mx-auto w-full max-w-xs">
             <PhotoInput id="vehicle-action-photo" value={photo} onChange={setPhoto} registerKey={VEHICLE_BOOK} label={kind === "hour" ? t("Vehicle photo") : t("Final photo")} required />
           </div>
         )}
+
         {kind === "paid" && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label className="block space-y-1.5">
-              <span className="text-sm font-bold text-zinc-100">{t("Amount (₹)")}</span>
-              <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 10))} className={FIELD} />
-            </label>
-            <label className="block space-y-1.5">
-              <span className="text-sm font-bold text-zinc-100">{t("Paid on")}</span>
-              <input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} className={FIELD} />
-            </label>
-            <label className="block space-y-1.5">
-              <span className="text-sm font-bold text-zinc-100">{t("Mode")}</span>
-              <select value={how} onChange={(e) => setHow(e.target.value)} className={FIELD}>
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block space-y-1.5">
+                {label(t("Amount (₹)"))}
+                <span className={cn(FIELD, "items-center gap-2")}>
+                  <span className="text-zinc-500" aria-hidden="true">₹</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoComplete="off"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                    className="min-w-0 flex-1 bg-transparent text-base text-zinc-100 outline-none"
+                  />
+                </span>
+                <span className="block text-sm font-medium text-zinc-500">{t("For {time} of work", { time: dur(t, state.workMs) })}</span>
+              </label>
+              <div className="space-y-1.5">
+                {label(t("Paid on"))}
+                <DateField value={date} max={today()} required onChange={(e) => setDate(e.target.value)} className="w-full rounded-2xl sm:h-12" />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              {label(t("Mode"))}
+              <div role="radiogroup" aria-label={t("Mode")} className="flex flex-wrap gap-2">
                 {BILL_PAY_MODES.map((o) => (
-                  <option key={o} value={o}>{t(o)}</option>
+                  <button
+                    key={o}
+                    type="button"
+                    role="radio"
+                    aria-checked={how === o}
+                    onClick={() => setHow(o)}
+                    className={cn(
+                      "h-11 rounded-full px-5 text-[15px] font-semibold transition-colors",
+                      how === o ? GRADIENT : "border border-zinc-800 bg-white text-zinc-200 active:border-orange-500/40"
+                    )}
+                  >
+                    {t(o)}
+                  </button>
                 ))}
-              </select>
-            </label>
+              </div>
+            </div>
           </div>
         )}
-        {kind !== "hour" && (
+
+        {(kind !== "hour" || missedMode) && (
           <label className="block space-y-1.5">
-            <span className="text-sm font-bold text-zinc-100">
-              {t("Remark")} <span className="font-medium text-zinc-500">({t("optional")})</span>
-            </span>
+            {missedMode ? label(t("Why could the photo not be taken?")) : label(t("Remark"), true)}
             <textarea value={remark} rows={2} maxLength={300} onChange={(e) => setRemark(e.target.value)} className={cn(FIELD, "h-auto min-h-[72px] resize-none py-3")} />
           </label>
         )}
-        {error && <p role="alert" className="rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-base font-bold text-red-700">{registerMessage(t, error)}</p>}
+
+        {kind === "hour" && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setCant((c) => !c);
+              setError(null);
+            }}
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-zinc-800 bg-white px-4 text-[15px] font-semibold text-zinc-200 transition-colors active:border-orange-500/40 disabled:opacity-60"
+          >
+            {cant ? <Camera className="h-4 w-4 text-orange-500" aria-hidden="true" /> : <AlertCircle className="h-4 w-4 text-orange-500" aria-hidden="true" />}
+            {cant ? t("Take the photo instead") : t("Can't take photo")}
+          </button>
+        )}
+
+        {error && <DialogAlert>{registerMessage(t, error)}</DialogAlert>}
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" className="h-12" disabled={busy} onClick={onClose}>{t("Cancel")}</Button>
-          <Button variant="success" className="h-12" disabled={busy} onClick={save}>
-            {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-5 w-5" aria-hidden="true" />} {t("Save")}
-          </Button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            className="inline-flex h-12 items-center justify-center rounded-full border border-zinc-800 bg-white px-4 text-base font-semibold text-zinc-200 transition-colors active:border-zinc-700 disabled:opacity-60"
+          >
+            {t("Cancel")}
+          </button>
+          <button type="button" disabled={busy} onClick={save} className={cn("inline-flex h-12 items-center justify-center gap-2 rounded-full px-4 text-base font-semibold disabled:opacity-70", GRADIENT)}>
+            {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-5 w-5" aria-hidden="true" />}
+            {missedMode ? t("Mark as missed") : kind === "finish" ? t("Finish work") : kind === "paid" ? t("Mark paid") : t("Save")}
+          </button>
         </div>
       </div>
     </Modal>
