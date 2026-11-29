@@ -4,9 +4,11 @@ import { useRef, useState } from "react";
 import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
 import { RecordPopup } from "@/components/registers/register-pages";
-import { Loader2, BadgeCheck, ChevronRight, FileX, Paperclip, Receipt, CalendarClock } from "lucide-react";
+import { Loader2, BadgeCheck, Wallet, ChevronRight, FileX, Paperclip, Receipt, CalendarClock } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { StatCard } from "@/components/ui/primitives";
+import { ReminderTile } from "@/components/ui/reminder-tile";
+import { useEstateReminders } from "@/lib/estate-reminders";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { formatFieldValue, formatInstant } from "@/components/registers/format";
 import { slugForKey } from "@/lib/registers/custom";
@@ -47,6 +49,12 @@ export function BillsView({ role }: { role?: string }) {
     setPage(p);
     scrollListIntoView(listRef.current);
   };
+  const reminders = useEstateReminders();
+  const showState = (st: BillState) => {
+    setState(st);
+    setDate("");
+    setPage(1);
+  };
   const money = (v: number | null) => (v === null ? null : formatFieldValue({ key: "a", label: "Amount (₹)", type: "number" }, v));
 
   const line = (r: BillRow) => {
@@ -65,6 +73,17 @@ export function BillsView({ role }: { role?: string }) {
         <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search bills…")} />
         <ToolbarDate value={date} max={todayIst} allowAll onChange={(v) => { setDate(v); setPage(1); }} />
       </div>
+
+      {reminders && (reminders.bills.noneEarlier > 0 || reminders.bills.unpaidEarlier > 0) && (
+        <div role="status" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {reminders.bills.noneEarlier > 0 && (
+            <ReminderTile tone="amber" icon={<FileX />} count={reminders.bills.noneEarlier} title={t("records with no bill")} detail={t("From earlier days")} action={t("Review")} onClick={() => showState("NONE")} />
+          )}
+          {reminders.bills.unpaidEarlier > 0 && (
+            <ReminderTile tone="amber" icon={<Wallet />} count={reminders.bills.unpaidEarlier} title={t("bills not paid")} detail={t("From earlier days")} action={t("Review")} onClick={() => showState("UNPAID")} />
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4" role="tablist">
         {TABS.map((tab) => {
@@ -102,7 +121,7 @@ export function BillsView({ role }: { role?: string }) {
       )}
 
       {ok && ok.rows.length > 0 && (
-        <ul className={cn("space-y-3 transition-opacity", kept.stale && "opacity-60")}>
+        <ul className="space-y-3">
           {ok.rows.map((r) => {
             const def = REGISTER_BY_KEY[r.register as RegisterKey];
             const amount = money(r.state === "PAID" ? r.paidAmount ?? r.billAmount : r.billAmount);

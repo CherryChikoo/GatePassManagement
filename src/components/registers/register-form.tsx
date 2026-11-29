@@ -853,6 +853,16 @@ function emptyRow(g: GroupDef): Values {
 
 /** Links to saved photos, kept for this visit (each photo is asked for once) */
 const storedPhotoUrls = new Map<string, Promise<string | null>>();
+/** Resolved links with their expiry (links last an hour; reused for 40 min), so a thumbnail that comes back shows at once */
+const resolvedPhotoUrls = new Map<string, { url: string; until: number }>();
+function cachedPhotoUrl(path: string): string | null {
+  const hit = resolvedPhotoUrls.get(path);
+  if (!hit) return null;
+  if (hit.until > Date.now()) return hit.url;
+  resolvedPhotoUrls.delete(path);
+  storedPhotoUrls.delete(path);
+  return null;
+}
 function storedPhotoUrl(path: string): Promise<string | null> {
   let p = storedPhotoUrls.get(path);
   if (!p) {
@@ -861,6 +871,10 @@ function storedPhotoUrl(path: string): Promise<string | null> {
     // A failed link is asked for again next time
     p.then((u) => {
       if (!u) storedPhotoUrls.delete(path);
+      else {
+        if (resolvedPhotoUrls.size > 400) resolvedPhotoUrls.clear();
+        resolvedPhotoUrls.set(path, { url: u, until: Date.now() + 40 * 60_000 });
+      }
     });
   }
   return p;
@@ -871,10 +885,16 @@ function storedPhotoUrl(path: string): Promise<string | null> {
  * picture, tap to see it big. Shows a small spinner while the link loads.
  */
 export function StoredPhoto({ path, className, alt = "" }: { path: string; className: string; alt?: string }) {
-  const [url, setUrl] = useState<string | null>(null);
+  // A link seen before shows at once (same src string, no loader)
+  const [url, setUrl] = useState<string | null>(() => cachedPhotoUrl(path));
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
+    const known = cachedPhotoUrl(path);
+    if (known) {
+      setUrl(known);
+      return;
+    }
     storedPhotoUrl(path).then((u) => {
       if (!alive) return;
       if (u) setUrl(u);

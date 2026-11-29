@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bell, CheckCircle2, ChevronRight, Clock, X } from "lucide-react";
+import { Bell, CheckCircle2, ChevronRight, Clock, Eye, X } from "lucide-react";
 import { GreetingHero } from "@/components/dashboard/greeting-hero";
 import { useT } from "@/components/providers/language-provider";
 import { REGISTER_ICON } from "@/components/registers/register-pages";
@@ -15,7 +15,7 @@ import { useLiveTopics } from "@/lib/realtime/live";
 import { cn } from "@/lib/utils";
 import { CoolieReminderCards } from "@/app/estate/coolies/client";
 
-type Counts = { success?: true; counts?: Record<string, number>; books?: string[]; error?: string };
+type Counts = { success?: true; counts?: Record<string, number>; books?: string[]; viewOnly?: string[]; error?: string };
 
 // Any save in one of the books (by Security) or a verification refreshes the counts
 const LIVE = [...ESTATE_BOOKS.map((k) => `reg:${k}`), "estate"];
@@ -28,6 +28,7 @@ export function EstateHome({ name }: { name: string }) {
   const counts = data?.counts ?? {};
   // The books this login checks (every estate book, for the Estate Manager and the Civil Engineer)
   const books = data?.books ?? [];
+  const viewOnly = data?.viewOnly ?? [];
   const total = books.reduce((n, k) => n + (counts[k] ?? 0), 0);
 
   // The other sections (Bills, Work vehicles, Coolies) load quietly once this screen is shown,
@@ -104,6 +105,7 @@ export function EstateHome({ name }: { name: string }) {
           if (!def) return null;
           const Icon = REGISTER_ICON[key as RegisterKey];
           const n = counts[key] ?? 0;
+          const view = viewOnly.includes(key);
           return (
             <li key={key} className="min-w-0">
               <Link
@@ -111,7 +113,7 @@ export function EstateHome({ name }: { name: string }) {
                 prefetch={true}
                 className={cn(
                   "glass-card group flex h-full min-w-0 flex-col gap-4 rounded-3xl p-5 transition-transform duration-200 active:scale-[0.98]",
-                  n > 0 && "glass-card-hot"
+                  n > 0 && !view && "glass-card-hot"
                 )}
               >
                 {/* Top: the icon on the left, the count in its own box at the card's right end */}
@@ -120,7 +122,11 @@ export function EstateHome({ name }: { name: string }) {
                     {Icon && <Icon className="h-5 w-5" aria-hidden="true" />}
                   </span>
                   {data?.counts &&
-                    (n ? (
+                    (view ? (
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl border-[1.5px] border-zinc-300 bg-zinc-50 px-3 py-2 text-sm font-semibold text-zinc-500">
+                        <Eye className="h-4 w-4" aria-hidden="true" /> {t("View")}
+                      </span>
+                    ) : n ? (
                       <span className="inline-flex shrink-0 items-center gap-2 rounded-2xl border-[1.5px] border-amber-500/50 bg-amber-50 py-1.5 pl-3 pr-1.5 shadow-[0_8px_18px_-14px_rgba(217,119,6,0.7)]">
                         <span className="text-3xl font-bold leading-none tracking-tight tabular-nums text-zinc-100">{n}</span>
                         {/* Clear, solid "to verify" tag */}

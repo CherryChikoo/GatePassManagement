@@ -8,6 +8,8 @@ import { useT } from "@/components/providers/language-provider";
 import { StatCard, Modal } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
+import { ReminderTile } from "@/components/ui/reminder-tile";
+import { useEstateReminders } from "@/lib/estate-reminders";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { PhotoInput, StoredPhoto } from "@/components/registers/register-form";
 import { formatFieldValue, newClientToken } from "@/components/registers/format";
@@ -72,10 +74,13 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
   const q = useDebounced(search, 300).slice(0, 100);
   // "" = all dates (default); a day filters the Finished list only
   const [day, setDay] = useState("");
+  // Finished list: only the vehicles not paid yet
+  const [unpaidOnly, setUnpaidOnly] = useState(false);
+  const reminders = useEstateReminders();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { data, error: loadError, reload } = useGateData<VehicleBoard>(`estate-vehicles|${page}|${q}|${day}`, () => callGate("getVehicleBoard", [page, q, day], 15_000) as Promise<VehicleBoard>, LIVE);
+  const { data, error: loadError, reload } = useGateData<VehicleBoard>(`estate-vehicles|${page}|${q}|${day}|${unpaidOnly ? "u" : ""}`, () => callGate("getVehicleBoard", [page, q, day, unpaidOnly], 15_000) as Promise<VehicleBoard>, LIVE);
   useLiveTopics(LIVE, () => {});
   const kept = useKeepPrevious(data);
   const ok = kept.shown && "success" in kept.shown ? kept.shown : null;
@@ -120,6 +125,17 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
         <StatCard title={t("Finished, not paid")} value={ok ? ok.counts.unpaid : 0} icon={<Wallet />} tone="waiting" />
       </div>
 
+      {reminders && (reminders.vehicles.overdueNow > 0 || reminders.vehicles.unpaidEarlier > 0) && (
+        <div role="status" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {reminders.vehicles.overdueNow > 0 && (
+            <ReminderTile tone="red" icon={<Camera />} count={reminders.vehicles.overdueNow} title={t("vehicles with photo overdue")} detail={t("Right now")} action={t("Review")} onClick={() => { setTab("working"); setWorkingPage(1); }} />
+          )}
+          {reminders.vehicles.unpaidEarlier > 0 && (
+            <ReminderTile tone="amber" icon={<Wallet />} count={reminders.vehicles.unpaidEarlier} title={t("vehicles finished, not paid")} detail={t("From earlier days")} action={t("Review")} onClick={() => { setTab("finished"); setUnpaidOnly(true); setPage(1); }} />
+          )}
+        </div>
+      )}
+
       <div role="tablist" className="relative isolate grid w-full grid-cols-2 gap-1.5 rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] sm:w-[420px]">
         {/* The red-orange pill slides under the chosen tab */}
         <span
@@ -159,8 +175,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
           <Loader2 className="h-4 w-4 animate-spin text-orange-500" aria-label={t("Loading…")} />
         </span>
       )}
-      {view === "working" && (
-      <section className="space-y-3">
+      <section className={cn("space-y-3", view !== "working" && "hidden")}>
         {ok && ok.working.length === 0 && (
           <div className="glass-card flex flex-col items-center gap-3 rounded-3xl px-5 py-10 text-center">
             <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-500">
@@ -223,6 +238,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                   <LiveTimer src={row.src} events={row.events} />
 
                   {/* Actions */}
+                  {canPay && (
                   <div className="grid grid-cols-2 gap-2 md:col-span-2 md:flex md:flex-wrap lg:col-span-1 lg:flex-col lg:items-stretch" onClick={(e) => e.stopPropagation()}>
                     {st.missing.length > 0 ? (
                       <button
@@ -257,16 +273,30 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> {t("Finish work")}
                     </button>
                   </div>
+                  )}
                 </div>
               </article>
             );
           })}
         </div>
       </section>
-      )}
 
-      {view === "finished" && (
-      <section className={cn("space-y-3 transition-opacity", kept.stale && "opacity-60")}>
+      <section className={cn("space-y-3", view !== "finished" && "hidden")}>
+        {/* All / Not paid (a tapped reminder lands here on Not paid) */}
+        <div role="radiogroup" className="flex gap-2">
+          {([[false, t("All")], [true, t("Not paid")]] as const).map(([v, label]) => (
+            <button
+              key={String(v)}
+              type="button"
+              role="radio"
+              aria-checked={unpaidOnly === v}
+              onClick={() => { setUnpaidOnly(v); setPage(1); }}
+              className={cn("h-11 rounded-full border px-5 text-[15px] font-semibold transition-colors", unpaidOnly === v ? "border-orange-500 bg-orange-500/10 text-orange-700" : "border-zinc-800 bg-white text-zinc-400")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {ok && ok.finished.length === 0 && <p className="glass-card rounded-3xl px-5 py-8 text-center text-base font-medium text-zinc-400">{t("No finished vehicles yet.")}</p>}
         <ul className="space-y-3">
           {ok?.finished.map((row) => {
@@ -318,7 +348,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                         {st.paid.by ? t("Paid by {name}", { name: st.paid.by }) : t("Paid")}
                         {st.paid.amount ? ` · ₹${st.paid.amount}` : ""}
                       </span>
-                    ) : st.missing.length > 0 ? (
+                    ) : st.missing.length > 0 && canPay ? (
                       <Button className="h-11" onClick={() => setDialog({ kind: "hour", row, state: st })}>
                         <Camera className="h-5 w-5" aria-hidden="true" /> {t("Take photo")}
                       </Button>
@@ -337,7 +367,6 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
         {ok && <PagerBar page={ok.page} pageSize={ok.pageSize} total={ok.total} onPageChange={goPage} itemLabel={t("records")} />}
         <p className="px-1 text-[13px] text-zinc-500">{t("Finished vehicles show the last 60 days.")}</p>
       </section>
-      )}
       </div>
 
       {dialog && (

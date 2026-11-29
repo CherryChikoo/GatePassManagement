@@ -753,3 +753,14 @@ html::-webkit-scrollbar {
 @media (prefers-reduced-motion: reduce) {
   .animate-return { animation: none; box-shadow: 0 0 0 3px rgba(255, 99, 74, 0.35); }
 }
+
+/* Reminder tile: the icon gives one gentle pulse when the tile first appears */
+@keyframes reminderPulse {
+  0% { box-shadow: 0 0 0 0 var(--pulse, rgba(217, 119, 6, 0.45)); }
+  70% { box-shadow: 0 0 0 12px rgba(0, 0, 0, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
+}
+.reminder-pulse { animation: reminderPulse 1.4s ease-out 1; }
+@media (prefers-reduced-motion: reduce) {
+  .reminder-pulse { animation: none; }
+}

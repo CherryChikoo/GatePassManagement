@@ -4,17 +4,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
 import { RecordPopup } from "@/components/registers/register-pages";
-import Link from "next/link";
 import { Loader2, BadgeCheck, CheckCircle2, ChevronRight, Clock, LogIn, LogOut, Power, TriangleAlert, Users, Wallet, X, CalendarDays } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { Modal, StatCard } from "@/components/ui/primitives";
+import { ReminderTile } from "@/components/ui/reminder-tile";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { newClientToken } from "@/components/registers/format";
 import { CoolieActionForm, CoolieRowCard, type CoolieKind, type CoolieRowInfo } from "@/components/registers/coolie-actions";
 import { registerMessage } from "@/components/registers/localize";
 import { actionErrorMessage } from "@/lib/deployment";
 import { slugForKey } from "@/lib/registers/custom";
-import { COOLIE_BOOKS, REGISTER_BY_KEY, type RegisterKey } from "@/lib/registers/definitions";
+import { COOLIE_BOOKS, canEstateAct, REGISTER_BY_KEY, type RegisterKey } from "@/lib/registers/definitions";
 import type { CoolieDay, CoolieDayRow, CoolieReminders } from "@/server/actions/registers";
 import { useGateData } from "@/lib/gate-cache";
 import { callGate } from "@/lib/gate-call";
@@ -36,7 +36,7 @@ const shortDay = (d: string) => {
   return Number.isNaN(+dt) ? d : dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 };
 
-/** Earlier days: coolies not paid / coolie entries not verified (amber cards). The paid one only where asked for. */
+/** Earlier days: coolies not paid / coolie entries not verified (alert tiles). The paid one only where asked for. */
 export function CoolieReminderCards({ onShowUnpaid }: { onShowUnpaid?: () => void }) {
   const t = useT();
   const { data } = useGateData<CoolieReminders>("estate-coolie-reminders", () => callGate("getCoolieReminders", [], 15_000) as Promise<CoolieReminders>, LIVE);
@@ -44,32 +44,19 @@ export function CoolieReminderCards({ onShowUnpaid }: { onShowUnpaid?: () => voi
   const unpaid = !!onShowUnpaid && data.unpaid > 0;
   const unverified = data.unverified > 0 && !!data.unverifiedBook;
   if (!unpaid && !unverified) return null;
-  // One small tile per reminder (side by side on wide screens): amber tile, the number, what it is, an arrow
-  const tile =
-    "glass-card group flex w-full min-w-0 items-center gap-3 rounded-2xl px-4 py-3 text-left transition-transform duration-200 active:scale-[0.99]";
-  const body = (n: number, label: string) => (
-    <>
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600">
-        <Clock className="h-5 w-5" aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-xl font-semibold leading-none tabular-nums text-zinc-100">{n}</span>
-        <span className="mt-1 block text-[13px] font-medium text-zinc-500">{label}</span>
-      </span>
-      <ChevronRight className="h-5 w-5 shrink-0 text-amber-600 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
-    </>
-  );
   return (
-    <div role="status" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {unpaid && (
-        <button type="button" onClick={onShowUnpaid} className={tile}>
-          {body(data.unpaid, t("Not paid · earlier days"))}
-        </button>
-      )}
+    <div role="status" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      {unpaid && <ReminderTile tone="amber" icon={<Wallet />} count={data.unpaid} title={t("coolies not paid")} detail={t("From earlier days")} action={t("Review")} onClick={onShowUnpaid} />}
       {unverified && (
-        <Link href={`/estate/registers/${slugForKey(data.unverifiedBook!)}`} className={tile}>
-          {body(data.unverified, t("Not verified · earlier days"))}
-        </Link>
+        <ReminderTile
+          tone="amber"
+          icon={<Clock />}
+          count={data.unverified}
+          title={t("coolie records not verified")}
+          detail={t("From earlier days")}
+          action={t("Review")}
+          href={`/estate/registers/${slugForKey(data.unverifiedBook!)}`}
+        />
       )}
     </div>
   );
@@ -95,6 +82,8 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
   const ok = kept.shown && "success" in kept.shown ? kept.shown : null;
   const listRef = useRef<HTMLDivElement>(null);
   const canOut = canPay || role === "ESTATE_MANAGER" || role === "ADMIN";
+  // The Estate Manager only views the Siros rows (the Civil Engineer handles them)
+  const act = (r: CoolieDayRow) => canEstateAct(role ?? "", r.book);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -127,12 +116,12 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
   const inBook = found.filter((r) => book === "ALL" || r.book === book);
   const paidCount = inBook.filter((r) => r.paid).length;
   const shown = inBook.filter((r) => state === "ALL" || (state === "PAID") === !!r.paid);
-  const pickedRows = useMemo(() => (ok ? ok.rows.filter((r) => picked.has(rowKey(r))) : []), [ok, picked]);
+  const pickedRows = useMemo(() => (ok ? ok.rows.filter((r) => picked.has(rowKey(r)) && canEstateAct(role ?? "", r.book)) : []), [ok, picked, role]);
   const outable = pickedRows.filter((r) => r.open && !r.outTime && !r.final);
   const inable = pickedRows.filter((r) => r.open && !!r.outTime && !r.final);
   const finalable = pickedRows.filter((r) => r.open && !r.final);
   const payable = pickedRows.filter((r) => !r.paid);
-  const allShownPicked = shown.length > 0 && shown.every((r) => picked.has(rowKey(r)));
+  const allShownPicked = shown.every((r) => !act(r) || picked.has(rowKey(r)));
   const pageRows = shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   async function save(input: { amount: string; mode: string; remark: string }): Promise<string | null> {
@@ -281,7 +270,7 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
       {ok && shown.length === 0 && <p className="glass-card rounded-3xl px-5 py-8 text-center text-base font-medium text-zinc-400">{t("No coolies here.")}</p>}
 
       {pageRows.length > 0 && (
-        <div className={cn("space-y-3 pb-28 transition-opacity", kept.stale && "opacity-60")}>
+        <div className="space-y-3 pb-28">
           {pageRows.map((r) => {
             const def = REGISTER_BY_KEY[r.book as RegisterKey];
             const info: CoolieRowInfo = {
@@ -300,13 +289,13 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
                 <CoolieRowCard
                   r={info}
                   open={r.open}
-                  tick={{ checked: picked.has(k), toggle: () => toggle(r) }}
+                  tick={act(r) ? { checked: picked.has(k), toggle: () => toggle(r) } : undefined}
                   onOpen={() => setOpenRecord({ key: r.book, id: r.entryId, date: r.date })}
                   actions={{
-                    out: canOut && !r.outTime && !r.final ? { onClick: () => openDialog("out", [r]) } : undefined,
-                    in: canOut && !!r.outTime && !r.final ? { onClick: () => openDialog("in", [r]) } : undefined,
-                    final: canOut && !r.final ? { onClick: () => openDialog("final", [r]) } : undefined,
-                    pay: canPay ? { onClick: () => openDialog("pay", [r]) } : undefined,
+                    out: canOut && act(r) && !r.outTime && !r.final ? { onClick: () => openDialog("out", [r]) } : undefined,
+                    in: canOut && act(r) && !!r.outTime && !r.final ? { onClick: () => openDialog("in", [r]) } : undefined,
+                    final: canOut && act(r) && !r.final ? { onClick: () => openDialog("final", [r]) } : undefined,
+                    pay: canPay && act(r) ? { onClick: () => openDialog("pay", [r]) } : undefined,
                   }}
                   extra={
                     <>
@@ -340,8 +329,8 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
           <p className="px-2 text-base font-bold text-zinc-100">{t("{n} selected", { n: pickedRows.length })}</p>
           <button
             type="button"
-            disabled={shown.length === 0 || allShownPicked}
-            onClick={() => setPicked((cur) => new Set([...cur, ...shown.map(rowKey)]))}
+            disabled={!shown.some(act) || allShownPicked}
+            onClick={() => setPicked((cur) => new Set([...cur, ...shown.filter(act).map(rowKey)]))}
             className="h-11 rounded-full border border-zinc-300 bg-white px-4 text-[15px] font-semibold text-zinc-200 disabled:opacity-50"
           >
             {t("Select all")}
