@@ -1,25 +1,11 @@
-import { requireRole } from "@/lib/auth/helpers";
-import { PassesTabs } from "@/components/requests/passes-tabs";
-import { DeanActivityClient } from "./client";
+import { redirect } from "next/navigation";
 
-/** The day's activity loads in the browser (ExecutiveActivityClient), so this page opens at once. */
-export default async function DeanActivityPage({
+/** Activity is now the History side of Passes. */
+export default async function ActivityRedirect({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; date?: string }>;
+  searchParams: Promise<{ date?: string }>;
 }) {
   const { date } = await searchParams;
-  const user = await requireRole("DEAN");
-
-  return (
-
-    <>
-
-      <PassesTabs base="/dean" requestsLabel="Faculty passes" />
-
-      <DeanActivityClient user={user} initialDate={date} />
-
-    </>
-
-  );
+  redirect(`/dean/requests?view=history${date ? `&date=${encodeURIComponent(date)}` : ""}`);
 }

@@ -1,25 +1,11 @@
-import { requireRole } from "@/lib/auth/helpers";
-import { PassesTabs } from "@/components/requests/passes-tabs";
-import { ExecutiveActivityClient } from "@/components/dashboard/executive-activity-client";
+import { redirect } from "next/navigation";
 
-/** The day's activity loads in the browser (ExecutiveActivityClient), so this page opens at once. */
-export default async function SupervisorActivityPage({
+/** Activity is now the History side of Passes. */
+export default async function ActivityRedirect({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; date?: string }>;
+  searchParams: Promise<{ date?: string }>;
 }) {
   const { date } = await searchParams;
-  const user = await requireRole("SECURITY_SUPERVISOR");
-
-  return (
-
-    <>
-
-      <PassesTabs base="/supervisor" />
-
-      <ExecutiveActivityClient role="SECURITY_SUPERVISOR" user={user} initialDate={date} />
-
-    </>
-
-  );
+  redirect(`/supervisor/requests?view=history${date ? `&date=${encodeURIComponent(date)}` : ""}`);
 }

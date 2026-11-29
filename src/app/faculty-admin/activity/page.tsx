@@ -1,19 +1,11 @@
-import { requireRole } from "@/lib/auth/helpers";
-import { PassesTabs } from "@/components/requests/passes-tabs";
-import { HodActivityClient } from "./client";
+import { redirect } from "next/navigation";
 
-/** The day's department activity loads in the browser (HodActivityClient), so this page opens at once. */
-export default async function FacultyAdminActivityPage({
+/** Activity is now the History side of Passes. */
+export default async function ActivityRedirect({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; date?: string }>;
+  searchParams: Promise<{ date?: string }>;
 }) {
   const { date } = await searchParams;
-  const user = await requireRole("FACULTY_ADMIN");
-  return (
-    <>
-      <PassesTabs base="/faculty-admin" />
-      <HodActivityClient user={user} initialDate={date} />
-    </>
-  );
+  redirect(`/faculty-admin/requests?view=history${date ? `&date=${encodeURIComponent(date)}` : ""}`);
 }

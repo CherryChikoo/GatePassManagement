@@ -1,14 +1,11 @@
-import { requireRole } from "@/lib/auth/helpers";
-import { DirectorActivityClient } from "./client";
+import { redirect } from "next/navigation";
 
-/** The day's activity loads in the browser (ExecutiveActivityClient), so this page opens at once. */
-export default async function DirectorActivityPage({
+/** Activity is now the History side of Passes. */
+export default async function ActivityRedirect({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; date?: string }>;
+  searchParams: Promise<{ date?: string }>;
 }) {
   const { date } = await searchParams;
-  const user = await requireRole("DIRECTOR");
-
-  return <DirectorActivityClient user={user} initialDate={date} />;
+  redirect(`/director/requests?view=history${date ? `&date=${encodeURIComponent(date)}` : ""}`);
 }

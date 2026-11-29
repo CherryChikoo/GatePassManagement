@@ -1,13 +1,14 @@
 import { requireRole } from "@/lib/auth/helpers";
-import { PassesTabs } from "@/components/requests/passes-tabs";
-import { FacultyAdminRequestsClient } from "./client";
+import { PassesSection } from "@/components/requests/passes-section";
+import { istDateString } from "@/lib/time/ist";
 
-export default async function FacultyAdminRequestsPage() {
-  await requireRole("FACULTY_ADMIN");
-  return (
-    <>
-      <PassesTabs base="/faculty-admin" />
-      <FacultyAdminRequestsClient />
-    </>
-  );
+/** "Passes": to decide, and history, in one screen (the list loads in the browser, so this page opens at once). */
+export default async function PassesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; date?: string }>;
+}) {
+  const user = await requireRole("FACULTY_ADMIN");
+  const { view, date } = await searchParams;
+  return <PassesSection role={user.role} today={istDateString()} initialView={view} initialDate={date} />;
 }

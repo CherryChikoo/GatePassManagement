@@ -24,7 +24,8 @@ import type { MentorRequestItem } from "@/lib/permissions/mentor-types";
 export function useWarmMentorRequests() {
   useEffect(() => {
     const id = setTimeout(() => {
-      prefetchGateData(`mentor-requests|${JSON.stringify({ tab: "PENDING", page: 1 })}`, () => callList("getMentorRequests", ["PENDING", 1], 20_000), ["requests"]);
+      const params = { view: "DECIDE" as const, who: "ALL", type: "ALL", result: "ALL", date: "", q: "", page: 1 };
+      prefetchGateData(`passes|${JSON.stringify(params)}`, () => callList("getPassesFeed", [params], 20_000), ["requests", "gate"]);
     }, 800);
     return () => clearTimeout(id);
   }, []);

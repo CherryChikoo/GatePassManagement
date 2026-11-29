@@ -773,7 +773,7 @@ export const directorNavItems: NavItem[] = [
   { label: "All Students", href: "/director/students", icon: <GraduationCap className="h-5 w-5" /> },
   { label: "All HODs", href: "/director/hods", icon: <Network className="h-5 w-5" /> },
   { label: "All Faculty", href: "/director/faculty", icon: <Briefcase className="h-5 w-5" /> },
-  { label: "Activity", href: "/director/activity", icon: <ActivityIcon className="h-5 w-5" /> },
+  { label: "Passes", href: "/director/requests", icon: <Inbox className="h-5 w-5" />, also: ["/director/activity"] },
   { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
   { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];

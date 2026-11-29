@@ -1,0 +1,491 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { CheckCircle2, Check, ClipboardCheck, XCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Banner } from "@/components/ui/banner";
+import { Modal, Textarea } from "@/components/ui/primitives";
+import { SearchBox, ToolbarDate } from "@/components/ui/search-box";
+import { SlideTabs } from "@/components/ui/slide-tabs";
+import { ThemedSelect } from "@/components/ui/themed-select";
+import { PagerBar } from "@/components/ui/pager-bar";
+import { TopLoadingBar } from "@/components/ui/top-loading-bar";
+import { ViewingDay } from "@/components/ui/viewing-day";
+import { RequestList, RequestPopup, RequestRow, RequestRowsPlaceholder, ScanPopup, ScanRow } from "@/components/requests/request-row";
+import { useT } from "@/components/providers/language-provider";
+import { callList } from "@/lib/gate-call";
+import { useDebounced, usePagedList } from "@/hooks/use-paged-list";
+import { batchApproval, handleApproval, handleMentorDecision } from "@/server/actions/approvals";
+import { useAppStore } from "@/stores/app-store";
+
+/**
+ * "Passes": ONE screen per login, in place of the separate Requests and Activity
+ * pages. A sliding switch at the top — To decide | History (view-only logins:
+ * Pending | History) — then one row of filters (search, who, type, result, day),
+ * the list as one card, and the pager. The server decides what each login may
+ * see (getPassesFeed); this screen only asks and shows.
+ */
+
+type Who = "ALL" | "STUDENTS" | "FACULTY";
+type PassType = "ALL" | "OUT" | "IN" | "HOSTEL" | "SCAN";
+type ResultKey = "ALL" | "APPROVED" | "OUT" | "BACK" | "REJECTED" | "CANCELLED" | "EXPIRED";
+type View = "DECIDE" | "HISTORY";
+
+type Feed = {
+  rows?: any[];
+  total?: number;
+  page?: number;
+  pageSize?: number;
+  counts?: { decide?: number; history?: number; who?: Record<Who, number>; result?: Record<string, number> };
+  error?: string;
+};
+
+const NO_ROWS: any[] = [];
+const VIEW_ONLY = ["DIRECTOR", "SECURITY_SUPERVISOR", "ADMIN"];
+const SEES_BOTH = ["FACULTY_ADMIN", "DEAN", "DIRECTOR", "SECURITY_SUPERVISOR", "ADMIN"];
+const BATCH_ROLES = ["FACULTY_ADMIN", "DEAN", "WARDEN"];
+
+/** A student pass still with the mentor: the HOD cannot decide yet */
+const isWaitingMentor = (r: any) => !r.facultyId && r.status === "PENDING" && r.mentorStatus === "WAITING" && !r.mentorUnavailable && !r.mine;
+
+export function PassesSection({ role, today, initialView, initialDate }: { role: string; today: string; initialView?: string; initialDate?: string }) {
+  const t = useT();
+  const viewOnly = VIEW_ONLY.includes(role);
+  const showWho = SEES_BOTH.includes(role);
+  const canBatch = BATCH_ROLES.includes(role);
+
+  const [view, setView] = useState<View>(initialView === "history" ? "HISTORY" : "DECIDE");
+  const [date, setDate] = useState<string>(initialDate === "all" ? "" : initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) ? initialDate : today);
+  const [who, setWho] = useState<Who>("ALL");
+  const [type, setType] = useState<PassType>("ALL");
+  const [result, setResult] = useState<ResultKey>("ALL");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [gone, setGone] = useState<Set<string>>(new Set());
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [notice, setNotice] = useState<{ tone: "error" | "info"; text: string } | null>(null);
+  const [openReq, setOpenReq] = useState<any | null>(null);
+  const [openScan, setOpenScan] = useState<any | null>(null);
+  const [batchReject, setBatchReject] = useState(false);
+  const [reason, setReason] = useState("");
+
+  const q = useDebounced(search);
+  // The day and the view stay in the address (a link reopens the same screen); no server round trip
+  useEffect(() => {
+    try {
+      const qs = new URLSearchParams();
+      if (view === "HISTORY") {
+        qs.set("view", "history");
+        if (date !== today) qs.set("date", date === "" ? "all" : date);
+      }
+      const s = qs.toString();
+      window.history.replaceState(window.history.state, "", s ? `${window.location.pathname}?${s}` : window.location.pathname);
+    } catch {
+      /* the address is only a convenience */
+    }
+  }, [view, date, today]);
+
+  const params = { view, who, type, result: view === "HISTORY" ? result : "ALL", date: view === "HISTORY" ? date : "", q, page };
+  const list = usePagedList<Feed>("passes", params, () => callList("getPassesFeed", [params], 20_000), ["requests", "gate"]);
+  const data = list.data;
+  const rows = useMemo(() => (data?.rows ?? NO_ROWS).filter((r: any) => !gone.has(r.id)), [data, gone]);
+  const decideCount = Math.max(0, (data?.counts?.decide ?? 0) - (view === "DECIDE" ? gone.size : 0));
+  const total = Math.max(0, (data?.total ?? 0) - (view === "DECIDE" ? gone.size : 0));
+  const filtersOn = who !== "ALL" || type !== "ALL" || !!q || (view === "HISTORY" && result !== "ALL");
+
+  function reset() {
+    setPage(1);
+    setSelected(new Set());
+  }
+  function changeView(v: View) {
+    setView(v);
+    if (v === "DECIDE" && type === "SCAN") setType("ALL");
+    reset();
+  }
+  function clearFilters() {
+    setWho("ALL");
+    setType("ALL");
+    setResult("ALL");
+    setSearch("");
+    reset();
+  }
+
+  const forget = (ids: string[]) =>
+    setGone((g) => {
+      const n = new Set(g);
+      ids.forEach((id) => n.delete(id));
+      return n;
+    });
+  async function reload(ids: string[]) {
+    useAppStore.getState().refresh(true);
+    try {
+      await list.reloadAll();
+    } finally {
+      forget(ids);
+    }
+  }
+
+  async function decide(id: string, action: "APPROVE" | "REJECT", why?: string, mins?: number) {
+    setBusyId(id);
+    setGone((g) => new Set(g).add(id));
+    setSelected((s) => {
+      const n = new Set(s);
+      n.delete(id);
+      return n;
+    });
+    try {
+      const res: any = await handleApproval(id, action, why, mins);
+      if (res?.error) {
+        forget([id]);
+        setNotice({ tone: "error", text: res.error });
+      } else if (res?.action === "PARTIAL") {
+        setNotice({ tone: "info", text: res.message || t("Approved. Waiting for the Dean's approval.") });
+      }
+      void reload([id]);
+    } catch {
+      forget([id]);
+      setNotice({ tone: "error", text: t("Could not save. Check the connection and try again.") });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function decideAsMentor(id: string, action: "APPROVE" | "REJECT", why?: string) {
+    setBusyId(id);
+    setGone((g) => new Set(g).add(id));
+    try {
+      const res: any = await handleMentorDecision(id, action, action === "APPROVE" ? { parentsInformed: true } : { reason: why });
+      if (res?.error) {
+        forget([id]);
+        setNotice({ tone: "error", text: res.error });
+      }
+      void reload([id]);
+    } catch {
+      forget([id]);
+      setNotice({ tone: "error", text: t("Could not save. Check the connection and try again.") });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function decideBatch(action: "APPROVE" | "REJECT", why?: string) {
+    // Passes still with the mentor are skipped (the server refuses them too)
+    const ids = Array.from(selected)
+      .filter((id) => !isWaitingMentor(rows.find((r: any) => r.id === id) ?? {}))
+      .slice(0, 5);
+    setBatchReject(false);
+    setSelected(new Set());
+    if (ids.length === 0) return;
+    setBatchBusy(true);
+    setGone((g) => new Set([...g, ...ids]));
+    try {
+      const res: any = await batchApproval(ids, action, why);
+      if (res?.error || !res?.success) {
+        setNotice({ tone: "error", text: res?.error || t("Some requests could not be processed. Please try again.") });
+      } else if ((res.results || []).some((r: any) => r.action === "PARTIAL")) {
+        setNotice({ tone: "info", text: t("Approved. Waiting for the Dean's approval.") });
+      }
+      void reload(ids);
+    } catch {
+      forget(ids);
+      setNotice({ tone: "error", text: t("Could not save. Check the connection and try again.") });
+    } finally {
+      setBatchBusy(false);
+      setReason("");
+    }
+  }
+
+  function toggleSelect(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else {
+        if (next.size >= 5) {
+          setNotice({ tone: "info", text: t("You can select up to 5 requests at a time.") });
+          return prev;
+        }
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  const selectable = view === "DECIDE" && canBatch ? rows.filter((r: any) => !r.mine && !isWaitingMentor(r)) : NO_ROWS;
+  function toggleAll() {
+    setSelected(selected.size > 0 ? new Set() : new Set(selectable.slice(0, 5).map((r: any) => r.id)));
+  }
+
+  // The pop-up: the mentor's own mentee, or an approver's decision, or just the details
+  const open = openReq;
+  const openNote = !open || open.status !== "PENDING" || view !== "DECIDE"
+    ? null
+    : isWaitingMentor(open)
+      ? t("With the mentor — {name}. You can decide after the mentor approves.", { name: open.mentor?.profile?.name || t("mentor") })
+      : null;
+  const canDecideOpen = !!open && view === "DECIDE" && !viewOnly && role !== "FACULTY" && open.status === "PENDING" && !open.mine && !isWaitingMentor(open);
+
+  const yourLabel = viewOnly ? t("Pending") : t("To decide");
+  const isScan = view === "HISTORY" && type === "SCAN";
+  const whoCounts = data?.counts?.who;
+  const resultCounts = data?.counts?.result ?? {};
+  const opt = (label: string, n?: number) => (n === undefined ? label : `${label} · ${n}`);
+
+  return (
+    <div className="relative mx-auto w-full max-w-7xl space-y-5 pb-28">
+      <TopLoadingBar active={!!busyId || batchBusy} />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Passes")}</h1>
+        {decideCount > 0 && (
+          <span className="inline-flex items-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-4 py-1.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(224,68,42,0.7)]">
+            {viewOnly ? t("{n} pending", { n: decideCount }) : t("{n} to decide", { n: decideCount })}
+          </span>
+        )}
+      </div>
+
+      {notice && (
+        <Banner tone={notice.tone} onClose={() => setNotice(null)}>
+          {notice.text}
+        </Banner>
+      )}
+      {list.error && (
+        <Banner
+          tone="error"
+          action={
+            <button type="button" onClick={() => void list.reload()} className="h-11 rounded-full px-4 text-sm font-semibold text-orange-600">
+              {t("Try again")}
+            </button>
+          }
+        >
+          {list.error}
+        </Banner>
+      )}
+
+      <SlideTabs
+        label={t("Passes")}
+        value={view}
+        onChange={changeView}
+        options={[
+          { id: "DECIDE", label: yourLabel, count: data ? decideCount : undefined },
+          { id: "HISTORY", label: t("History") },
+        ]}
+        className="w-full sm:w-[360px]"
+      />
+
+      {/* Filters: one row on wide screens, stacked on phones */}
+      <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
+        <div className="min-w-0 md:min-w-[240px] md:flex-1">
+          <SearchBox
+            value={search}
+            onChange={(v) => {
+              setSearch(v);
+              reset();
+            }}
+            placeholder={t("Search name, roll, employee ID, purpose…")}
+          />
+        </div>
+        {showWho && (
+          <SlideTabs
+            label={t("Who")}
+            value={who}
+            onChange={(v) => {
+              setWho(v);
+              reset();
+            }}
+            options={[
+              { id: "ALL", label: t("All") },
+              { id: "STUDENTS", label: t("Students"), count: whoCounts?.STUDENTS },
+              { id: "FACULTY", label: t("Faculty"), count: whoCounts?.FACULTY },
+            ]}
+            className="w-full md:w-[320px]"
+          />
+        )}
+        <ThemedSelect
+          value={type}
+          onChange={(e) => {
+            setType(e.target.value as PassType);
+            reset();
+          }}
+          aria-label={t("Type")}
+          className="w-full md:w-44"
+        >
+          <option value="ALL">{t("All types")}</option>
+          <option value="OUT">{t("Going out")}</option>
+          <option value="IN">{t("Coming in")}</option>
+          <option value="HOSTEL">{t("To hostel")}</option>
+          {view === "HISTORY" && <option value="SCAN">{t("Gate scan")}</option>}
+        </ThemedSelect>
+        {view === "HISTORY" && !isScan && (
+          <ThemedSelect
+            value={result}
+            onChange={(e) => {
+              setResult(e.target.value as ResultKey);
+              reset();
+            }}
+            aria-label={t("Result")}
+            className="w-full md:w-48"
+          >
+            <option value="ALL">{opt(t("All results"), data ? resultCounts.ALL : undefined)}</option>
+            <option value="APPROVED">{opt(t("Approved"), data ? resultCounts.APPROVED : undefined)}</option>
+            <option value="OUT">{opt(t("Out now"), data ? resultCounts.OUT : undefined)}</option>
+            <option value="BACK">{opt(t("Back in"), data ? resultCounts.BACK : undefined)}</option>
+            <option value="REJECTED">{opt(t("Rejected"), data ? resultCounts.REJECTED : undefined)}</option>
+            <option value="CANCELLED">{opt(t("Cancelled"), data ? resultCounts.CANCELLED : undefined)}</option>
+            <option value="EXPIRED">{opt(t("Expired"), data ? resultCounts.EXPIRED : undefined)}</option>
+          </ThemedSelect>
+        )}
+        {view === "HISTORY" && (
+          <ToolbarDate
+            value={date}
+            max={today}
+            allowAll
+            onChange={(v) => {
+              setDate(v);
+              reset();
+            }}
+          />
+        )}
+      </div>
+
+      {view === "HISTORY" && <ViewingDay date={date} today={today} onToday={() => { setDate(today); reset(); }} />}
+
+      {selectable.length > 0 && (
+        <button
+          type="button"
+          onClick={toggleAll}
+          className="inline-flex h-10 items-center gap-2 rounded-full border border-zinc-800 bg-white px-4 text-sm font-semibold text-zinc-300 transition-colors hover:border-orange-500/40 hover:text-zinc-100"
+        >
+          <span className={`flex h-5 w-5 items-center justify-center rounded-md border-2 ${selected.size > 0 ? "border-[#d23420] bg-[#d23420] text-white" : "border-zinc-600"}`}>
+            {selected.size > 0 && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+          </span>
+          {selected.size > 0 ? t("{n} selected · clear", { n: selected.size }) : t("Select up to 5")}
+        </button>
+      )}
+
+      <div className={list.busy && data ? "opacity-70 transition-opacity" : "transition-opacity"}>
+        {!data && !list.error ? (
+          <RequestRowsPlaceholder />
+        ) : data && rows.length === 0 ? (
+          <div className="glass-card flex flex-col items-center gap-3 rounded-3xl px-5 py-12 text-center">
+            <span className="icon-tile flex h-14 w-14 items-center justify-center rounded-2xl">
+              <ClipboardCheck className="h-7 w-7" aria-hidden="true" />
+            </span>
+            <p className="text-base font-semibold text-zinc-100">
+              {view === "DECIDE" ? (viewOnly ? t("No pending passes") : t("Nothing waiting for you")) : isScan ? t("No gate scans") : t("No passes found")}
+            </p>
+            {filtersOn && (
+              <Button variant="outline" onClick={clearFilters}>
+                {t("Clear filters")}
+              </Button>
+            )}
+          </div>
+        ) : data ? (
+          <RequestList>
+            {rows.map((r: any) =>
+              r.scan ? (
+                <ScanRow key={r.id} scan={r} onOpen={setOpenScan} />
+              ) : (
+                <RequestRow
+                  key={r.id}
+                  req={r}
+                  muted={view === "DECIDE" && isWaitingMentor(r)}
+                  tag={view === "DECIDE" && r.mine ? t("Your mentee") : undefined}
+                  onOpen={setOpenReq}
+                  select={view === "DECIDE" && canBatch && !r.mine && !isWaitingMentor(r) ? { checked: selected.has(r.id), toggle: () => toggleSelect(r.id) } : undefined}
+                />
+              )
+            )}
+          </RequestList>
+        ) : null}
+      </div>
+
+      <PagerBar page={data?.page ?? page} pageSize={data?.pageSize ?? 20} total={total} onPageChange={(p) => { setPage(p); setSelected(new Set()); }} itemLabel={isScan ? t("scans") : t("passes")} />
+
+      {/* The pass in full, with the decision at the bottom */}
+      <RequestPopup
+        req={open}
+        onClose={() => setOpenReq(null)}
+        note={openNote}
+        decide={
+          canDecideOpen
+            ? {
+                busy: busyId === open.id,
+                approve: (mins) => {
+                  const id = open.id;
+                  setOpenReq(null);
+                  void decide(id, "APPROVE", undefined, mins);
+                },
+                reject: (why) => {
+                  const id = open.id;
+                  setOpenReq(null);
+                  void decide(id, "REJECT", why);
+                },
+              }
+            : undefined
+        }
+        mentor={
+          open && view === "DECIDE" && open.mine
+            ? {
+                busy: busyId === open.id,
+                approve: () => {
+                  const id = open.id;
+                  setOpenReq(null);
+                  void decideAsMentor(id, "APPROVE");
+                },
+                reject: (why) => {
+                  const id = open.id;
+                  setOpenReq(null);
+                  void decideAsMentor(id, "REJECT", why);
+                },
+              }
+            : undefined
+        }
+      />
+      <ScanPopup scan={openScan} onClose={() => setOpenScan(null)} />
+
+      {/* Several at once: the reason for rejecting all of them */}
+      <Modal open={batchReject} onClose={() => setBatchReject(false)} title={t("Reject {n} requests", { n: selected.size })}>
+        <div className="space-y-4">
+          <p className="text-sm font-semibold text-zinc-300">{t("Reason for rejecting")}</p>
+          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button variant="outline" onClick={() => setBatchReject(false)}>
+              {t("Cancel")}
+            </Button>
+            <Button variant="destructive" disabled={!reason.trim()} onClick={() => void decideBatch("REJECT", reason)}>
+              {t("Reject all")}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Selected passes: one floating bar to decide them together */}
+      {selected.size > 0 && view === "DECIDE" && (
+        <div className="fixed bottom-[5.25rem] left-1/2 z-50 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-orange-500/20 bg-white py-1.5 pl-4 pr-1.5 shadow-[0_16px_36px_-14px_rgba(16,24,40,0.4)] sm:bottom-24">
+          <span className="whitespace-nowrap pr-1 text-sm font-semibold text-zinc-100">{t("{n} selected", { n: selected.size })}</span>
+          <button
+            type="button"
+            disabled={batchBusy}
+            onClick={() => {
+              setReason("");
+              setBatchReject(true);
+            }}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-red-500/30 bg-white px-4 text-sm font-semibold text-red-600 hover:bg-red-500/[0.06] disabled:opacity-60"
+          >
+            <XCircle className="h-4 w-4" aria-hidden="true" /> {t("Reject")}
+          </button>
+          <button
+            type="button"
+            disabled={batchBusy}
+            onClick={() => void decideBatch("APPROVE")}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] hover:brightness-105 disabled:opacity-60"
+          >
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> {t("Approve")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
