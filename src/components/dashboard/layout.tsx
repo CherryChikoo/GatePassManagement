@@ -390,7 +390,13 @@ export function DashboardLayout({
                     {item.icon}
                     {/* Collapsed sidebar: the count sits on the icon */}
                     {desktopCollapsed && item.badge !== undefined && item.badge > 0 && (
-                      <span className="absolute right-1.5 top-1 hidden h-4 min-w-4 items-center justify-center rounded-full bg-[#ff634a] px-1 text-[9px] font-semibold text-white lg:flex">
+                      <span
+                        className={cn(
+                          // On the icon's top-right corner (never covering the icon), with a white edge
+                          "absolute -right-2 -top-1.5 hidden h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums ring-2 ring-white lg:flex",
+                          isActive ? "bg-white text-orange-600 shadow-[0_2px_6px_rgba(16,24,40,0.2)]" : "bg-[#f2492f] text-white"
+                        )}
+                      >
                         {item.badge > 99 ? "99+" : item.badge}
                       </span>
                     )}
