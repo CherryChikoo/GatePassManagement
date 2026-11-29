@@ -1508,9 +1508,9 @@ function EstateDetailsEditor({
   return (
     <section className="space-y-3.5 rounded-3xl border border-orange-500/10 bg-white p-4 shadow-[0_12px_30px_-22px_rgba(16,24,40,0.35)] sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2.5 text-[15px] font-semibold text-zinc-100">
-          <span className="icon-tile flex h-9 w-9 items-center justify-center rounded-xl">
-            <PencilLine className="h-4 w-4" aria-hidden="true" />
+        <h3 className="flex items-center gap-3 text-lg font-semibold text-zinc-100">
+          <span className="icon-tile flex h-11 w-11 items-center justify-center rounded-2xl">
+            <PencilLine className="h-5 w-5" aria-hidden="true" />
           </span>
           {t("Fill details")}
         </h3>
@@ -1518,14 +1518,14 @@ function EstateDetailsEditor({
           <button
             type="button"
             onClick={start}
-            className="inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
+            className="inline-flex h-12 items-center gap-2 rounded-full px-5 text-base font-semibold bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
           >
-            <PencilLine className="h-4 w-4" aria-hidden="true" /> {t(emptyCount ? "Fill details" : "Change details")}
+            <PencilLine className="h-5 w-5" aria-hidden="true" /> {t(emptyCount ? "Fill details" : "Change details")}
           </button>
         )}
       </div>
       {!open ? (
-        <p className="text-sm leading-relaxed text-zinc-500">
+        <p className="text-base leading-relaxed text-zinc-400">
           {emptyCount ? t("{n} details not filled yet.", { n: emptyCount }) + " " : ""}
           {within
             ? t("Filled details can be changed until {when}, with a remark.", { when: formatInstant(new Date(until).toISOString()) })
