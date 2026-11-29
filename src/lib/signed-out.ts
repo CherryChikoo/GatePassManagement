@@ -1,3 +1,4 @@
+import { showToast } from "@/lib/toast";
 import { timeoutSignal } from "@/lib/timeout-signal";
 /**
  * Signing a device out with a clear message and a 5-second countdown, then
@@ -186,18 +187,40 @@ export async function recoverFromUnauthorized(): Promise<void> {
 
 let quietTimer: ReturnType<typeof setTimeout> | null = null;
 let quietTries = 0;
-/** On the pass screen (QR / waiting): never reload or sign out — keep asking quietly for the login */
+/** When the login was first refused on the pass screen (0 = accepted) */
+let refusedSince = 0;
+/** Refused this long on the pass screen: the QR can no longer refresh, so say so clearly */
+const PASS_SCREEN_ENDED_MS = 2 * 60_000;
+/**
+ * On the pass screen (QR / waiting): never reload or sign out by itself — keep asking quietly
+ * for the login (a short renewal hiccup must never take the QR away at the gate). If it stays
+ * refused for 2 minutes the login has really ended (the QR could not refresh any more):
+ * a clear "Sign in again" notice instead of a silent, useless screen.
+ */
 function renewQuietly() {
   if (quietTimer) return;
+  refusedSince ||= Date.now();
   const wait = Math.min(60_000, 10_000 * 2 ** Math.min(quietTries, 3));
   quietTries++;
   quietTimer = setTimeout(async () => {
     quietTimer = null;
     if (isLoggingOut()) return;
     const ok = await renewLogin();
-    if (ok) quietTries = 0;
-    else if (isPassScreenHeld()) renewQuietly();
-    else goToSignIn("ended");
+    if (ok) {
+      quietTries = 0;
+      refusedSince = 0;
+    } else if (isPassScreenHeld()) {
+      if (Date.now() - refusedSince >= PASS_SCREEN_ENDED_MS) {
+        showToast({
+          id: "login-ended",
+          tone: "error",
+          message: "Your sign-in has ended",
+          actionLabel: "Sign in again",
+          onAction: () => window.location.replace("/login"),
+        });
+      }
+      renewQuietly();
+    } else goToSignIn("ended");
   }, wait);
 }
 
