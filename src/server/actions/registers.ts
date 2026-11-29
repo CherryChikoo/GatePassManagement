@@ -34,7 +34,8 @@ import {
   type BillState,
 } from "@/lib/registers/definitions";
 import { PAYMENT_KIND, coolieSupplementPayments } from "@/lib/registers/coolie-pay";
-import { GRACE_MIN, VEHICLE_BOOK, VEHICLE_KIND, vehicleEventsOf, vehicleState, type VehicleEvent, type VehicleSource, type VehicleState } from "@/lib/registers/work-vehicle";
+import { notifyVehicleAction, type VehicleAction } from "@/lib/notifications/vehicle";
+import { GRACE_MIN, START_BUTTON_FROM, VEHICLE_BOOK, VEHICLE_KIND, vehicleEventsOf, vehicleState, type VehicleEvent, type VehicleSource, type VehicleState } from "@/lib/registers/work-vehicle";
 import {
   buildSearchText,
   effectiveData,
@@ -1390,7 +1391,7 @@ const sameValue = (a: unknown, b: unknown) => {
  * alone. Saved as a correction, so who / when / why and old to new stay.
  */
 export async function saveEstateDetails(entryId: string, changes: Record<string, unknown>, remark: string, clientToken: string) {
-  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER");
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR");
   if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
   if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
   if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
@@ -1473,7 +1474,7 @@ export async function saveEstateDetails(entryId: string, changes: Record<string,
  * required. Saved as a correction with who attached it and when.
  */
 export async function attachBill(entryId: string, photos: unknown, remark: string, clientToken: string) {
-  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER");
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR");
   if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
   if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
   if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
@@ -1530,7 +1531,7 @@ export async function attachBill(entryId: string, photos: unknown, remark: strin
  * mode and a remark, once. Saved as a correction with who and when.
  */
 export async function markBillPaid(entryId: string, input: { amount: unknown; date: unknown; mode: unknown; remark?: unknown }, clientToken: string) {
-  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER");
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR");
   if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
   if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
   if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
@@ -1598,8 +1599,8 @@ export async function markBillPaid(entryId: string, input: { amount: unknown; da
 // Work Vehicles Book: the hourly work timer (Civil Engineer / Estate Manager)
 // ──────────────────────────────────────────────────────────────
 
-const CE_ONLY_ERROR = "Only the Civil Engineer handles this book";
-const VEHICLE_ROLES = ["ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN"] as const;
+const CE_ONLY_ERROR = "Only the Civil Engineer or Civil Supervisor handles this book";
+const VEHICLE_ROLES = ["ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR", "ADMIN"] as const;
 const PHOTO_PATH_RE = /^registers\/[A-Za-z0-9_\-./]+$/;
 const VEHICLE_LOOKBACK_DAYS = 60;
 const VEHICLE_SCAN_CAP = 500;
@@ -1609,6 +1610,8 @@ function vehicleSourceOf(
   entryDate: Date,
   current: RegisterData,
   supplements: { kind: string; data: unknown; createdAt: Date | string }[],
+  /** When the ORIGINAL record was saved: before the Start button existed, the clock starts at In */
+  createdAt: Date,
 ): VehicleSource {
   const time = (k: string) => (typeof current[k] === "string" && current[k] ? (current[k] as string) : null);
   const out = supplements
@@ -1619,8 +1622,15 @@ function vehicleSourceOf(
     timeIn: time("timeIn"),
     timeOut: time("timeOut"),
     outDay: out ? istDateString(new Date(out.createdAt)) : null,
+    legacyStart: createdAt.getTime() < START_BUTTON_FROM,
   };
 }
+
+const vehicleLabelOf = (current: RegisterData) => {
+  const n = typeof current.vehicleNumber === "string" && current.vehicleNumber ? current.vehicleNumber : null;
+  const d = typeof current.vehicleDetails === "string" && current.vehicleDetails ? current.vehicleDetails : null;
+  return d ?? n ?? "Vehicle";
+};
 
 type VehicleStep = { event: Omit<VehicleEvent, "at" | "by">; reason: string };
 
@@ -1637,22 +1647,26 @@ async function saveVehicleEvent(
   if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
   try {
     const access = await getRegisterAccess(user);
+    let label = "Vehicle";
+    let action: VehicleAction | null = null;
     const res = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"register-entry:" + entryId}))`;
       const original = await tx.registerEntry.findFirst({
         where: { id: entryId, kind: "ORIGINAL", register: VEHICLE_BOOK },
-        select: { id: true, entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+        select: { id: true, entryDate: true, createdAt: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
       });
       if (!original) return { error: "Record not found" };
       const def = await getEntryRegister(VEHICLE_BOOK, tx);
       if (!def) return { error: "Unknown register" };
       if (!access.canView(def.key)) return { error: "You do not have access to this register" };
       const current = effectiveData(def, original.data as RegisterData, original.supplements);
-      const state = vehicleState(vehicleSourceOf(original.entryDate, current, original.supplements), vehicleEventsOf(original.supplements), Date.now());
+      const state = vehicleState(vehicleSourceOf(original.entryDate, current, original.supplements, original.createdAt), vehicleEventsOf(original.supplements), Date.now());
       if (!state) return { error: "This record has no In time" };
       const step = build(state);
       if ("error" in step) return { error: step.error };
       if ("skip" in step) return { success: true as const, duplicate: true as const };
+      label = vehicleLabelOf(current);
+      action = step.event.event as VehicleAction;
       const data = { ...step.event, at: new Date().toISOString(), by: user.name };
       await tx.registerEntry.create({
         data: {
@@ -1668,7 +1682,10 @@ async function saveVehicleEvent(
       });
       return { success: true as const };
     });
-    if ("success" in res) revalidateRegisters(VEHICLE_BOOK);
+    if ("success" in res) {
+      revalidateRegisters(VEHICLE_BOOK);
+      if (action && !("duplicate" in res)) notifyVehicleAction({ id: user.profileId, name: user.name, role: user.role }, action, label, clientToken);
+    }
     return res;
   } catch (err: any) {
     if (err?.code === "P2002") return { success: true as const, duplicate: true };
@@ -1681,12 +1698,81 @@ const cleanRemark = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const cleanPhoto = (v: unknown) => (typeof v === "string" && PHOTO_PATH_RE.test(v) && !v.includes("..") ? v : null);
 const missingText = (n: number) => (n === 1 ? "1 hour photo is missing. Take it first." : `${n} hour photos are missing. Take them first.`);
 
+const START_FIRST = "Press Start first";
+
+/** The work clock starts: Civil Engineer, Civil Supervisor (and Admin) press Start once the vehicle is inside. */
+export async function startVehicle(entryId: string, clientToken: string) {
+  const user = await requireRole(...VEHICLE_ROLES);
+  return saveVehicleEvent(user, entryId, clientToken, (s) => {
+    if (s.started) return { error: "The work has already started" };
+    if (s.endAt !== null) return { error: "The work is already finished" };
+    return { event: { event: "START" }, reason: "Work started" };
+  });
+}
+
+/**
+ * The gate Out time of a work vehicle, recorded by the Civil Engineer / Civil
+ * Supervisor (and Admin). Same record and same checks as Security's Out
+ * (a COMPLETION supplement made by validateCompletion); the gate-movement
+ * table and its protection are not touched. Out ends the clock.
+ */
+export async function markVehicleOut(entryId: string, clientToken: string) {
+  const user = await requireRole(...VEHICLE_ROLES);
+  if (!canEstateAct(user.role, VEHICLE_BOOK)) return { error: CE_ONLY_ERROR };
+  if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
+  if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
+  if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
+  try {
+    const access = await getRegisterAccess(user);
+    let label = "Vehicle";
+    const res = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"register-entry:" + entryId}))`;
+      const original = await tx.registerEntry.findFirst({
+        where: { id: entryId, kind: "ORIGINAL", register: VEHICLE_BOOK },
+        select: { id: true, entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+      });
+      if (!original) return { error: "Record not found" };
+      const def = await getEntryRegister(VEHICLE_BOOK, tx);
+      if (!def) return { error: "Unknown register" };
+      if (!access.canView(def.key)) return { error: "You do not have access to this register" };
+      const current = effectiveData(def, original.data as RegisterData, original.supplements);
+      if (!current.timeIn) return { error: "This record has no In time" };
+      if (current.timeOut) return { error: "This vehicle is already marked Out" };
+      const checked = await validateCompletion(def, current, { markMovement: true }, new Date(), user.name);
+      if ("error" in checked) return { error: checked.error };
+      label = vehicleLabelOf(current);
+      await tx.registerEntry.create({
+        data: {
+          register: VEHICLE_BOOK,
+          kind: "COMPLETION",
+          parentId: original.id,
+          entryDate: original.entryDate,
+          data: checked.data as Prisma.InputJsonValue,
+          clientToken,
+          ...(await recorderSnapshot(user)),
+        },
+      });
+      return { success: true as const };
+    });
+    if ("success" in res) {
+      revalidateRegisters(VEHICLE_BOOK);
+      notifyVehicleAction({ id: user.profileId, name: user.name, role: user.role }, "OUT", label, clientToken);
+    }
+    return res;
+  } catch (err: any) {
+    if (err?.code === "P2002") return { success: true as const, duplicate: true };
+    console.error("[markVehicleOut] failed:", err?.message);
+    return { error: "Could not save. Please try again." };
+  }
+}
+
 /** Stop the work clock (rain, break, waiting for material); no working time counts until Resume. */
 export async function pauseVehicle(entryId: string, remark: unknown, clientToken: string) {
   const user = await requireRole(...VEHICLE_ROLES);
   const note = cleanRemark(remark);
   if (note.length > 300) return { error: "Remark: at most 300 characters" };
   return saveVehicleEvent(user, entryId, clientToken, (s) => {
+    if (!s.started) return { error: START_FIRST };
     if (s.endAt !== null) return { error: "The work is already finished" };
     if (s.paused) return { error: "The work is already paused" };
     return { event: { event: "PAUSE", remark: note || null }, reason: "Work paused" };
@@ -1696,6 +1782,7 @@ export async function pauseVehicle(entryId: string, remark: unknown, clientToken
 export async function resumeVehicle(entryId: string, clientToken: string) {
   const user = await requireRole(...VEHICLE_ROLES);
   return saveVehicleEvent(user, entryId, clientToken, (s) => {
+    if (!s.started) return { error: START_FIRST };
     if (s.endAt !== null) return { error: "The work is already finished" };
     if (!s.paused) return { error: "The work is not paused" };
     return { event: { event: "RESUME" }, reason: "Work resumed" };
@@ -1709,6 +1796,7 @@ export async function addVehicleHourPhoto(entryId: string, block: unknown, photo
   if (!photoPath) return { error: "Take the photo again" };
   const n = Number(block);
   return saveVehicleEvent(user, entryId, clientToken, (s) => {
+    if (!s.started) return { error: START_FIRST };
     if (!Number.isInteger(n) || n < 1 || n > s.blocksDone) return { error: "This hour is not complete yet" };
     if (s.photos[n]) return { error: "This hour already has its photo" };
     // Minutes after the grace window (10 min after the hour ended), worked out here, not by the browser
@@ -1726,6 +1814,7 @@ export async function markHourPhotoMissed(entryId: string, block: unknown, remar
   if (note.length > 300) return { error: "Remark: at most 300 characters" };
   const n = Number(block);
   return saveVehicleEvent(user, entryId, clientToken, (s) => {
+    if (!s.started) return { error: START_FIRST };
     if (!Number.isInteger(n) || n < 1 || n > s.blocksDone) return { error: "This hour is not complete yet" };
     if (s.photos[n] || s.missed.some((m) => m.block === n)) return { skip: true };
     return { event: { event: "MISSED", block: n, remark: note }, reason: `Hour ${n} photo missed — ${note}` };
@@ -1740,6 +1829,7 @@ export async function finishVehicleWork(entryId: string, photo: unknown, remark:
   const note = cleanRemark(remark);
   if (note.length > 300) return { error: "Remark: at most 300 characters" };
   return saveVehicleEvent(user, entryId, clientToken, (s) => {
+    if (!s.started) return { error: START_FIRST };
     if (s.finish) return { error: "The work is already finished" };
     if (s.missing.length) return { error: missingText(s.missing.length) };
     return { event: { event: "FINISH", photo: photoPath, remark: note || null }, reason: "Work finished" };
@@ -1748,7 +1838,7 @@ export async function finishVehicleWork(entryId: string, photo: unknown, remark:
 
 /** Civil Engineer (and Admin): the vehicle's work is paid, once, after the work ended and every hour photo is in. */
 export async function markVehiclePaid(entryId: string, input: { amount: unknown; mode: unknown; date: unknown; remark?: unknown }, clientToken: string) {
-  const user = await requireRole("CIVIL_ENGINEER", "ADMIN");
+  const user = await requireRole("CIVIL_ENGINEER", "CIVIL_SUPERVISOR", "ADMIN");
   const amount = Number(typeof input?.amount === "string" ? input.amount.replace(/[,\s₹]/g, "") : input?.amount);
   if (!Number.isInteger(amount) || amount <= 0 || amount > 1_000_000_000) return { error: "Amount: enter a valid amount" };
   const date = typeof input?.date === "string" ? input.date.trim() : "";
@@ -1783,7 +1873,7 @@ export type VehicleBoard =
       total: number;
       page: number;
       pageSize: number;
-      counts: { working: number; photoDue: number; unpaid: number };
+      counts: { working: number; waiting: number; photoDue: number; unpaid: number };
     }
   | { error: string };
 
@@ -1804,18 +1894,18 @@ export async function getVehicleBoard(pageParam?: number, q?: string, dateParam?
       where: { register: VEHICLE_BOOK, kind: "ORIGINAL", createdAt: { gte: new Date(Date.now() - VEHICLE_LOOKBACK_DAYS * 86_400_000) } },
       orderBy: { createdAt: "desc" },
       take: VEHICLE_SCAN_CAP,
-      select: { id: true, entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+      select: { id: true, entryDate: true, createdAt: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
     }),
   ]);
   if (!def || !access.canView(def.key)) return { error: "You do not have access to this register" };
   const now = Date.now();
   const working: VehicleRow[] = [];
   const done: VehicleRow[] = [];
-  const counts = { working: 0, photoDue: 0, unpaid: 0 };
+  const counts = { working: 0, waiting: 0, photoDue: 0, unpaid: 0 };
   const str = (v: unknown) => (typeof v === "string" && v ? v : null);
   for (const r of rows) {
     const current = effectiveData(def, r.data as RegisterData, r.supplements);
-    const src = vehicleSourceOf(r.entryDate, current, r.supplements);
+    const src = vehicleSourceOf(r.entryDate, current, r.supplements, r.createdAt);
     const events = vehicleEventsOf(r.supplements);
     const state = vehicleState(src, events, now);
     if (!state) continue;
@@ -1825,6 +1915,7 @@ export async function getVehicleBoard(pageParam?: number, q?: string, dateParam?
     if (state.endAt === null) {
       if (hit) working.push(row);
       counts.working++;
+      if (state.waiting) counts.waiting++;
       if (state.missing.length) counts.photoDue++;
     } else {
       if (hit && (!day || src.entryDay === day) && (unpaidOnly !== true || !state.paid)) done.push(row);
@@ -1867,7 +1958,7 @@ export async function listEstateBills(state: string, pageParam?: number, q?: str
   // Optional entry day (YYYY-MM-DD, India); the counts follow it
   const day = typeof dateParam === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : "";
   const needle = (typeof q === "string" ? q.trim().slice(0, 100) : "").toLowerCase();
-  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR", "ADMIN");
   const want: BillState = state === "PAID" ? "PAID" : state === "UNPAID" ? "UNPAID" : "NONE";
   const books = BILL_BOOKS.filter((k) => checkerBooks(user.role).includes(k));
   const since = new Date(Date.now() - BILL_LOOKBACK_DAYS * 86_400_000);
@@ -2003,7 +2094,7 @@ export async function updateRegisterField(entryId: string, fieldKey: string, val
       // Estate Manager (and later a Civil Engineer): only a photo added later on their books (e.g. the bill photos)
       if (user.role !== "SECURITY" && user.role !== "ADMIN") {
         // The Civil Engineer / Estate Manager attach bills with attachBill (a remark is required there)
-        const allowed = ADD_LATER_ROLES.includes(user.role) && user.role !== "ESTATE_MANAGER" && user.role !== "CIVIL_ENGINEER" && checkerBooks(user.role).includes(def.key) && field.type === "photo" && !!field.addLaterWhen;
+        const allowed = ADD_LATER_ROLES.includes(user.role) && user.role !== "ESTATE_MANAGER" && user.role !== "CIVIL_ENGINEER" && user.role !== "CIVIL_SUPERVISOR" && checkerBooks(user.role).includes(def.key) && field.type === "photo" && !!field.addLaterWhen;
         if (!allowed) return { error: "You are not allowed to update this register" };
       }
 
@@ -2429,8 +2520,8 @@ export async function getVehicleOptions(registerKey: string): Promise<VehicleOpt
 // Coolie books: a coolie goes out alone (CE / EM), coolie payments (CE), the day screen
 // ──────────────────────────────────────────────────────────────
 
-const COOLIE_OUT_ROLES = ["SECURITY", "ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN"] as const;
-const COOLIE_PAY_ROLES = ["CIVIL_ENGINEER", "ADMIN"] as const;
+const COOLIE_OUT_ROLES = ["SECURITY", "ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR", "ADMIN"] as const;
+const COOLIE_PAY_ROLES = ["CIVIL_ENGINEER", "CIVIL_SUPERVISOR", "ADMIN"] as const;
 
 /** Whole numbers only, each once, within the coolies of the record */
 function cleanIndexes(v: unknown, count: number): number[] | null {
@@ -2607,7 +2698,7 @@ export async function markCoolieIn(entryId: string, indexes: unknown, remark: un
  * Safe to repeat: an entry already closed answers success without a second row.
  */
 export async function closeCoolieEntry(entryId: string, remark?: unknown) {
-  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR", "ADMIN");
   if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
   const note = cleanRemark(remark);
   if (note.length > 200) return { error: "Remark: at most 200 characters" };
@@ -2762,7 +2853,7 @@ const COOLIE_ALL_DAYS = 60;
  * not. One read of that day's coolie entries; the browser filters and pages.
  */
 export async function getCoolieDay(dateParam?: string): Promise<CoolieDay> {
-  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR", "ADMIN");
   const books = COOLIE_BOOKS.filter((k) => checkerBooks(user.role).includes(k));
   // "" = all dates: the last 60 days, newest first
   const all = dateParam === "";
@@ -2827,12 +2918,12 @@ export type CoolieReminders = { success: true; unpaid: number; unverified: numbe
  * paid yet (Civil Engineer / Admin) and coolie entries not verified. Two cheap reads.
  */
 export async function getCoolieReminders(): Promise<CoolieReminders> {
-  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR", "ADMIN");
   const books = COOLIE_BOOKS.filter((k) => estateActBooks(user.role).includes(k));
   const today = istDateToInstant(istDateString());
   const since = new Date(today.getTime() - (COOLIE_ALL_DAYS - 1) * 86_400_000);
   const earlier = { register: { in: books }, kind: "ORIGINAL", entryDate: { gte: since, lt: today } };
-  const canPay = user.role === "CIVIL_ENGINEER" || user.role === "ADMIN";
+  const canPay = user.role === "CIVIL_ENGINEER" || user.role === "CIVIL_SUPERVISOR" || user.role === "ADMIN";
   const [unverified, entries] = await Promise.all([
     prisma.registerEntry.groupBy({ by: ["register"], where: { ...earlier, supplements: { none: { kind: "VERIFICATION" } } }, _count: { _all: true } }),
     canPay
@@ -2857,7 +2948,7 @@ export type EstateReminders =
   | {
       success: true;
       bills: { none: number; unpaid: number; noneEarlier: number; unpaidEarlier: number };
-      vehicles: { photoDue: number; overdueNow: number; unpaid: number; unpaidEarlier: number };
+      vehicles: { photoDue: number; overdueNow: number; unpaid: number; unpaidEarlier: number; notStarted: number };
       coolies: { unpaidEarlier: number; unpaidToday: number };
     }
   | { error: string };
@@ -2868,12 +2959,12 @@ export type EstateReminders =
  * (the Estate Manager gets nothing from the Civil Engineer's books).
  */
 export async function getEstateReminders(): Promise<EstateReminders> {
-  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR", "ADMIN");
   const acts = estateActBooks(user.role);
   const todayStr = istDateString();
   const dayOf = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const bills = { none: 0, unpaid: 0, noneEarlier: 0, unpaidEarlier: 0 };
-  const vehicles = { photoDue: 0, overdueNow: 0, unpaid: 0, unpaidEarlier: 0 };
+  const vehicles = { photoDue: 0, overdueNow: 0, unpaid: 0, unpaidEarlier: 0, notStarted: 0 };
   const coolies = { unpaidEarlier: 0, unpaidToday: 0 };
 
   const billBooks = BILL_BOOKS.filter((k) => acts.includes(k));
@@ -2895,7 +2986,7 @@ export async function getEstateReminders(): Promise<EstateReminders> {
           where: { register: VEHICLE_BOOK, kind: "ORIGINAL", createdAt: { gte: new Date(Date.now() - VEHICLE_LOOKBACK_DAYS * 86_400_000) } },
           orderBy: { createdAt: "desc" },
           take: VEHICLE_SCAN_CAP,
-          select: { entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+          select: { entryDate: true, createdAt: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
         })
       : [],
     coolieBooks.length
@@ -2925,10 +3016,11 @@ export async function getEstateReminders(): Promise<EstateReminders> {
     const now = Date.now();
     for (const r of vehicleRows) {
       const current = effectiveData(vehicleDef, r.data as RegisterData, r.supplements);
-      const src = vehicleSourceOf(r.entryDate, current, r.supplements);
+      const src = vehicleSourceOf(r.entryDate, current, r.supplements, r.createdAt);
       const state = vehicleState(src, vehicleEventsOf(r.supplements), now);
       if (!state) continue;
       if (state.endAt === null) {
+        if (state.waiting) vehicles.notStarted++;
         if (state.missing.length) vehicles.photoDue++;
         if (state.missingInfo.some((m) => m.overdue)) vehicles.overdueNow++;
       } else if (!state.paid) {

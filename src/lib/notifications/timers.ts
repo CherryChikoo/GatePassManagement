@@ -9,7 +9,7 @@ import { istDateString, istDateTime, istDayRange } from "@/lib/time/ist";
 import { estateActBooks } from "@/lib/registers/definitions";
 import { effectiveData } from "@/lib/registers/validate";
 import { getEntryRegister } from "@/lib/registers/catalog";
-import { GRACE_MIN, VEHICLE_BOOK, vehicleEventsOf, vehicleState } from "@/lib/registers/work-vehicle";
+import { GRACE_MIN, START_BUTTON_FROM, VEHICLE_BOOK, vehicleEventsOf, vehicleState } from "@/lib/registers/work-vehicle";
 import { pingUsersNow } from "@/lib/realtime/notify";
 import { passLinkFor, requestsLinkFor, saveNotifications, type NoteInput } from "./send";
 import { getNotificationTimers, type NotificationTimers } from "./config";
@@ -322,7 +322,7 @@ async function estateToVerify(now: Date, today: string): Promise<NoteInput[]> {
 
 /**
  * g. Work vehicles: an hour of work is complete and its photo is not taken yet.
- * At the hour's end: Civil Engineer only (no active engineer: no alert); a reminder
+ * At the hour's end: Civil Engineer and Civil Supervisor (nobody active: no alert); a reminder
  * `GRACE_MIN` minutes later (end of the grace window). One alert of each kind per hour.
  */
 async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
@@ -330,7 +330,7 @@ async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
   if (!def) return [];
   const rows = await prisma.registerEntry.findMany({
     where: { register: VEHICLE_BOOK, kind: "ORIGINAL", createdAt: { gte: new Date(now.getTime() - 3 * DAY) } },
-    select: { id: true, entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+    select: { id: true, entryDate: true, createdAt: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
     orderBy: { createdAt: "desc" },
     take: 200,
   });
@@ -340,7 +340,7 @@ async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
     const time = (k: string) => (typeof cur[k] === "string" && cur[k] ? (cur[k] as string) : null);
     const out = r.supplements.filter((x) => x.kind === "COMPLETION" && (x.data as Record<string, unknown> | null)?.timeOut).sort((a, b) => +b.createdAt - +a.createdAt)[0];
     const st = vehicleState(
-      { entryDay: istDateString(r.entryDate), timeIn: time("timeIn"), timeOut: time("timeOut"), outDay: out ? istDateString(out.createdAt) : null },
+      { entryDay: istDateString(r.entryDate), timeIn: time("timeIn"), timeOut: time("timeOut"), outDay: out ? istDateString(out.createdAt) : null, legacyStart: r.createdAt.getTime() < START_BUTTON_FROM },
       vehicleEventsOf(r.supplements),
       now.getTime(),
     );
@@ -352,9 +352,8 @@ async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
     for (const m of st.missingInfo) due.push({ id: r.id, number, block: m.block, ageMin: Math.floor((now.getTime() - m.endedAt) / 60_000) });
   }
   if (!due.length) return [];
-  const engineers = await prisma.profile.findMany({ where: { role: "CIVIL_ENGINEER", active: true }, select: personSel, take: 20 });
-  // Civil Engineer only: the Estate Manager only views Work vehicles
-  const people = engineers;
+  // Civil Engineer and Civil Supervisor: the Estate Manager only views Work vehicles
+  const people = await prisma.profile.findMany({ where: { role: { in: ["CIVIL_ENGINEER", "CIVIL_SUPERVISOR"] }, active: true }, select: personSel, take: 40 });
   if (!people.length) return [];
   const note = (p: (typeof people)[number], title: string, body: string, key: string) => ({
     profileId: p.id,
@@ -370,6 +369,54 @@ async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
     ...people.map((p) => note(p, "Vehicle hour complete", `${d.number} · hour ${d.block} done · take the photo`, `vehicle:${d.id}:${d.block}`)),
     ...(d.ageMin >= GRACE_MIN ? people.map((p) => note(p, "Vehicle photo reminder", `${d.number} · hour ${d.block} photo is overdue`, `vehicle:${d.id}:${d.block}:r`)) : []),
   ]);
+}
+
+/**
+ * h. Work vehicles: inside (In recorded) for 15 minutes and Start not pressed.
+ * One alert per vehicle to the Civil Engineer and Civil Supervisor (`vehicle:<id>:start`).
+ */
+const START_WAIT_MIN = 15;
+async function vehicleNotStarted(now: Date): Promise<NoteInput[]> {
+  const def = await getEntryRegister(VEHICLE_BOOK);
+  if (!def) return [];
+  // Only records made since the Start button exists (older ones start at In), and still recent
+  const since = new Date(Math.max(START_BUTTON_FROM, now.getTime() - 2 * DAY));
+  const rows = await prisma.registerEntry.findMany({
+    where: { register: VEHICLE_BOOK, kind: "ORIGINAL", createdAt: { gte: since } },
+    select: { id: true, entryDate: true, createdAt: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+  const waiting: { id: string; label: string; inMin: number }[] = [];
+  for (const r of rows) {
+    const cur = effectiveData(def, r.data as Parameters<typeof effectiveData>[1], r.supplements);
+    const time = (k: string) => (typeof cur[k] === "string" && cur[k] ? (cur[k] as string) : null);
+    const out = r.supplements.filter((x) => x.kind === "COMPLETION" && (x.data as Record<string, unknown> | null)?.timeOut).sort((a, b) => +b.createdAt - +a.createdAt)[0];
+    const st = vehicleState(
+      { entryDay: istDateString(r.entryDate), timeIn: time("timeIn"), timeOut: time("timeOut"), outDay: out ? istDateString(out.createdAt) : null, legacyStart: r.createdAt.getTime() < START_BUTTON_FROM },
+      vehicleEventsOf(r.supplements),
+      now.getTime(),
+    );
+    if (!st || !st.waiting) continue;
+    const inAt = istDateTime(istDateString(r.entryDate), time("timeIn") ?? "");
+    if (!inAt || now.getTime() - inAt.getTime() < START_WAIT_MIN * MIN) continue;
+    const label = (typeof cur.vehicleDetails === "string" && cur.vehicleDetails) || time("vehicleNumber") || "Vehicle";
+    waiting.push({ id: r.id, label, inMin: Math.floor((now.getTime() - inAt.getTime()) / MIN) });
+  }
+  if (!waiting.length) return [];
+  const people = await prisma.profile.findMany({ where: { role: { in: ["CIVIL_ENGINEER", "CIVIL_SUPERVISOR"] }, active: true }, select: personSel, take: 40 });
+  return waiting.flatMap((w) =>
+    people.map((p) => ({
+      profileId: p.id,
+      userId: p.userId,
+      kind: "system" as const,
+      level: "IMPORTANT" as const,
+      title: "Vehicle waiting to start",
+      body: `${w.label} · inside ${w.inMin} min · press Start`,
+      link: "/estate/vehicles",
+      dedupeKey: `vehicle:${w.id}:start`,
+    })),
+  );
 }
 
 /** Runs every job once; a failing job never stops the others. Returns counts sent per job. */
@@ -388,6 +435,7 @@ export async function runNotifyTick() {
     ["approverReminders", () => approverReminders(now)],
     ["estateToVerify", () => estateToVerify(now, today)],
     ["vehicleHourDue", () => vehicleHourDue(now)],
+    ["vehicleNotStarted", () => vehicleNotStarted(now)],
   ];
   for (const [name, run] of jobs) {
     try {
