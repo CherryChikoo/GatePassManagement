@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Check, ClipboardCheck, XCircle } from "lucide-react";
+import { CheckCircle2, Check, ClipboardCheck, XCircle, Shapes, ListFilter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
 import { Modal, Textarea } from "@/components/ui/primitives";
 import { SearchBox, ToolbarDate } from "@/components/ui/search-box";
 import { SlideTabs } from "@/components/ui/slide-tabs";
-import { ThemedSelect } from "@/components/ui/themed-select";
+import { FilterSelect } from "@/components/ui/filter-select";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { TopLoadingBar } from "@/components/ui/top-loading-bar";
 import { ViewingDay } from "@/components/ui/viewing-day";
@@ -324,30 +324,32 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
             className="w-full md:w-[320px]"
           />
         )}
-        <ThemedSelect
+        <FilterSelect
+          icon={<Shapes />}
+          label={t("Type")}
           value={type}
-          onChange={(e) => {
-            setType(e.target.value as PassType);
+          onChange={(v) => {
+            setType(v as PassType);
             reset();
           }}
-          aria-label={t("Type")}
-          className="w-full md:w-44"
+          className="w-full md:w-52"
         >
           <option value="ALL">{t("All types")}</option>
           <option value="OUT">{t("Going out")}</option>
           <option value="IN">{t("Coming in")}</option>
           <option value="HOSTEL">{t("To hostel")}</option>
           {view === "HISTORY" && <option value="SCAN">{t("Gate scan")}</option>}
-        </ThemedSelect>
+        </FilterSelect>
         {view === "HISTORY" && !isScan && (
-          <ThemedSelect
+          <FilterSelect
+            icon={<ListFilter />}
+            label={t("Result")}
             value={result}
-            onChange={(e) => {
-              setResult(e.target.value as ResultKey);
+            onChange={(v) => {
+              setResult(v as ResultKey);
               reset();
             }}
-            aria-label={t("Result")}
-            className="w-full md:w-48"
+            className="w-full md:w-56"
           >
             <option value="ALL">{opt(t("All results"), data ? resultCounts.ALL : undefined)}</option>
             <option value="APPROVED">{opt(t("Approved"), data ? resultCounts.APPROVED : undefined)}</option>
@@ -356,7 +358,7 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
             <option value="REJECTED">{opt(t("Rejected"), data ? resultCounts.REJECTED : undefined)}</option>
             <option value="CANCELLED">{opt(t("Cancelled"), data ? resultCounts.CANCELLED : undefined)}</option>
             <option value="EXPIRED">{opt(t("Expired"), data ? resultCounts.EXPIRED : undefined)}</option>
-          </ThemedSelect>
+          </FilterSelect>
         )}
         {view === "HISTORY" && (
           <ToolbarDate

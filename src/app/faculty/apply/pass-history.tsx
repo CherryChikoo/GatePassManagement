@@ -1,9 +1,9 @@
 "use client";
 import { SlideTabs } from "@/components/ui/slide-tabs";
-import { ThemedSelect } from "@/components/ui/themed-select";
+import { FilterSelect } from "@/components/ui/filter-select";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, History, LogIn, LogOut } from "lucide-react";
+import { ChevronRight, History, ListFilter, LogIn, LogOut } from "lucide-react";
 import { prefetchPassDetails } from "@/components/passes/pass-full-details";
 import { useT } from "@/components/providers/language-provider";
 import { Banner } from "@/components/ui/banner";
@@ -120,21 +120,22 @@ export function PassHistory({ pinnedId, onOpen }: { pinnedId: string | null; onO
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <ThemedSelect
+        <FilterSelect
+          icon={<ListFilter />}
+          label={t("Status")}
           value={tab}
-          onChange={(e) => {
-            setTab(e.target.value as Tab);
+          onChange={(v) => {
+            setTab(v as Tab);
             setPage(1);
           }}
-          aria-label={t("Status")}
-          className="h-11 w-full rounded-full! bg-white! font-semibold sm:w-56"
+          className="w-full sm:w-60"
         >
           {FILTERS.map((f) => (
             <option key={f.id} value={f.id}>
               {`${f.label} · ${counts[f.id] ?? 0}`}
             </option>
           ))}
-        </ThemedSelect>
+        </FilterSelect>
         <SlideTabs
           label={t("Type")}
           value={(kind || "ALL") as "ALL" | "EXIT" | "ENTRY"}
