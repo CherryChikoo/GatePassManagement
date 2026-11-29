@@ -20,8 +20,10 @@ type Counts = { success?: true; counts?: Record<string, number>; books?: string[
 // Any save in one of the books (by Security) or a verification refreshes the counts
 const LIVE = [...ESTATE_BOOKS.map((k) => `reg:${k}`), "estate"];
 
-export function EstateHome({ name }: { name: string }) {
+export function EstateHome({ name, role }: { name: string; role?: string }) {
   const t = useT();
+  // Civil Supervisor (on hold) has no Bills / Work vehicles / Coolie payments
+  const hasSections = role !== "CIVIL_SUPERVISOR";
   const { data, error } = useGateData<Counts>("estate-counts", () => callGate("getEstateCounts", [], 15_000) as Promise<Counts>, LIVE);
   // Keeps the live connection open on this screen (the counts refresh by themselves)
   useLiveTopics(LIVE, () => {});
@@ -34,15 +36,16 @@ export function EstateHome({ name }: { name: string }) {
   // The other sections (Bills, Work vehicles, Coolies) load quietly once this screen is shown,
   // so opening them is instant (same keys and live topics as those screens use)
   useEffect(() => {
+    if (!hasSections) return;
     const warm = () => {
       prefetchGateData("estate-bills|NONE|1||", () => callGate("listEstateBills", ["NONE", 1], 15_000), [...BILL_BOOKS.map((k) => `reg:${k}`), "estate"]);
-      prefetchGateData("estate-vehicles|1||", () => callGate("getVehicleBoard", [1], 15_000), [`reg:${VEHICLE_BOOK}`]);
+      prefetchGateData("estate-vehicles|1|||", () => callGate("getVehicleBoard", [1, "", "", false], 15_000), [`reg:${VEHICLE_BOOK}`]);
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
       prefetchGateData(`estate-coolies|${today}`, () => callGate("getCoolieDay", [today], 15_000), COOLIE_BOOKS.map((k) => `reg:${k}`));
     };
     const id = setTimeout(warm, 600);
     return () => clearTimeout(id);
-  }, []);
+  }, [hasSections]);
 
   // Alert when new entries arrive while this screen is open
   const last = useRef<number | null>(null);
@@ -77,7 +80,7 @@ export function EstateHome({ name }: { name: string }) {
           ))}
       </div>
 
-      <CoolieReminderCards />
+      {hasSections && <CoolieReminderCards />}
 
       {fresh > 0 && (
         <div role="alert" className="glass-card-hot flex items-center gap-3 rounded-2xl px-4 py-3">

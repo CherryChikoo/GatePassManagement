@@ -231,7 +231,9 @@ export function DashboardLayout({
           "/estate/coolies": b.coolies.unpaidEarlier + b.coolies.unpaidToday,
         }
       : {};
-    navItems = estateNavItems.map((i) => (badges[i.href] ? { ...i, badge: badges[i.href] } : i));
+    // Civil Supervisor (on hold) has no Bills / Work vehicles / Coolie payments
+    const items = role === "CIVIL_SUPERVISOR" ? estateNavItems.filter((i) => i.href === "/estate") : estateNavItems;
+    navItems = items.map((i) => (badges[i.href] ? { ...i, badge: badges[i.href] } : i));
   }
 
   const handleNavigation = () => {
