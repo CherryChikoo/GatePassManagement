@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { CheckCircle2 } from "lucide-react";
 import { scrollPageToTop } from "@/lib/ui/scroll-top";
@@ -74,7 +74,9 @@ export function FacultyApplyClient({ initialTab = "APPLY" }: { initialTab?: TabS
   // Waiting for approval: reloads the moment the pass is approved or rejected
   // (live ping, or a tiny status check every 4 s while there is no live connection)
   const firstPendingId: string | null = pendingPass?.id ?? null;
-  const hasPending = !!firstPendingId;
+  // Only on the Apply tab: Pass history never watches, polls or holds the screen (free tier)
+  const onApply = activeTab === "APPLY";
+  const hasPending = !!firstPendingId && onApply;
   usePassWatch(
     firstPendingId,
     pendingPass ? passSig(pendingPass, pendingPass.movements?.length ?? 0) : null,
@@ -93,7 +95,7 @@ export function FacultyApplyClient({ initialTab = "APPLY" }: { initialTab?: TabS
     if (!pinnedKey && qrPassId) setQrPassId(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinnedKey, hiddenKey, qrPassId]);
-  const selectedQrPass: any = qrPassId ? passes.find((p: any) => p.id === qrPassId) ?? null : null;
+  const selectedQrPass: any = qrPassId && onApply ? passes.find((p: any) => p.id === qrPassId) ?? null : null;
 
   // QR shown: the moment the gate scans it (or it was scanned before the QR
   // opened, from older data), close the QR and show the updated pass
@@ -175,13 +177,18 @@ export function FacultyApplyClient({ initialTab = "APPLY" }: { initialTab?: TabS
     useAppStore.getState().refresh();
   }, []);
 
+  // Set when the reader picks a tab themselves during the success screen
+  const switchedRef = useRef(false);
   function submitted() {
+    switchedRef.current = false;
     setSuccess(true);
     // Shown for a moment, then the Apply tab with the new request (and its QR once approved)
     setTimeout(() => {
       setSuccess(false);
-      setActiveTab("APPLY");
-      scrollPageToTop();
+      if (!switchedRef.current) {
+        setActiveTab("APPLY");
+        scrollPageToTop();
+      }
     }, 2000);
   }
 
@@ -231,7 +238,10 @@ export function FacultyApplyClient({ initialTab = "APPLY" }: { initialTab?: TabS
               type="button"
               role="tab"
               aria-selected={activeTab === key}
-              onClick={() => setActiveTab(key)}
+              onClick={() => {
+                switchedRef.current = true;
+                setActiveTab(key);
+              }}
               className={cn("h-11 rounded-full text-[15px] font-semibold transition-colors", activeTab === key ? "text-white" : "text-zinc-400 hover:text-zinc-100")}
             >
               {label}
