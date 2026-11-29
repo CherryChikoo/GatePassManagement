@@ -1,9 +1,11 @@
 /**
  * Work Vehicles Book: the hourly work timer. Pure maths (server and browser).
  *
- * The clock starts at Security's In time (IST, on the record's day). Working
- * time = time since In, minus paused periods, until the work is finished
- * (Finish work) or Security records Out, whichever comes first. Work is counted
+ * The clock starts when the Civil Engineer or Civil Supervisor presses Start
+ * (records made before the Start button existed start at Security's In time).
+ * Until then the vehicle is "waiting to start" and no time counts. Working
+ * time = time since Start, minus breaks (paused periods), until the work is
+ * ended (End = Finish work) or the vehicle is marked Out, whichever comes first. Work is counted
  * in 1-hour blocks that repeat; when a block's 60 working minutes are done its
  * vehicle photo is due. Events are kept as supplement rows (kind "VEHICLE").
  */
@@ -14,7 +16,14 @@ export const BLOCK_MIN = 60;
 /** A block's photo is "due" for this many minutes after the block ends, then "overdue" */
 export const GRACE_MIN = 10;
 
-export type VehicleEventType = "PAUSE" | "RESUME" | "HOUR_PHOTO" | "FINISH" | "PAID" | "MISSED";
+export type VehicleEventType = "START" | "PAUSE" | "RESUME" | "HOUR_PHOTO" | "FINISH" | "PAID" | "MISSED";
+
+/**
+ * Records made before this instant (before the Start button existed) start
+ * their clock at Security's In time; later ones wait for Start.
+ * Set to the day the Start button goes live.
+ */
+export const START_BUTTON_FROM = Date.parse("2026-11-30T00:00:00+05:30");
 
 export type VehicleEvent = {
   event: VehicleEventType;
@@ -40,11 +49,18 @@ export type VehicleSource = {
   timeOut: string | null;
   /** IST day Out was recorded (a stay can cross midnight) */
   outDay: string | null;
+  /** Made before the Start button existed: the clock starts at the In time */
+  legacyStart?: boolean;
 };
 
 export type VehiclePause = { from: number; to: number | null };
 
 export type VehicleState = {
+  /** Start was pressed (or an older record: started at In) */
+  started: boolean;
+  /** Inside, not started yet, not ended: Start is the next step */
+  waiting: boolean;
+  /** When the clock started (0 while waiting) */
   startedAt: number;
   /** When work ended (Finish work or Out); null while working */
   endAt: number | null;
@@ -83,7 +99,7 @@ export function vehicleEventsOf(supplements: { kind: string; data: unknown }[]):
     if (s.kind !== VEHICLE_KIND || !s.data || typeof s.data !== "object") continue;
     const d = s.data as Partial<VehicleEvent>;
     if (typeof d.event !== "string" || typeof d.at !== "string" || !Number.isFinite(Date.parse(d.at))) continue;
-    if (!["PAUSE", "RESUME", "HOUR_PHOTO", "FINISH", "PAID", "MISSED"].includes(d.event)) continue;
+    if (!["START", "PAUSE", "RESUME", "HOUR_PHOTO", "FINISH", "PAID", "MISSED"].includes(d.event)) continue;
     out.push(d as VehicleEvent);
   }
   return out.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -112,20 +128,49 @@ export function blockEndInstant(startedAt: number, pauses: VehiclePause[], block
 export function vehicleState(src: VehicleSource, events: VehicleEvent[], now: number): VehicleState | null {
   const inHm = hmOf(src.timeIn);
   if (!inHm) return null;
-  const startedAt = at(src.entryDay, inHm);
-  if (!Number.isFinite(startedAt)) return null;
+  const inAt = at(src.entryDay, inHm);
+  if (!Number.isFinite(inAt)) return null;
+  const startEvent = events.find((e) => e.event === "START") ?? null;
+  const started = !!startEvent || !!src.legacyStart;
+  const startedAt = startEvent ? Date.parse(startEvent.at) : inAt;
 
   let outAt: number | null = null;
   const outHm = hmOf(src.timeOut);
   if (outHm) {
     let b = at(src.outDay || src.entryDay, outHm);
     if (Number.isFinite(b)) {
-      if (b < startedAt && (src.outDay || src.entryDay) === src.entryDay) b += 86_400_000;
+      if (b < inAt && (src.outDay || src.entryDay) === src.entryDay) b += 86_400_000;
       outAt = b;
     }
   }
   const finish = events.find((e) => e.event === "FINISH") ?? null;
   const finishAt = finish ? Date.parse(finish.at) : null;
+  const paid = events.find((e) => e.event === "PAID") ?? null;
+  // Not started: no time counts; it can still be marked Out (then it is over, with 0 time)
+  if (!started) {
+    const endAt = outAt;
+    return {
+      started: false,
+      waiting: endAt === null,
+      startedAt: 0,
+      endAt,
+      endedBy: endAt === null ? null : "OUT",
+      workMs: 0,
+      pausedMs: 0,
+      paused: false,
+      pauses: [],
+      blocksDone: 0,
+      blockLeftMin: BLOCK_MIN,
+      photos: {},
+      photoLate: {},
+      missing: [],
+      missingInfo: [],
+      missed: [],
+      proof: { blocks: 0, onTime: 0, late: 0, missed: 0 },
+      finish,
+      paid,
+    };
+  }
   const ends = [outAt, finishAt].filter((x): x is number => x !== null);
   const endAt = ends.length ? Math.max(startedAt, Math.min(...ends)) : null;
   const endedBy = endAt === null ? null : finishAt !== null && (outAt === null || finishAt <= outAt) ? "FINISH" : "OUT";
@@ -174,6 +219,8 @@ export function vehicleState(src: VehicleSource, events: VehicleEvent[], now: nu
   const proof = { blocks: blocksDone, onTime: Object.keys(photos).length - lateN, late: lateN, missed: missed.filter((m) => m.block <= blocksDone).length };
 
   return {
+    started: true,
+    waiting: false,
     startedAt,
     endAt,
     endedBy,
@@ -190,7 +237,7 @@ export function vehicleState(src: VehicleSource, events: VehicleEvent[], now: nu
     missed,
     proof,
     finish,
-    paid: events.find((e) => e.event === "PAID") ?? null,
+    paid,
   };
 }
 
