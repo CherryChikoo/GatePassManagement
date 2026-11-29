@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { decodeGateArgs } from "@/lib/gate-wire";
 import { getAuthUser } from "@/lib/auth/helpers";
 import { getMentorRequests, getWardenRequests } from "@/server/actions/approvals";
+import { getMyFacultyPasses } from "@/server/actions/faculty-permissions";
 
 /**
  * Paged lists for approver screens, called like the gate functions
@@ -22,6 +23,8 @@ const LIST_FUNCTIONS = {
   getWardenRequests,
   // Faculty / HOD → Requests: passes waiting for (or decided by) me as a mentor
   getMentorRequests,
+  // Faculty → My passes: my own passes, every day, paged
+  getMyFacultyPasses,
 } as const;
 
 export type ListFunctions = typeof LIST_FUNCTIONS;

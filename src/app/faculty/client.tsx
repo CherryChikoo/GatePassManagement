@@ -189,7 +189,7 @@ export function FacultyDashboardClient({ user }: Props) {
                 <h2 className="text-base font-medium text-zinc-100">Quick links</h2>
                 {[
                   { href: "/faculty/students", label: "My students", hint: "Profiles and pass history", icon: <Users className="h-4 w-4" /> },
-                  { href: "/faculty/activity", label: "Activity", hint: "Your passes and your students' passes, by date", icon: <Clock className="h-4 w-4" /> },
+                  { href: "/faculty/activity", label: "Activity", hint: "Your students' passes, by date", icon: <Clock className="h-4 w-4" /> },
                 ].map((l) => (
                   <Link
                     key={l.href}

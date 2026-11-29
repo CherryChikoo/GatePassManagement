@@ -325,3 +325,73 @@ export async function getFacultyPassHistory(profileIdOrFacultyId: string) {
     },
   };
 }
+
+const MY_PASS_TABS = {
+  APPROVED: ["APPROVED", "EXITED", "COMPLETED"],
+  PENDING: ["PENDING"],
+  REJECTED: ["REJECTED", "CANCELLED", "EXPIRED"],
+} as const;
+
+/**
+ * One page of the signed-in faculty member's own passes (My passes screen):
+ * every pass, today and earlier, newest first. `tab` filters by outcome, `date`
+ * ("YYYY-MM-DD", IST) keeps the passes requested, scheduled or running on that
+ * day; empty = all dates. The counts follow the date filter. The screen reloads
+ * it on the live "requests" ping and when its own pass data changes.
+ */
+export async function getMyFacultyPasses(params?: { tab?: string; date?: string; page?: number; pageSize?: number }) {
+  const user = await requireRole("FACULTY");
+
+  const tab = params?.tab === "APPROVED" || params?.tab === "PENDING" || params?.tab === "REJECTED" ? params.tab : "ALL";
+  const pageSize = Math.min(50, Math.max(1, Math.floor(Number(params?.pageSize) || 10)));
+  const page = Math.min(500, Math.max(1, Math.floor(Number(params?.page) || 1)));
+  const day = parseDateParam(params?.date);
+
+  const mine: Prisma.PermissionWhereInput = { faculty: { profileId: user.profileId } };
+  let base: Prisma.PermissionWhereInput = mine;
+  if (day) {
+    const start = istDateToInstant(day);
+    const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+    base = {
+      AND: [
+        mine,
+        {
+          OR: [
+            { createdAt: { gte: start, lt: end } },
+            { exitDate: { gte: start, lt: end } },
+            { exitDate: { lt: start }, endDate: { gte: start } },
+          ],
+        },
+      ],
+    };
+  }
+  const where: Prisma.PermissionWhereInput = tab === "ALL" ? base : { AND: [base, { status: { in: [...MY_PASS_TABS[tab]] } }] };
+
+  const groups = await prisma.permission.groupBy({ by: ["status"], where: base, _count: { _all: true } });
+  const n = (statuses: readonly string[]) => groups.reduce((sum, g) => sum + (statuses.includes(g.status) ? g._count._all : 0), 0);
+  const counts = {
+    ALL: groups.reduce((sum, g) => sum + g._count._all, 0),
+    APPROVED: n(MY_PASS_TABS.APPROVED),
+    PENDING: n(MY_PASS_TABS.PENDING),
+    REJECTED: n(MY_PASS_TABS.REJECTED),
+  };
+  const total = counts[tab];
+  const current = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
+
+  const rows = total
+    ? await prisma.permission.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (current - 1) * pageSize,
+        take: pageSize,
+        select: {
+          id: true, type: true, status: true, purpose: true, requestType: true, destination: true,
+          exitDate: true, endDate: true, createdAt: true, approvedAt: true, rejectedAt: true, rejectionReason: true,
+          approverType: true, approvalMode: true, hodApprovedAt: true, deanApprovedAt: true,
+          movements: { select: { id: true, type: true, createdAt: true, gate: { select: { name: true } } }, orderBy: { createdAt: "asc" } },
+        },
+      })
+    : [];
+
+  return { rows, total, page: current, pageSize, counts };
+}
