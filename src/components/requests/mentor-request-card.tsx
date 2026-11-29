@@ -358,7 +358,7 @@ export function MentorRequestsList({
         </Card>
       )}
       {data && items.length > 0 && tab === "PENDING" && (
-        <div className="grid gap-3 sm:gap-4">
+        <div className={cn("grid gap-3 sm:gap-4", !compact && items.length > 1 && "xl:grid-cols-2")}>
           {items.map((it) => (
             <MentorRequestCard
               key={it.id}

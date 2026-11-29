@@ -11,15 +11,12 @@ export function MentorRequestsClient() {
   const [tab, setTab] = useState<"PENDING" | "DONE">("PENDING");
   const [pending, setPending] = useState<number | null>(null);
   return (
-    <div className="mx-auto max-w-4xl space-y-5 pb-28">
+    <div className="mx-auto w-full max-w-7xl space-y-5 pb-28">
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[0_8px_16px_-8px_rgba(207,62,37,0.7)]">
           <Inbox className="h-5 w-5" aria-hidden="true" />
         </span>
-        <div className="min-w-0">
-          <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">Requests</h1>
-          <p className="text-sm font-medium text-zinc-400">Your mentees&apos; passes. Call the parents, then approve.</p>
-        </div>
+        <h1 className="min-w-0 text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">Requests</h1>
       </div>
 
       <div className="inline-flex max-w-full rounded-full border border-zinc-800 bg-zinc-950 p-1" role="tablist" aria-label="Requests">
