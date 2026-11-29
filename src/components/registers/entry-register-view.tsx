@@ -738,9 +738,24 @@ export function EntryRegisterView({
       {/* Just one record: a small loading pop-up until it arrives */}
       {single && !selected && mode === null && (
         <Modal open onClose={single.onClose} title={def.title} className="max-w-md">
-          <p className="flex items-center justify-center gap-2 py-8 text-sm text-zinc-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> {t("Loading…")}
-          </p>
+          {error || (data && !loading) ? (
+            <div className="flex flex-col items-center gap-4 py-8 text-center">
+              <p role="alert" className="text-sm font-medium text-zinc-300">
+                {error ? registerMessage(t, error) : t("This record could not be found.")}
+              </p>
+              <button
+                type="button"
+                onClick={() => (error ? void load(true) : single.onClose())}
+                className="inline-flex h-11 items-center justify-center rounded-full border border-orange-500/25 bg-orange-500/5 px-5 text-sm font-semibold text-orange-600 transition-colors hover:bg-orange-500/10"
+              >
+                {error ? t("Try again") : t("Close")}
+              </button>
+            </div>
+          ) : (
+            <p className="flex items-center justify-center gap-2 py-8 text-sm text-zinc-500">
+              <Loader2 className="h-4 w-4 animate-spin" /> {t("Loading…")}
+            </p>
+          )}
         </Modal>
       )}
       {!single && (
