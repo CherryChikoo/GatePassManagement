@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { BriefcaseBusiness, CalendarDays, Check, ChevronRight, Hourglass, Loader2, LogIn, LogOut, MapPin, UserCheck, UserX, XCircle, CheckCircle2 } from "lucide-react";
+import { BriefcaseBusiness, Check, DoorOpen, Hourglass, Loader2, LogIn, LogOut, Phone, UserCheck, UserX, XCircle, CheckCircle2 } from "lucide-react";
 import { Modal, StatusBadge, Textarea } from "@/components/ui/primitives";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { PassFullDetails, prefetchPassDetails } from "@/components/passes/pass-full-details";
 import { ShortNoticeTag } from "@/components/requests/mentor-request-card";
-import { dt } from "@/components/ui/data-table";
-import { formatDate, formatTime, cn } from "@/lib/utils";
+import { useT } from "@/components/providers/language-provider";
+import { formatDate, formatDateTime, formatTime, cn } from "@/lib/utils";
 import { delayMinutes, formatDelay, returnDueAt } from "@/lib/passes/return-scan";
 
 /**
@@ -38,19 +38,11 @@ function initials(name: string) {
     .join("") || "?";
 }
 
-/** "29 Nov · 9:15 pm" (+ "to 11:00 pm" for a return time) */
-function whenText(req: any) {
-  const day = formatDate(req.exitDate);
-  const at = req.expectedExit ? ` · ${formatTime(req.expectedExit)}` : "";
-  const back = req.expectedReturn ? ` – ${formatTime(req.expectedReturn)}` : "";
-  return `${day}${at}${back}`;
-}
-
 /** The mentor step in one small tag (student passes) */
 export function MentorTag({ req }: { req: any }) {
   if (req.facultyId || !req.mentorStatus) return null;
   const name: string = req.mentor?.profile?.name || "mentor";
-  const base = "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset";
+  const base = "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset";
   if (req.mentorStatus === "WAITING" && !req.mentorUnavailable)
     return (
       <span className={cn(base, "bg-slate-50 text-slate-700 ring-slate-300/80")}>
@@ -84,24 +76,29 @@ export function MentorTag({ req }: { req: any }) {
   return null;
 }
 
-/** The status as a thin coloured edge on the row's left */
-function edgeOf(status: string) {
-  if (status === "PENDING") return "before:bg-amber-400";
-  if (status === "APPROVED" || status === "EXITED" || status === "COMPLETED") return "before:bg-emerald-500";
-  if (status === "REJECTED") return "before:bg-red-500";
-  return "before:bg-slate-300";
+const PILL = "rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset";
+
+/** The list as ONE white card; rows are separated by hairlines. `flat` inside a card that already exists. */
+export function RequestList({ children, flat = false, className }: { children: React.ReactNode; flat?: boolean; className?: string }) {
+  return <ul className={cn(flat ? "divide-y divide-zinc-800/70" : "glass-card divide-y divide-zinc-800/70 overflow-hidden rounded-3xl", className)}>{children}</ul>;
+}
+
+/** "29 Nov · 9:15 pm" for the right-hand line */
+function stamp(day: string | Date | null | undefined, at?: string | Date | null) {
+  const d = day ? formatDate(day as string) : "";
+  return at ? `${d} · ${formatTime(at as string)}` : d;
 }
 
 /**
- * One request as aligned columns on wide screens — who · why & where · when · status —
- * and stacked neatly on phones. A thin coloured edge shows the status at a glance.
- * Tapping opens the full-details pop-up.
+ * One request, two lines: who (name · ID) over why and where, and the status
+ * over the date and time at the right. Tapping opens the full-details pop-up.
  */
 export function RequestRow({
   req,
   onOpen,
   select,
   muted = false,
+  tag,
 }: {
   req: any;
   onOpen: (req: any) => void;
@@ -109,21 +106,13 @@ export function RequestRow({
   select?: { checked: boolean; toggle: () => void };
   /** Not the approver's to decide yet (with the mentor): shown quieter */
   muted?: boolean;
+  /** A small tag on the second line (e.g. "Your mentee") */
+  tag?: string;
 }) {
   const a = applicantOf(req);
   const entry = req.type === "ENTRY";
-  const time = req.expectedExit ? formatTime(req.expectedExit) : null;
-  const back = req.expectedReturn ? formatTime(req.expectedReturn) : null;
   return (
-    <li
-      className={cn(
-        "glass-card group relative flex items-center gap-3 overflow-hidden rounded-2xl py-3 pl-4 pr-3 transition-shadow duration-200 hover:shadow-[0_14px_30px_-22px_rgba(16,24,40,0.45)] sm:pr-4",
-        "before:absolute before:inset-y-0 before:left-0 before:w-1",
-        edgeOf(req.status),
-        select?.checked && "ring-2 ring-orange-500/50",
-        muted && "opacity-75"
-      )}
-    >
+    <li className={cn("flex items-center transition-colors hover:bg-zinc-950/70", select?.checked && "bg-orange-500/[0.05]", muted && "opacity-70")}>
       {select && (
         <button
           type="button"
@@ -131,10 +120,10 @@ export function RequestRow({
           aria-checked={select.checked}
           aria-label={`Select ${a.name}`}
           onClick={select.toggle}
-          className="-ml-1 flex h-10 w-8 shrink-0 items-center justify-center"
+          className="flex h-14 w-10 shrink-0 items-center justify-center pl-2 sm:w-11 sm:pl-3"
         >
-          <span className={cn("flex h-5 w-5 items-center justify-center rounded-md border-2 transition-colors", select.checked ? "border-[#d23420] bg-[#d23420] text-white" : "border-zinc-600 bg-white")}>
-            {select.checked && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+          <span className={cn("flex h-[18px] w-[18px] items-center justify-center rounded-md border-2 transition-colors", select.checked ? "border-[#d23420] bg-[#d23420] text-white" : "border-zinc-600 bg-white")}>
+            {select.checked && <Check className="h-3 w-3" aria-hidden="true" />}
           </span>
         </button>
       )}
@@ -142,68 +131,42 @@ export function RequestRow({
         type="button"
         onPointerDown={() => prefetchPassDetails(req.id)}
         onClick={() => onOpen(req)}
-        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 text-left lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_auto]"
+        className={cn("flex min-w-0 flex-1 items-center gap-3 py-3.5 pr-4 text-left sm:gap-4 sm:pr-5", select ? "pl-2" : "pl-4 sm:pl-5")}
       >
-        {/* Who */}
-        <span className="flex min-w-0 items-center gap-3">
-          <span className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-semibold tracking-wide">
-            {a.faculty ? <BriefcaseBusiness className="h-[18px] w-[18px]" aria-hidden="true" /> : initials(a.name)}
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 font-semibold text-[#d23420]">
+          {a.faculty ? <BriefcaseBusiness className="h-[18px] w-[18px]" aria-hidden="true" /> : initials(a.name)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-zinc-100">
+            {a.name}
+            {a.id && <span className="font-normal text-zinc-500"> · {a.id}</span>}
           </span>
-          <span className="min-w-0">
-            <span className="block truncate text-[15px] font-semibold text-zinc-100">{a.name}</span>
-            <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
-              {a.id && <span className={cn(dt.chip, "shrink-0")}>{a.id}</span>}
-              {a.dept && <span className="truncate text-xs font-medium text-zinc-500">{a.dept}</span>}
+          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-zinc-500">
+            <span className="min-w-0 truncate">
+              {req.purpose || "—"}
+              {req.destination && <span className="hidden sm:inline"> · {req.destination}</span>}
             </span>
+            {tag && <span className={cn(PILL, "shrink-0 bg-orange-50 text-[#b4412c] ring-orange-300/70")}>{tag}</span>}
+            <MentorTag req={req} />
+            {!req.facultyId && req.shortNotice && <ShortNoticeTag />}
+            {req.approvalMode === "BOTH" && req.status === "PENDING" && (
+              <span className={cn(PILL, "shrink-0 bg-zinc-950 text-zinc-300 ring-zinc-300/60")}>{req.hodApprovedAt ? "HOD ✓ · Dean next" : "HOD + Dean"}</span>
+            )}
+            {/* Still out past the planned return (the return QR keeps working) */}
+            {req.status === "EXITED" && !req.qr?.usedForEntry && delayMinutes(returnDueAt(req)) > 0 && (
+              <span className={cn(PILL, "shrink-0 bg-amber-50 text-amber-800 ring-amber-300/70")}>Delayed · {formatDelay(delayMinutes(returnDueAt(req)))}</span>
+            )}
           </span>
         </span>
-
-        {/* Status (phones: beside the name) */}
-        <span className="flex items-center gap-1 justify-self-end lg:order-last">
+        <span className="flex shrink-0 flex-col items-end gap-1">
           {req.status === "PENDING" ? (
             <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-300/70">Pending</span>
           ) : (
             <StatusBadge status={req.status} pass={req} />
           )}
-          <ChevronRight className="h-5 w-5 text-orange-500 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
-        </span>
-
-        {/* Why and where */}
-        <span className="col-span-2 min-w-0 lg:col-span-1">
-          <span className="block truncate text-sm font-semibold text-zinc-200">{req.purpose || "—"}</span>
-          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
-            {req.destination && (
-              <span className="inline-flex min-w-0 items-center gap-1 truncate text-xs font-medium text-zinc-500">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-orange-500" aria-hidden="true" />
-                <span className="truncate">{req.destination}</span>
-              </span>
-            )}
-            <MentorTag req={req} />
-            {!req.facultyId && req.shortNotice && <ShortNoticeTag />}
-            {req.approvalMode === "BOTH" && req.status === "PENDING" && (
-              <span className="rounded-full bg-zinc-950 px-2.5 py-0.5 text-xs font-semibold text-zinc-300">{req.hodApprovedAt ? "HOD ✓ · Dean next" : "HOD + Dean"}</span>
-            )}
-            {/* Still out past the planned return (the return QR keeps working) */}
-            {req.status === "EXITED" && !req.qr?.usedForEntry && delayMinutes(returnDueAt(req)) > 0 && (
-              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-300/70">
-                Delayed return · {formatDelay(delayMinutes(returnDueAt(req)))}
-              </span>
-            )}
-          </span>
-        </span>
-
-        {/* When */}
-        <span className="col-span-2 flex min-w-0 items-center gap-2 lg:col-span-1 lg:block">
-          <span className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums text-zinc-100">
-            <CalendarDays className="h-3.5 w-3.5 text-zinc-500 lg:hidden" aria-hidden="true" />
-            {formatDate(req.exitDate)}
-          </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-zinc-500 lg:flex">
-            <span className="inline-flex items-center gap-1 font-semibold text-[#b4412c]">
-              {entry ? <LogIn className="h-3 w-3" aria-hidden="true" /> : <LogOut className="h-3 w-3" aria-hidden="true" />}
-              {entry ? "In" : "Out"}
-            </span>
-            {time && <span className="tabular-nums">{time}{back ? ` – ${back}` : ""}</span>}
+          <span className="flex items-center gap-1 text-[11px] tabular-nums text-zinc-500">
+            {entry ? <LogIn className="h-3 w-3" aria-hidden="true" /> : <LogOut className="h-3 w-3" aria-hidden="true" />}
+            {stamp(req.exitDate, req.expectedExit)}
           </span>
         </span>
       </button>
@@ -211,20 +174,93 @@ export function RequestRow({
   );
 }
 
-/** Still placeholders the size of the rows (no pulsing) */
+/** A gate scan (entry or exit) in the same two-line look: who, the gate, the time and an Entry / Exit tag */
+export function ScanRow({ scan, onOpen }: { scan: any; onOpen: (scan: any) => void }) {
+  const t = useT();
+  const faculty = !!scan.faculty;
+  const who = faculty ? scan.faculty : scan.student;
+  const name: string = who?.profile?.name || (faculty ? "Faculty member" : "Student");
+  const id: string | null = (faculty ? scan.faculty?.employeeId : scan.student?.studentRoll) || null;
+  const entry = scan.type === "ENTRY";
+  return (
+    <li className="transition-colors hover:bg-zinc-950/70">
+      <button type="button" onClick={() => onOpen(scan)} className="flex w-full min-w-0 items-center gap-3 px-4 py-3.5 text-left sm:gap-4 sm:px-5">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 font-semibold text-[#d23420]">
+          {faculty ? <BriefcaseBusiness className="h-[18px] w-[18px]" aria-hidden="true" /> : initials(name)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-zinc-100">
+            {name}
+            {id && <span className="font-normal text-zinc-500"> · {id}</span>}
+          </span>
+          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-zinc-500">
+            <DoorOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{scan.gate?.name || t("Gate")}</span>
+          </span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset", entry ? "bg-emerald-50 text-emerald-700 ring-emerald-300/70" : "bg-orange-50 text-[#b4412c] ring-orange-300/70")}>
+            {entry ? <LogIn className="h-3.5 w-3.5" aria-hidden="true" /> : <LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
+            {entry ? t("Entry") : t("Exit")}
+          </span>
+          <span className="text-[11px] tabular-nums text-zinc-500">{formatDateTime(scan.createdAt)}</span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** A gate scan in a small pop-up */
+export function ScanPopup({ scan, onClose }: { scan: any | null; onClose: () => void }) {
+  const t = useT();
+  const faculty = !!scan?.faculty;
+  const who = scan ? (faculty ? scan.faculty : scan.student) : null;
+  const rows: [string, string | null | undefined][] = scan
+    ? [
+        [t("Type"), scan.type === "ENTRY" ? t("Entry") : t("Exit")],
+        [t("Gate"), scan.gate?.name],
+        [t("Time"), formatDateTime(scan.createdAt)],
+        [faculty ? t("Employee ID") : t("Roll number"), faculty ? scan.faculty?.employeeId : scan.student?.studentRoll],
+        [t("Department"), who?.department],
+        [t("Purpose"), scan.permission?.purpose],
+        [t("Destination"), scan.permission?.destination],
+        [t("Notes"), scan.notes],
+      ]
+    : [];
+  return (
+    <Modal open={!!scan} onClose={onClose} title={who?.profile?.name ?? ""}>
+      <dl className="divide-y divide-zinc-800/70 rounded-2xl border border-zinc-800 bg-white">
+        {rows
+          .filter(([, v]) => !!v)
+          .map(([k, v]) => (
+            <div key={k} className="flex items-start justify-between gap-4 px-4 py-3">
+              <dt className="text-sm font-medium text-zinc-500">{k}</dt>
+              <dd className="min-w-0 break-words text-right text-sm font-semibold text-zinc-100">{v}</dd>
+            </div>
+          ))}
+      </dl>
+    </Modal>
+  );
+}
+
+/** Still placeholders the size of the rows, in the same single card (no pulsing) */
 export function RequestRowsPlaceholder({ rows = 5 }: { rows?: number }) {
   return (
-    <ul className="space-y-2.5" aria-hidden="true">
+    <RequestList>
       {Array.from({ length: rows }).map((_, i) => (
-        <li key={i} className="glass-card flex h-[76px] items-center gap-4 rounded-2xl px-4">
+        <li key={i} aria-hidden="true" className="flex items-center gap-3 px-4 py-3.5 sm:gap-4 sm:px-5">
           <span className="h-11 w-11 shrink-0 rounded-2xl bg-zinc-950" />
           <span className="flex-1 space-y-2">
             <span className="block h-3.5 w-1/3 rounded-full bg-zinc-950" />
             <span className="block h-3 w-1/2 rounded-full bg-zinc-950" />
           </span>
+          <span className="space-y-2">
+            <span className="block h-5 w-16 rounded-full bg-zinc-950" />
+            <span className="ml-auto block h-3 w-20 rounded-full bg-zinc-950" />
+          </span>
         </li>
       ))}
-    </ul>
+    </RequestList>
   );
 }
 
@@ -245,13 +281,16 @@ const EXPIRY_OPTIONS = [
 export function RequestPopup({
   req,
   onClose,
-  decide,
+  decide: decideProp,
+  mentor,
   note,
   withExpiry = true,
 }: {
   req: any | null;
   onClose: () => void;
   decide?: { approve: (expiryMinutes: number) => void; reject: (reason: string) => void; busy?: boolean };
+  /** The mentor's own decision on a mentee's pass: "Parents informed" first, then Approve or Reject */
+  mentor?: { approve: () => void; reject: (reason: string) => void; busy?: boolean };
   /** Why there are no buttons (e.g. "With the mentor — Dr. X") */
   note?: string | null;
   withExpiry?: boolean;
@@ -259,8 +298,12 @@ export function RequestPopup({
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [expiry, setExpiry] = useState("15");
+  const [informed, setInformed] = useState(false);
+  const decide = decideProp ?? (mentor ? { busy: mentor.busy, approve: () => mentor.approve(), reject: mentor.reject } : undefined);
+  const parents: { label: string; name: string | null; phone: string }[] = req?.student?.parents ?? [];
   const a = req ? applicantOf(req) : null;
   const close = () => {
+    setInformed(false);
     setRejecting(false);
     setReason("");
     setExpiry("15");
@@ -281,7 +324,40 @@ export function RequestPopup({
 
           {decide && !rejecting && (
             <div className="sticky bottom-0 -mx-1 space-y-3 border-t border-zinc-800 bg-inherit px-1 pt-4">
-              {withExpiry && (
+              {mentor && (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {parents.length === 0 ? (
+                      <span className="text-sm font-semibold text-zinc-300">No parent phone number</span>
+                    ) : (
+                      parents.map((p, i) => (
+                        <a
+                          key={`${p.phone}-${i}`}
+                          href={`tel:${p.phone}`}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-orange-500/30 bg-white px-3 text-xs font-semibold text-zinc-100 hover:bg-orange-500/[0.06]"
+                        >
+                          <Phone className="h-3.5 w-3.5 text-[#d23420]" aria-hidden="true" />
+                          {p.label}
+                          <span className="tabular-nums">{p.phone}</span>
+                        </a>
+                      ))
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={informed}
+                    onClick={() => setInformed((v) => !v)}
+                    className={cn("inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors", informed ? "border-orange-500/50 bg-orange-500/10 text-[#b4412c]" : "border-zinc-700 bg-white text-zinc-300 hover:border-orange-500/40")}
+                  >
+                    <span className={cn("flex h-5 w-5 items-center justify-center rounded-md border-2", informed ? "border-[#d23420] bg-[#d23420] text-white" : "border-zinc-600")}>
+                      {informed && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                    </span>
+                    Parents informed
+                  </button>
+                </div>
+              )}
+              {withExpiry && !mentor && (
                 <label className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-zinc-300">QR valid from the planned time for</span>
                   <ThemedSelect value={expiry} onChange={(e) => setExpiry(e.target.value)} className="w-full sm:w-44" aria-label="QR valid for">
@@ -304,7 +380,7 @@ export function RequestPopup({
                 </button>
                 <button
                   type="button"
-                  disabled={decide.busy}
+                  disabled={decide.busy || (!!mentor && !informed)}
                   onClick={() => decide.approve(Number(expiry))}
                   className={cn("inline-flex h-12 items-center justify-center gap-2 rounded-full text-[15px] font-semibold transition-[filter,transform] active:scale-[0.98] disabled:opacity-60", GRADIENT)}
                 >

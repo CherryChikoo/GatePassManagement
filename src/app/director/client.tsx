@@ -28,7 +28,7 @@ import {
 import { useAppStore } from "@/stores/app-store";
 import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
 import { useStoreReady } from "@/components/providers/store-hydrator";
-import { RequestPopup, RequestRow } from "@/components/requests/request-row";
+import { RequestList, RequestPopup, RequestRow } from "@/components/requests/request-row";
 import { GreetingHero } from "@/components/dashboard/greeting-hero";
 
 interface Props {
@@ -234,11 +234,11 @@ export function DirectorDashboardClient({ user, title }: Props & { title?: strin
                     No pass activity found matching the selected filter.
                   </p>
                 ) : (
-                  <ul className="space-y-2.5">
+                  <RequestList flat>
                     {filteredActivity.map((item: any) => (
                       <RequestRow key={item.id} req={item} onOpen={setSelectedActivity} />
                     ))}
-                  </ul>
+                  </RequestList>
                 )}
                 <Link
                   href="/director/activity"
