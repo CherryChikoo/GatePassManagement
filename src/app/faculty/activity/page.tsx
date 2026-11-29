@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { PassesTabs } from "@/components/requests/passes-tabs";
 import { requireRole } from "@/lib/auth/helpers";
 import { prisma } from "@/lib/db/prisma";
 import { istDayRangeFromParam, parsePageParam } from "@/lib/time/ist";
@@ -91,6 +92,10 @@ export default async function FacultyActivityPage({
   const counts = { ALL: entries + exits, ENTRIES: entries, EXITS: exits };
 
   return (
+
+    <>
+
+      <PassesTabs base="/faculty" />
     <FacultyActivityClient
       permissions={permissions}
       total={counts[tab]}
@@ -102,5 +107,8 @@ export default async function FacultyActivityPage({
       search={q}
       tab={tab}
     />
+
+    </>
+
   );
 }

@@ -72,6 +72,8 @@ export type NavItem = {
   href: string;
   icon: React.ReactNode;
   badge?: number;
+  /** Other pages of the same section (the item stays lit there too) */
+  also?: string[];
 };
 
 interface DashboardLayoutProps {
@@ -280,12 +282,17 @@ export function DashboardLayout({
   const inBrowser = useSyncExternalStore(subscribeNothing, () => true, () => false);
   // Security: every page lights its bottom tab (a book opened from Passes keeps Passes lit)
   const securityTab = role === "SECURITY" && inBrowser ? securityTabFor(pathname) : null;
-  const isActivePath = (href: string) =>
-    role === "SECURITY" && href.startsWith("/security") && href !== "/security/scan" ? securityTab === href :
-    inBrowser &&
-    (ROOT_PATHS.includes(href)
-      ? pathname === href
-      : pathname === href || (pathname.startsWith(href + "/") && href !== "/"));
+  const isActivePath = (href: string, also?: string[]): boolean => {
+    // Another page of the same section (e.g. Passes → Activity)
+    if (also && inBrowser && also.some((p) => pathname === p || pathname.startsWith(p + "/"))) return true;
+    if (role === "SECURITY" && href.startsWith("/security") && href !== "/security/scan") return securityTab === href;
+    return (
+      inBrowser &&
+      (ROOT_PATHS.includes(href)
+        ? pathname === href
+        : pathname === href || (pathname.startsWith(href + "/") && href !== "/"))
+    );
+  };
 
   // Initials without the title: "Dr. G Chamundeswari" → "GC"
   const nameWords = userName.replace(/^(dr|prof|mr|mrs|ms|sri|smt)\.?\s+/i, "").split(/\s+/).filter(Boolean);
@@ -329,7 +336,7 @@ export function DashboardLayout({
     );
   }, [desktopCollapsed]);
   // The page the person is on (its name and icon in the top bar)
-  const activeItem = navItems.find((i) => isActivePath(i.href));
+  const activeItem = navItems.find((i) => isActivePath(i.href, i.also));
 
   return (
     <div className="flex h-[100dvh] bg-zinc-950 overflow-hidden">
@@ -378,7 +385,7 @@ export function DashboardLayout({
 
           <nav className="scrollbar-none flex-1 overflow-y-auto px-3 py-2 space-y-1" aria-label="Main">
             {navItems.map((item) => {
-              const isActive = isActivePath(item.href);
+              const isActive = isActivePath(item.href, item.also);
               return (
                 <Tooltip key={item.href} label={t(item.label)} side="right" disabled={!desktopCollapsed} className="block">
                 <Link
@@ -630,7 +637,7 @@ export function DashboardLayout({
           aria-label="Main"
         >
           {bottomNavItems.map((item, index) => {
-            const isActive = isActivePath(item.href);
+            const isActive = isActivePath(item.href, item.also);
             const link = (
               <Link
                 key={item.href}
@@ -717,19 +724,17 @@ export const adminNavItems: NavItem[] = [
 export const facultyNavItems: NavItem[] = [
   { label: "Dashboard", href: "/faculty", icon: <LayoutDashboard className="h-5 w-5" /> },
   { label: "My Passes", href: "/faculty/apply", icon: <Ticket className="h-5 w-5" /> },
-  { label: "Requests", href: "/faculty/requests", icon: <Inbox className="h-5 w-5" /> },
+  { label: "Passes", href: "/faculty/requests", icon: <Inbox className="h-5 w-5" />, also: ["/faculty/activity"] },
   { label: "My Students", href: "/faculty/students", icon: <GraduationCap className="h-5 w-5" /> },
-  { label: "Activity", href: "/faculty/activity", icon: <ActivityIcon className="h-5 w-5" /> },
   { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
   { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];
 
 export const facultyAdminNavItems: NavItem[] = [
   { label: "Dashboard", href: "/faculty-admin", icon: <LayoutDashboard className="h-5 w-5" /> },
-  { label: "Requests", href: "/faculty-admin/requests", icon: <Inbox className="h-5 w-5" /> },
+  { label: "Passes", href: "/faculty-admin/requests", icon: <Inbox className="h-5 w-5" />, also: ["/faculty-admin/activity"] },
   { label: "Students", href: "/faculty-admin/students", icon: <GraduationCap className="h-5 w-5" /> },
   { label: "Faculty", href: "/faculty-admin/faculty", icon: <Briefcase className="h-5 w-5" /> },
-  { label: "Activity", href: "/faculty-admin/activity", icon: <ActivityIcon className="h-5 w-5" /> },
   { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
   { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];
@@ -737,9 +742,8 @@ export const facultyAdminNavItems: NavItem[] = [
 export const wardenNavItems: NavItem[] = [
   { label: "Dashboard", href: "/warden", icon: <LayoutDashboard className="h-5 w-5" /> },
   { label: "Hostel Students", href: "/warden/students", icon: <BedDouble className="h-5 w-5" /> },
-  { label: "Requests", href: "/warden/requests", icon: <Inbox className="h-5 w-5" /> },
+  { label: "Passes", href: "/warden/requests", icon: <Inbox className="h-5 w-5" />, also: ["/warden/activity"] },
   { label: "Scan Hostel Pass", href: "/warden/scan", icon: <ScanLine className="h-5 w-5" /> },
-  { label: "Activity", href: "/warden/activity", icon: <ActivityIcon className="h-5 w-5" /> },
   { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
   { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
   // Unimplemented:
@@ -776,11 +780,10 @@ export const directorNavItems: NavItem[] = [
 
 export const deanNavItems: NavItem[] = [
   { label: "Dashboard", href: "/dean", icon: <LayoutDashboard className="h-5 w-5" /> },
-  { label: "Faculty Passes", href: "/dean/requests", icon: <Inbox className="h-5 w-5" /> },
+  { label: "Passes", href: "/dean/requests", icon: <Inbox className="h-5 w-5" />, also: ["/dean/activity"] },
   { label: "All Students", href: "/dean/students", icon: <GraduationCap className="h-5 w-5" /> },
   { label: "All HODs", href: "/dean/hods", icon: <Network className="h-5 w-5" /> },
   { label: "All Faculty", href: "/dean/faculty", icon: <Briefcase className="h-5 w-5" /> },
-  { label: "Activity", href: "/dean/activity", icon: <ActivityIcon className="h-5 w-5" /> },
   { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
   { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];
@@ -803,10 +806,9 @@ export const estateNavItems: NavItem[] = [
 
 export const supervisorNavItems: NavItem[] = [
   { label: "Dashboard", href: "/supervisor", icon: <LayoutDashboard className="h-5 w-5" /> },
-  { label: "Requests", href: "/supervisor/requests", icon: <Inbox className="h-5 w-5" /> },
+  { label: "Passes", href: "/supervisor/requests", icon: <Inbox className="h-5 w-5" />, also: ["/supervisor/activity"] },
   { label: "Students", href: "/supervisor/students", icon: <GraduationCap className="h-5 w-5" /> },
   { label: "Faculty", href: "/supervisor/faculty", icon: <Briefcase className="h-5 w-5" /> },
-  { label: "Activity", href: "/supervisor/activity", icon: <ActivityIcon className="h-5 w-5" /> },
   { label: "Registers", href: "/supervisor/registers", icon: <BookOpen className="h-5 w-5" /> },
   { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
   { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },

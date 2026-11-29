@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/auth/helpers";
+import { PassesTabs } from "@/components/requests/passes-tabs";
 import { prisma } from "@/lib/db/prisma";
 import type { Prisma } from "@prisma/client";
 import { istDayRangeFromParam, parsePageParam } from "@/lib/time/ist";
@@ -78,6 +79,10 @@ export default async function WardenActivityPage({
   const counts = { ALL: all, ENTRIES: entries, EXITS: exits };
 
   return (
+
+    <>
+
+      <PassesTabs base="/warden" />
     <WardenActivityClient
       permissions={permissions}
       total={counts[tab]}
@@ -87,5 +92,8 @@ export default async function WardenActivityPage({
       tab={tab}
       q={q}
     />
+
+    </>
+
   );
 }
