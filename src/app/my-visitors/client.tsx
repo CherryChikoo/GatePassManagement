@@ -279,7 +279,7 @@ export function MyVisitorsClient() {
 
               {/* Tablet and up: table */}
               <div className={`hidden sm:block ${dt.wrap}`}>
-                <table className={dt.table}>
+                <table className={cn(dt.table, "[border-spacing:0_4px]")}>
                   <thead>
                     <tr>
                       <th className={dt.th}>Visitor</th>
