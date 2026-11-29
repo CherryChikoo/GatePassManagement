@@ -3,6 +3,9 @@
  * old JavaScript, so its server-action IDs no longer exist on the server.
  */
 
+import { isPassScreenHeld } from "@/lib/signed-out";
+import { showToast } from "@/lib/toast";
+
 export const CLIENT_BUILD_VERSION = process.env.NEXT_PUBLIC_BUILD_VERSION || "dev";
 
 /** True for the error Next.js throws when a server action from an old build is called. */
@@ -26,9 +29,26 @@ export function actionErrorMessage(err: unknown, fallback: string): string {
 
 const RELOAD_GUARD_KEY = "gatepass:stale-reload-at";
 
-/** Reloads the page to pick up the new deployment (at most once per 30 s to avoid loops). */
+/** "A new version is ready — Refresh": the person decides when (never while they are in the middle of something) */
+export function offerRefresh() {
+  showToast({
+    id: "new-version",
+    message: "A new version is ready",
+    actionLabel: "Refresh",
+    onAction: () => window.location.reload(),
+  });
+}
+
+/**
+ * Reloads the page to pick up the new deployment (at most once per 30 s to avoid loops).
+ * Never while a student / faculty pass is waiting or showing its QR: a notice offers the refresh instead.
+ */
 export function reloadForNewDeployment(): boolean {
   if (typeof window === "undefined") return false;
+  if (isPassScreenHeld()) {
+    offerRefresh();
+    return false;
+  }
   try {
     const last = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || 0);
     if (Date.now() - last < 30_000) return false;
