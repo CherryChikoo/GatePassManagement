@@ -84,7 +84,19 @@ export function MentorTag({ req }: { req: any }) {
   return null;
 }
 
-/** One request: who, why and where, when, and where it stands. Tapping opens the pop-up. */
+/** The status as a thin coloured edge on the row's left */
+function edgeOf(status: string) {
+  if (status === "PENDING") return "before:bg-amber-400";
+  if (status === "APPROVED" || status === "EXITED" || status === "COMPLETED") return "before:bg-emerald-500";
+  if (status === "REJECTED") return "before:bg-red-500";
+  return "before:bg-slate-300";
+}
+
+/**
+ * One request as aligned columns on wide screens — who · why & where · when · status —
+ * and stacked neatly on phones. A thin coloured edge shows the status at a glance.
+ * Tapping opens the full-details pop-up.
+ */
 export function RequestRow({
   req,
   onOpen,
@@ -100,10 +112,14 @@ export function RequestRow({
 }) {
   const a = applicantOf(req);
   const entry = req.type === "ENTRY";
+  const time = req.expectedExit ? formatTime(req.expectedExit) : null;
+  const back = req.expectedReturn ? formatTime(req.expectedReturn) : null;
   return (
     <li
       className={cn(
-        "glass-card group flex items-center gap-3 rounded-3xl py-3 pl-3 pr-4 transition-[transform,box-shadow] duration-200 sm:gap-4 sm:pl-4",
+        "glass-card group relative flex items-center gap-3 overflow-hidden rounded-2xl py-3 pl-4 pr-3 transition-shadow duration-200 hover:shadow-[0_14px_30px_-22px_rgba(16,24,40,0.45)] sm:pr-4",
+        "before:absolute before:inset-y-0 before:left-0 before:w-1",
+        edgeOf(req.status),
         select?.checked && "ring-2 ring-orange-500/50",
         muted && "opacity-75"
       )}
@@ -115,7 +131,7 @@ export function RequestRow({
           aria-checked={select.checked}
           aria-label={`Select ${a.name}`}
           onClick={select.toggle}
-          className="flex h-10 w-8 shrink-0 items-center justify-center"
+          className="-ml-1 flex h-10 w-8 shrink-0 items-center justify-center"
         >
           <span className={cn("flex h-5 w-5 items-center justify-center rounded-md border-2 transition-colors", select.checked ? "border-[#d23420] bg-[#d23420] text-white" : "border-zinc-600 bg-white")}>
             {select.checked && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -126,50 +142,69 @@ export function RequestRow({
         type="button"
         onPointerDown={() => prefetchPassDetails(req.id)}
         onClick={() => onOpen(req)}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left sm:gap-4"
+        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 text-left lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_auto]"
       >
-        <span className="icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-semibold tracking-wide">
-          {a.faculty ? <BriefcaseBusiness className="h-5 w-5" aria-hidden="true" /> : initials(a.name)}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="truncate text-[15px] font-semibold text-zinc-100">{a.name}</span>
-            {a.id && <span className={dt.chip}>{a.id}</span>}
+        {/* Who */}
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-semibold tracking-wide">
+            {a.faculty ? <BriefcaseBusiness className="h-[18px] w-[18px]" aria-hidden="true" /> : initials(a.name)}
           </span>
-          <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            {req.purpose && <span className="max-w-full truncate text-sm font-semibold text-zinc-300">{req.purpose}</span>}
+          <span className="min-w-0">
+            <span className="block truncate text-[15px] font-semibold text-zinc-100">{a.name}</span>
+            <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+              {a.id && <span className={cn(dt.chip, "shrink-0")}>{a.id}</span>}
+              {a.dept && <span className="truncate text-xs font-medium text-zinc-500">{a.dept}</span>}
+            </span>
+          </span>
+        </span>
+
+        {/* Status (phones: beside the name) */}
+        <span className="flex items-center gap-1 justify-self-end lg:order-last">
+          {req.status === "PENDING" ? (
+            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-300/70">Pending</span>
+          ) : (
+            <StatusBadge status={req.status} pass={req} />
+          )}
+          <ChevronRight className="h-5 w-5 text-orange-500 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
+        </span>
+
+        {/* Why and where */}
+        <span className="col-span-2 min-w-0 lg:col-span-1">
+          <span className="block truncate text-sm font-semibold text-zinc-200">{req.purpose || "—"}</span>
+          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
             {req.destination && (
-              <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-zinc-950 px-2.5 py-0.5 text-xs font-medium text-zinc-300">
-                <MapPin className="h-3 w-3 shrink-0 text-orange-500" aria-hidden="true" />
-                {req.destination}
+              <span className="inline-flex min-w-0 items-center gap-1 truncate text-xs font-medium text-zinc-500">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-orange-500" aria-hidden="true" />
+                <span className="truncate">{req.destination}</span>
               </span>
             )}
-          </span>
-          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/10 px-2.5 py-0.5 text-xs font-semibold text-[#b4412c]">
-              {entry ? <LogIn className="h-3 w-3" aria-hidden="true" /> : <LogOut className="h-3 w-3" aria-hidden="true" />}
-              {entry ? "Coming in" : "Going out"}
-            </span>
-            <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-zinc-400">
-              <CalendarDays className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
-              {whenText(req)}
-            </span>
             <MentorTag req={req} />
             {!req.facultyId && req.shortNotice && <ShortNoticeTag />}
+            {req.approvalMode === "BOTH" && req.status === "PENDING" && (
+              <span className="rounded-full bg-zinc-950 px-2.5 py-0.5 text-xs font-semibold text-zinc-300">{req.hodApprovedAt ? "HOD ✓ · Dean next" : "HOD + Dean"}</span>
+            )}
             {/* Still out past the planned return (the return QR keeps working) */}
             {req.status === "EXITED" && !req.qr?.usedForEntry && delayMinutes(returnDueAt(req)) > 0 && (
               <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-300/70">
                 Delayed return · {formatDelay(delayMinutes(returnDueAt(req)))}
               </span>
             )}
-            {req.approvalMode === "BOTH" && req.status === "PENDING" && (
-              <span className="rounded-full bg-zinc-950 px-2.5 py-0.5 text-xs font-semibold text-zinc-300">{req.hodApprovedAt ? "HOD ✓ · Dean next" : "HOD + Dean"}</span>
-            )}
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-1.5">
-          {req.status !== "PENDING" && <StatusBadge status={req.status} pass={req} />}
-          <ChevronRight className="h-5 w-5 text-orange-500 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
+
+        {/* When */}
+        <span className="col-span-2 flex min-w-0 items-center gap-2 lg:col-span-1 lg:block">
+          <span className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums text-zinc-100">
+            <CalendarDays className="h-3.5 w-3.5 text-zinc-500 lg:hidden" aria-hidden="true" />
+            {formatDate(req.exitDate)}
+          </span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-zinc-500 lg:flex">
+            <span className="inline-flex items-center gap-1 font-semibold text-[#b4412c]">
+              {entry ? <LogIn className="h-3 w-3" aria-hidden="true" /> : <LogOut className="h-3 w-3" aria-hidden="true" />}
+              {entry ? "In" : "Out"}
+            </span>
+            {time && <span className="tabular-nums">{time}{back ? ` – ${back}` : ""}</span>}
+          </span>
         </span>
       </button>
     </li>
@@ -181,7 +216,7 @@ export function RequestRowsPlaceholder({ rows = 5 }: { rows?: number }) {
   return (
     <ul className="space-y-2.5" aria-hidden="true">
       {Array.from({ length: rows }).map((_, i) => (
-        <li key={i} className="glass-card flex h-[92px] items-center gap-4 rounded-3xl px-4">
+        <li key={i} className="glass-card flex h-[76px] items-center gap-4 rounded-2xl px-4">
           <span className="h-11 w-11 shrink-0 rounded-2xl bg-zinc-950" />
           <span className="flex-1 space-y-2">
             <span className="block h-3.5 w-1/3 rounded-full bg-zinc-950" />
