@@ -76,6 +76,24 @@ export function MentorTag({ req }: { req: any }) {
   return null;
 }
 
+/**
+ * Whether this login can approve / reject the pass right now (one rule for the
+ * row checkbox, select-all and the pop-up's buttons). Not when: it is not an
+ * approver login, it is a mentee waiting for the mentor's own step, it is still
+ * with the student's mentor (unless the mentor cannot act), or this approver
+ * already approved a "HOD + Dean" pass that now waits for the other one.
+ */
+export function canDecide(req: any, role: string): boolean {
+  if (!req || req.status !== "PENDING" || req.mine) return false;
+  if (role !== "WARDEN" && role !== "FACULTY_ADMIN" && role !== "DEAN") return false;
+  if (!req.facultyId && req.mentorStatus === "WAITING" && !req.mentorUnavailable) return false;
+  if (req.approvalMode === "BOTH") {
+    if (role === "DEAN" && req.deanApprovedAt) return false;
+    if (role === "FACULTY_ADMIN" && req.hodApprovedAt) return false;
+  }
+  return true;
+}
+
 const PILL = "rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset";
 
 /** The list as ONE white card; rows are separated by hairlines. `flat` inside a card that already exists. */
@@ -150,7 +168,7 @@ export function RequestRow({
             <MentorTag req={req} />
             {!req.facultyId && req.shortNotice && <ShortNoticeTag />}
             {req.approvalMode === "BOTH" && req.status === "PENDING" && (
-              <span className={cn(PILL, "shrink-0 bg-zinc-950 text-zinc-300 ring-zinc-300/60")}>{req.hodApprovedAt ? "HOD ✓ · Dean next" : "HOD + Dean"}</span>
+              <span className={cn(PILL, "shrink-0 bg-zinc-950 text-zinc-300 ring-zinc-300/60")}>{req.hodApprovedAt ? "HOD ✓ · Dean next" : req.deanApprovedAt ? "Dean ✓ · HOD next" : "HOD + Dean"}</span>
             )}
             {/* Still out past the planned return (the return QR keeps working) */}
             {req.status === "EXITED" && !req.qr?.usedForEntry && delayMinutes(returnDueAt(req)) > 0 && (
@@ -278,14 +296,7 @@ const EXPIRY_OPTIONS = [
  * The request in a pop-up: every detail (from the pass details), then the decision.
  * `decide` is undefined when it is not the approver's to decide (shown as a note instead).
  */
-export function RequestPopup({
-  req,
-  onClose,
-  decide: decideProp,
-  mentor,
-  note,
-  withExpiry = true,
-}: {
+type PopupProps = {
   req: any | null;
   onClose: () => void;
   decide?: { approve: (expiryMinutes: number) => void; reject: (reason: string) => void; busy?: boolean };
@@ -294,24 +305,26 @@ export function RequestPopup({
   /** Why there are no buttons (e.g. "With the mentor — Dr. X") */
   note?: string | null;
   withExpiry?: boolean;
-}) {
+};
+
+export function RequestPopup(props: PopupProps) {
+  const { req, onClose } = props;
+  return (
+    <Modal open={!!req} onClose={onClose} title={req ? applicantOf(req).name : ""} className="md:max-w-2xl">
+      {/* One body per request: the reject box, reason, QR time and tick never carry over to the next one */}
+      {req && <PopupBody key={req.id} {...props} req={req} />}
+    </Modal>
+  );
+}
+
+function PopupBody({ req, decide: decideProp, mentor, note, withExpiry = true }: PopupProps & { req: any }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [expiry, setExpiry] = useState("15");
   const [informed, setInformed] = useState(false);
   const decide = decideProp ?? (mentor ? { busy: mentor.busy, approve: () => mentor.approve(), reject: mentor.reject } : undefined);
   const parents: { label: string; name: string | null; phone: string }[] = req?.student?.parents ?? [];
-  const a = req ? applicantOf(req) : null;
-  const close = () => {
-    setInformed(false);
-    setRejecting(false);
-    setReason("");
-    setExpiry("15");
-    onClose();
-  };
   return (
-    <Modal open={!!req} onClose={close} title={a?.name ?? ""} className="md:max-w-2xl">
-      {req && (
         <div className="space-y-5">
           <PassFullDetails permissionId={req.id} preview={req} />
 
@@ -414,7 +427,5 @@ export function RequestPopup({
             </div>
           )}
         </div>
-      )}
-    </Modal>
   );
 }

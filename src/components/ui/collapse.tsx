@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -11,6 +11,12 @@ export function Collapse({ open, children, className }: { open: boolean; childre
   const [shown, setShown] = useState(open);
   // Opening: put the content in at once (it slides open)
   if (open && !shown) setShown(true);
+  // With reduced motion no transition ends: leave after the slide time anyway
+  useEffect(() => {
+    if (open || !shown) return;
+    const id = setTimeout(() => setShown(false), 350);
+    return () => clearTimeout(id);
+  }, [open, shown]);
   return (
     <div
       className={cn(
@@ -24,7 +30,7 @@ export function Collapse({ open, children, className }: { open: boolean; childre
       }}
       aria-hidden={!open}
     >
-      <div className="min-h-0 overflow-hidden">{shown && children}</div>
+      <div className="min-h-0 overflow-hidden" inert={!open}>{shown && children}</div>
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { ThemedSelect } from "@/components/ui/themed-select";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { TopLoadingBar } from "@/components/ui/top-loading-bar";
 import { ViewingDay } from "@/components/ui/viewing-day";
-import { RequestList, RequestPopup, RequestRow, RequestRowsPlaceholder, ScanPopup, ScanRow } from "@/components/requests/request-row";
+import { canDecide, RequestList, RequestPopup, RequestRow, RequestRowsPlaceholder, ScanPopup, ScanRow } from "@/components/requests/request-row";
 import { useT } from "@/components/providers/language-provider";
 import { callList } from "@/lib/gate-call";
 import { useDebounced, usePagedList } from "@/hooks/use-paged-list";
@@ -66,7 +66,13 @@ export function PassesSection({ role, today, initialView, initialDate }: { role:
   const [busyId, setBusyId] = useState<string | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "error" | "info"; text: string } | null>(null);
-  const [openReq, setOpenReq] = useState<any | null>(null);
+  // The opened pass is read from the current rows (live changes update its buttons); the last copy stays if it leaves the list
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [lastOpen, setLastOpen] = useState<any | null>(null);
+  const setOpenReq = (r: any | null) => {
+    setOpenId(r ? r.id : null);
+    setLastOpen(r);
+  };
   const [openScan, setOpenScan] = useState<any | null>(null);
   const [batchReject, setBatchReject] = useState(false);
   const [reason, setReason] = useState("");
@@ -94,6 +100,12 @@ export function PassesSection({ role, today, initialView, initialDate }: { role:
   const decideCount = Math.max(0, (data?.counts?.decide ?? 0) - (view === "DECIDE" ? gone.size : 0));
   const total = Math.max(0, (data?.total ?? 0) - (view === "DECIDE" ? gone.size : 0));
   const filtersOn = who !== "ALL" || type !== "ALL" || !!q || (view === "HISTORY" && result !== "ALL");
+
+  const fromRows = openId ? rows.find((r: any) => r.id === openId) ?? null : null;
+  useEffect(() => {
+    if (fromRows) setLastOpen(fromRows);
+  }, [fromRows]);
+  const openStale = !!openId && !fromRows;
 
   function reset() {
     setPage(1);
@@ -173,7 +185,7 @@ export function PassesSection({ role, today, initialView, initialDate }: { role:
   async function decideBatch(action: "APPROVE" | "REJECT", why?: string) {
     // Passes still with the mentor are skipped (the server refuses them too)
     const ids = Array.from(selected)
-      .filter((id) => !isWaitingMentor(rows.find((r: any) => r.id === id) ?? {}))
+      .filter((id) => canDecide(rows.find((r: any) => r.id === id), role))
       .slice(0, 5);
     setBatchReject(false);
     setSelected(new Set());
@@ -212,19 +224,19 @@ export function PassesSection({ role, today, initialView, initialDate }: { role:
     });
   }
 
-  const selectable = view === "DECIDE" && canBatch ? rows.filter((r: any) => !r.mine && !isWaitingMentor(r)) : NO_ROWS;
+  const selectable = view === "DECIDE" && canBatch ? rows.filter((r: any) => canDecide(r, role)) : NO_ROWS;
   function toggleAll() {
     setSelected(selected.size > 0 ? new Set() : new Set(selectable.slice(0, 5).map((r: any) => r.id)));
   }
 
   // The pop-up: the mentor's own mentee, or an approver's decision, or just the details
-  const open = openReq;
-  const openNote = !open || open.status !== "PENDING" || view !== "DECIDE"
+  const open = openId ? fromRows ?? lastOpen : null;
+  const openNote = !open || openStale || open.status !== "PENDING" || view !== "DECIDE"
     ? null
     : isWaitingMentor(open)
       ? t("With the mentor — {name}. You can decide after the mentor approves.", { name: open.mentor?.profile?.name || t("mentor") })
       : null;
-  const canDecideOpen = !!open && view === "DECIDE" && !viewOnly && role !== "FACULTY" && open.status === "PENDING" && !open.mine && !isWaitingMentor(open);
+  const canDecideOpen = !!open && !openStale && view === "DECIDE" && canDecide(open, role);
 
   const yourLabel = viewOnly ? t("Pending") : t("To decide");
   const isScan = view === "HISTORY" && type === "SCAN";
@@ -393,7 +405,7 @@ export function PassesSection({ role, today, initialView, initialDate }: { role:
                   muted={view === "DECIDE" && isWaitingMentor(r)}
                   tag={view === "DECIDE" && r.mine ? t("Your mentee") : undefined}
                   onOpen={setOpenReq}
-                  select={view === "DECIDE" && canBatch && !r.mine && !isWaitingMentor(r) ? { checked: selected.has(r.id), toggle: () => toggleSelect(r.id) } : undefined}
+                  select={view === "DECIDE" && canBatch && canDecide(r, role) ? { checked: selected.has(r.id), toggle: () => toggleSelect(r.id) } : undefined}
                 />
               )
             )}
@@ -426,7 +438,7 @@ export function PassesSection({ role, today, initialView, initialDate }: { role:
             : undefined
         }
         mentor={
-          open && view === "DECIDE" && open.mine
+          open && !openStale && view === "DECIDE" && open.mine
             ? {
                 busy: busyId === open.id,
                 approve: () => {
