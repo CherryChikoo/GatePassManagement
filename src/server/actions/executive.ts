@@ -35,7 +35,7 @@ async function baseStudentScope(user: AuthUser): Promise<Prisma.StudentWhereInpu
     if (!faculty) return NO_STUDENTS;
     const deptVariants = user.role === "FACULTY_ADMIN" ? getDepartmentVariants(faculty.department) : [];
     return {
-      OR: [{ facultyId: faculty.id }, ...(deptVariants.length > 0 ? [{ department: { in: deptVariants } }] : [])],
+      OR: [{ facultyId: faculty.id }, { mentors: { some: { facultyId: faculty.id } } }, ...(deptVariants.length > 0 ? [{ department: { in: deptVariants } }] : [])],
     };
   }
   if (user.role === "WARDEN") {
@@ -104,6 +104,7 @@ export async function getExecutiveStudents(params: {
       include: {
         profile: { select: { id: true, name: true, email: true, phone: true, active: true } },
         faculty: { select: { id: true, department: true, profile: { select: { name: true } } } },
+        mentors: { select: { faculty: { select: { id: true, profile: { select: { name: true } } } } } },
         warden: { select: { id: true, hostelBlock: true, profile: { select: { name: true } } } },
       },
     }),

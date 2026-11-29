@@ -17,6 +17,7 @@ import {
 } from "@/server/actions/admin";
 import { useAppStore } from "@/stores/app-store";
 import { callGate } from "@/lib/gate-call";
+import { MentorPicker, mentorNames, mentorIdsOf } from "@/components/users/mentor-picker";
 import { forgetGateData, seedGateData, useGateData } from "@/lib/gate-cache";
 import { studyLabel } from "@/lib/students/study";
 
@@ -116,6 +117,7 @@ export function UserManagementClient({
   // Page-level problem from a list action (status change…), shown above the list
   const [pageError, setPageError] = useState<string | null>(null);
   const [selectedUserDetails, setSelectedUserDetails] = useState<any>(null);
+  const [assignError, setAssignError] = useState<string | null>(null);
   const [loadingDetails, setLoadingDetails] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
   const [editingUser, setEditingUser] = useState<any>(null);
@@ -244,13 +246,29 @@ export function UserManagementClient({
     setLoadingDetails(null);
   }
 
-  async function handleAssign(type: 'faculty' | 'warden' | 'gate', targetId: string, assigneeId: string) {
+  async function handleAssign(type: 'faculty' | 'warden' | 'gate', targetId: string, assigneeId: string | string[]) {
     setAssigning(true);
+    setAssignError(null);
     if (type === 'faculty') {
-      await assignFacultyToStudent(targetId, assigneeId);
-    } else if (type === 'warden') {
+      const ids = Array.isArray(assigneeId) ? assigneeId : assigneeId ? [assigneeId] : [];
+      // Shown at once; the fresh details below put the real list back if it was refused
+      setSelectedUserDetails((cur: any) =>
+        cur?.details
+          ? {
+              ...cur,
+              details: {
+                ...cur.details,
+                facultyId: ids[0] ?? null,
+                mentors: ids.map((id) => ({ faculty: { id, profile: { name: faculty.find((f: any) => f.id === id)?.profile?.name ?? "" } } })),
+              },
+            }
+          : cur
+      );
+      const res: any = await assignFacultyToStudent(targetId, ids);
+      if (res?.error) setAssignError(res.error);
+    } else if (typeof assigneeId === 'string' && type === 'warden') {
       await assignWardenToStudent(targetId, assigneeId);
-    } else if (type === 'gate') {
+    } else if (typeof assigneeId === 'string' && type === 'gate') {
       await assignGateToSecurity(targetId, assigneeId);
     }
     
@@ -444,9 +462,9 @@ export function UserManagementClient({
               </span>
               <div className="space-y-1 text-[15px]">
                 <p className="text-zinc-300">
-                  <span className="text-zinc-400">Faculty: </span>
-                  {u.student?.faculty?.profile?.name ? (
-                    <span className="font-medium text-zinc-100">{u.student.faculty.profile.name}</span>
+                  <span className="text-zinc-400">Mentors: </span>
+                  {mentorNames(u.student) ? (
+                    <span className="font-medium text-zinc-100">{mentorNames(u.student)}</span>
                   ) : (
                     <span className="text-zinc-600 italic">Unassigned</span>
                   )}
@@ -969,19 +987,17 @@ export function UserManagementClient({
 
                   <div className="sm:col-span-2 pt-4 border-t border-zinc-800 space-y-4">
                     <div>
-                      <label className="text-sm font-medium text-zinc-300 mb-1.5 block">Assigned Faculty</label>
-                      <div className="flex gap-2">
-                        <Select
-                          disabled={assigning}
-                          value={selectedUserDetails.details.facultyId || ""}
-                          onChange={(e) => handleAssign("faculty", selectedUserDetails.details.id, e.target.value)}
-                        >
-                          <option value="">None</option>
-                          {faculty.map(f => (
-                            <option key={f.id} value={f.id}>{f.profile.name} ({f.department || "No Dept"})</option>
-                          ))}
-                        </Select>
+                      <div className={assigning ? "pointer-events-none opacity-60" : ""}>
+                        <MentorPicker
+                          faculty={faculty}
+                          value={mentorIdsOf(selectedUserDetails.details)}
+                          onChange={(ids) => handleAssign("faculty", selectedUserDetails.details.id, ids)}
+                          label="Assigned Mentors"
+                        />
                       </div>
+                      {assignError && (
+                        <p role="alert" className="mt-1.5 text-sm font-medium text-red-600">{assignError}</p>
+                      )}
                     </div>
                     {selectedUserDetails.details.studentType === "HOSTELLER" && (
                       <div>

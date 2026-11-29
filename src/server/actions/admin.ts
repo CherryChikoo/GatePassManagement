@@ -14,6 +14,7 @@ import {
   staffStudentUpdateSchema,
   adminStudentUpdateSchema,
   adminUserUpdateSchema,
+  MAX_MENTORS,
 } from "@/lib/validation/schemas";
 import { getStaffScope, canAccessStudent, canViewProfile } from "@/lib/auth/scope";
 import { istDayRangeFromParam } from "@/lib/time/ist";
@@ -39,6 +40,42 @@ import { PARENT_FIELDS, PARENT_SELECT, cleanParentDetails, parentDetailsProblem 
 // instances at once, and a copy kept by one is not cleared by a change made
 // on another — a deleted user would come back on the next reload. These
 // queries take milliseconds; the browser screens avoid repeat requests.
+
+/**
+ * Mentors (1 to 5 faculty) for a student. Reads the new list (`mentorIds`) or the
+ * older single field; undefined = nothing sent (keep the mentors as they are).
+ */
+function mentorIdsSent(list: unknown, single: unknown): string[] | undefined {
+  if (Array.isArray(list)) return Array.from(new Set(list.filter((x): x is string => typeof x === "string" && !!x)));
+  if (typeof single === "string") return single ? [single] : [];
+  return undefined;
+}
+
+/** Every mentor must exist; an HOD may add only faculty of their own department (ones already assigned may stay). */
+async function mentorsProblem(ids: string[], scope: Awaited<ReturnType<typeof getStaffScope>>, currentIds: string[]): Promise<string | null> {
+  if (ids.length > MAX_MENTORS) return `A student can have at most ${MAX_MENTORS} mentors`;
+  if (ids.length === 0) return null;
+  const found = await prisma.faculty.findMany({ where: { id: { in: ids } }, select: { id: true, department: true } });
+  if (found.length !== ids.length) return "Selected faculty does not exist";
+  if (scope.kind === "FACULTY_ADMIN") {
+    for (const f of found) {
+      if (currentIds.includes(f.id)) continue;
+      if (!getDepartmentVariants(f.department).some((d) => scope.deptVariants.includes(d))) return "You can assign faculty from your own department only.";
+    }
+  }
+  return null;
+}
+
+/** Makes the student's mentor rows match `ids` (removed ones deleted, new ones created); facultyId keeps the first. */
+function mentorWrites(studentId: string, ids: string[], currentIds: string[]) {
+  const removed = currentIds.filter((c) => !ids.includes(c));
+  const added = ids.filter((i) => !currentIds.includes(i));
+  return [
+    ...(removed.length ? [prisma.studentMentor.deleteMany({ where: { studentId, facultyId: { in: removed } } })] : []),
+    ...(added.length ? [prisma.studentMentor.createMany({ data: added.map((facultyId) => ({ studentId, facultyId })), skipDuplicates: true })] : []),
+    prisma.student.update({ where: { id: studentId }, data: { facultyId: ids[0] ?? null } }),
+  ];
+}
 
 /** After an admin change: signed-in details (role, active) are read fresh on this instance. */
 function clearAdminCaches() {
@@ -90,6 +127,11 @@ export async function createUser(formData: FormData) {
     designation: (formData.get("designation") as string) || "",
     wardenHostelBlock: (formData.get("wardenHostelBlock") as string) || "",
     ...Object.fromEntries(PARENT_FIELDS.map((k) => [k, (formData.get(k) as string) || ""])),
+    // Mentors: repeated "mentorIds" entries (the older single "assignedFacultyId" still works)
+    mentorIds: mentorIdsSent(
+      formData.getAll("mentorIds").map(String).filter(Boolean),
+      formData.get("assignedFacultyId") ?? undefined
+    ) ?? [],
   };
 
   const parsed = createUserSchema.safeParse(raw);
@@ -151,13 +193,14 @@ export async function createUser(formData: FormData) {
     return { error: `Auth error: ${authError.message}` };
   }
 
-  const assignedFacultyId = ((formData.get("assignedFacultyId") as string) || "").trim();
+  const mentorIds = data.role === "STUDENT" ? ((parsed.data as { mentorIds?: string[] }).mentorIds ?? []) : [];
   const assignedWardenId = ((formData.get("assignedWardenId") as string) || "").trim();
   const assignedGateId = ((formData.get("assignedGateId") as string) || "").trim();
 
   try {
-    if (assignedFacultyId && !(await prisma.faculty.findUnique({ where: { id: assignedFacultyId }, select: { id: true } }))) {
-      throw new Error("Selected faculty does not exist");
+    {
+      const problem = await mentorsProblem(mentorIds, { kind: "ADMIN" }, []);
+      if (problem) throw new Error(problem);
     }
     if (assignedWardenId && !(await prisma.warden.findUnique({ where: { id: assignedWardenId }, select: { id: true } }))) {
       throw new Error("Selected warden does not exist");
@@ -185,7 +228,6 @@ export async function createUser(formData: FormData) {
     // Create role-specific record
     switch (data.role) {
       case "STUDENT": {
-        const facultyId = assignedFacultyId;
         const wardenId = assignedWardenId;
         await prisma.student.create({
           data: {
@@ -198,7 +240,8 @@ export async function createUser(formData: FormData) {
             section: data.section || null,
             studentType: (data.studentType as any) || "DAY_SCHOLAR",
             hostelType: data.studentType === "HOSTELLER" ? data.hostelType || null : null,
-            facultyId: facultyId || null,
+            facultyId: mentorIds[0] || null,
+            mentors: { create: mentorIds.map((facultyId) => ({ facultyId })) },
             // Hostel details only for hostellers
             wardenId: data.studentType === "HOSTELLER" ? wardenId || null : null,
             roomNumber: data.studentType === "HOSTELLER" ? data.roomNumber || null : null,
@@ -619,6 +662,8 @@ export async function getUsers(
                 profile: { select: { name: true } },
               },
             },
+            mentors: { select: { faculty: { select: { id: true, profile: { select: { name: true } } } } } },
+
             warden: {
               select: {
                 id: true,
@@ -686,9 +731,10 @@ export async function updateStudentDetails(studentId: string, data: Record<strin
 
   const student = await prisma.student.findUnique({
     where: { id: studentId },
-    include: { profile: true },
+    include: { profile: true, mentors: { select: { facultyId: true }, orderBy: { createdAt: "asc" } } },
   });
   if (!student) return { error: "Student not found" };
+  const currentMentorIds = student.mentors.map((m) => m.facultyId);
 
   const parsed = (canEditRecord ? adminStudentUpdateSchema : staffStudentUpdateSchema).safeParse(data ?? {});
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -720,6 +766,14 @@ export async function updateStudentDetails(studentId: string, data: Record<strin
       facultyId: student.facultyId,
       wardenId: student.wardenId,
     };
+    // Mentors are assignments too (a mentor / faculty login cannot change them)
+    if (data?.mentorIds !== undefined) {
+      const sent = new Set(mentorIdsSent(data.mentorIds, undefined) ?? []);
+      const nowIds = new Set(currentMentorIds);
+      if (sent.size !== nowIds.size || [...sent].some((i) => !nowIds.has(i))) {
+        return { error: "Only an administrator, HOD or warden can change email, roll number, department, student type or assignments." };
+      }
+    }
     const attempted = ADMIN_ONLY_STUDENT_FIELDS.filter(
       (k) => data?.[k] !== undefined && (data[k] || null) !== (current[k] || null)
     );
@@ -749,17 +803,13 @@ export async function updateStudentDetails(studentId: string, data: Record<strin
     }
   }
 
-  if (input.facultyId) {
-    const mentor = await prisma.faculty.findUnique({ where: { id: input.facultyId }, select: { id: true, department: true } });
-    if (!mentor) return { error: "Selected faculty does not exist" };
-    // An HOD assigns mentors from their own department
-    if (
-      scope.kind === "FACULTY_ADMIN" &&
-      input.facultyId !== student.facultyId &&
-      !getDepartmentVariants(mentor.department).some((d) => scope.deptVariants.includes(d))
-    ) {
-      return { error: "You can assign faculty from your own department only." };
-    }
+  // Mentors: the new list, or the older single field (nothing sent = unchanged)
+  let newMentorIds = canEditRecord ? mentorIdsSent(input.mentorIds, input.facultyId === null ? "" : input.facultyId) : undefined;
+  // An older screen sending one unchanged mentor must not drop the others
+  if (newMentorIds && !Array.isArray(input.mentorIds) && newMentorIds.length === 1 && currentMentorIds.includes(newMentorIds[0])) newMentorIds = undefined;
+  if (newMentorIds) {
+    const problem = await mentorsProblem(newMentorIds, scope, currentMentorIds);
+    if (problem) return { error: problem };
   }
   if (input.wardenId && !(await prisma.warden.findUnique({ where: { id: input.wardenId }, select: { id: true } }))) {
     return { error: "Selected warden does not exist" };
@@ -786,6 +836,7 @@ export async function updateStudentDetails(studentId: string, data: Record<strin
 
   try {
     await prisma.$transaction([
+      ...(newMentorIds ? mentorWrites(studentId, newMentorIds, currentMentorIds) : []),
       prisma.profile.update({
         where: { id: student.profileId },
         data: {
@@ -805,7 +856,6 @@ export async function updateStudentDetails(studentId: string, data: Record<strin
           ...(input.section !== undefined ? { section: input.section || null } : {}),
           ...(input.studentType ? { studentType: input.studentType } : {}),
           ...(input.hostelType !== undefined ? { hostelType: input.hostelType || null } : {}),
-          ...(input.facultyId !== undefined ? { facultyId: input.facultyId || null } : {}),
           ...(input.wardenId !== undefined ? { wardenId: input.wardenId || null } : {}),
           ...(input.roomNumber !== undefined ? { roomNumber: input.roomNumber || null } : {}),
           ...(input.hostelBlock !== undefined ? { hostelBlock: input.hostelBlock || null } : {}),
@@ -989,6 +1039,7 @@ export async function getFacultyStudents() {
       graduatedAt: null,
       OR: [
         { facultyId: faculty.id },
+        { mentors: { some: { facultyId: faculty.id } } },
         ...(deptVariants.length > 0 ? [{ department: { in: deptVariants } }] : []),
       ],
     },
@@ -1000,6 +1051,7 @@ export async function getFacultyStudents() {
       faculty: {
         select: { id: true, profile: { select: { name: true } } },
       },
+      mentors: { select: { faculty: { select: { id: true, profile: { select: { name: true } } } } } },
       warden: {
         select: { id: true, profile: { select: { name: true } } },
       },
@@ -1023,6 +1075,7 @@ export async function getUserDetails(profileId: string, role: string) {
       include: {
         profile: true,
         faculty: { include: { profile: true } },
+        mentors: { select: { faculty: { select: { id: true, profile: { select: { name: true } } } } } },
         warden: { include: { profile: true } },
       }
     });
@@ -1160,7 +1213,7 @@ export async function getUserFullHistory(profileId: string): Promise<any> {
     prisma.profile.findUnique({
       where: { id: pid },
       include: {
-        student: { include: { faculty: { include: { profile: contact } }, warden: { include: { profile: contact } } } },
+        student: { include: { faculty: { include: { profile: contact } }, mentors: { select: { faculty: { select: { id: true, profile: { select: { name: true } } } } } }, warden: { include: { profile: contact } } } },
         faculty: true,
         warden: true,
         securityStaff: { include: { gate: true } },
@@ -1259,13 +1312,18 @@ export async function getAdminGates() {
 /**
  * Assign faculty to student
  */
-export async function assignFacultyToStudent(studentId: string, facultyId: string) {
-  const admin = await requireRole("ADMIN");
+export async function assignFacultyToStudent(studentId: string, mentors: string[] | string) {
+  await requireRole("ADMIN");
 
-  await prisma.student.update({
+  const ids = mentorIdsSent(mentors, undefined) ?? (typeof mentors === "string" && mentors ? [mentors] : []);
+  const student = await prisma.student.findUnique({
     where: { id: studentId },
-    data: { facultyId: facultyId || null },
+    select: { id: true, mentors: { select: { facultyId: true } } },
   });
+  if (!student) return { error: "Student not found" };
+  const problem = await mentorsProblem(ids, { kind: "ADMIN" }, []);
+  if (problem) return { error: problem };
+  await prisma.$transaction(mentorWrites(studentId, ids, student.mentors.map((m) => m.facultyId)));
 
   clearAdminCaches();
   revalidatePath("/admin/users");
@@ -1525,6 +1583,8 @@ export async function getWardenStudents() {
     where: { wardenId: warden.id, graduatedAt: null },
     include: {
       profile: true,
+      mentors: { select: { faculty: { select: { id: true, profile: { select: { name: true } } } } } },
+
       permissions: {
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -1546,6 +1606,7 @@ export async function getWardenStudents() {
       roomNumber: s.roomNumber,
       active: s.profile.active,
       studentType: s.studentType,
+      mentors: s.mentors,
       lastPermission: s.permissions[0] || null,
     })),
     warden,

@@ -6,7 +6,7 @@ import type { AuthUser } from "@/lib/auth/helpers";
 /**
  * Data-scope rules for staff, enforced server-side:
  * - ADMIN: everything
- * - FACULTY: only the students assigned to them (never the whole department)
+ * - FACULTY: only the students they mentor (never the whole department)
  * - FACULTY_ADMIN (HOD): students and faculty of their department
  * - WARDEN: their assigned hostellers
  * Department is admin-managed (users cannot edit it themselves).
@@ -43,11 +43,12 @@ export function studentWhereForScope(scope: StaffScope): Prisma.StudentWhereInpu
     case "ADMIN":
       return {};
     case "FACULTY":
-      return { facultyId: scope.facultyId };
+      return { OR: [{ facultyId: scope.facultyId }, { mentors: { some: { facultyId: scope.facultyId } } }] };
     case "FACULTY_ADMIN":
       return {
         OR: [
           { facultyId: scope.facultyId },
+          { mentors: { some: { facultyId: scope.facultyId } } },
           ...(scope.deptVariants.length > 0 ? [{ department: { in: scope.deptVariants } }] : []),
         ],
       };

@@ -34,6 +34,7 @@ import { useAppStore } from "@/stores/app-store";
 import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
 import { useStoreReady } from "@/components/providers/store-hydrator";
 import { callGate } from "@/lib/gate-call";
+import { mentorNames } from "@/components/users/mentor-picker";
 import { useDebounced, usePagedList } from "@/hooks/use-paged-list";
 import type { getExecutiveStudents } from "@/server/actions/executive";
 import { yearLabel } from "@/lib/students/study";
@@ -264,6 +265,14 @@ export function WardenStudentsClient({ user }: Props) {
               <span className="font-medium text-zinc-100">
                 {s.warden?.profile?.name || user.name}
               </span>
+            </p>
+            <p className="text-zinc-300 break-words">
+              <span className="text-zinc-400">Assigned Mentors: </span>
+              {mentorNames(s) ? (
+                <span className="font-medium text-zinc-100">{mentorNames(s)}</span>
+              ) : (
+                <span className="text-zinc-500 italic">Unassigned</span>
+              )}
             </p>
             {s.studentType === "HOSTELLER" && (
               <p className="text-zinc-300">

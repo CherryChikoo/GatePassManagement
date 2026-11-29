@@ -11,6 +11,7 @@ import { DEPARTMENTS, departmentLabel } from "@/lib/constants";
 import { createUser } from "@/server/actions/admin";
 import { Part, PasswordField, DeanOfField } from "./form-part";
 import { ParentFields } from "./parent-fields";
+import { MentorPicker } from "./mentor-picker";
 import { StudyFields } from "@/components/users/study-fields";
 
 /** Roles an Admin can create, with a line on what each one does here */
@@ -85,6 +86,7 @@ function CreateForm({
   const [role, setRole] = useState("STUDENT");
   const [dept, setDept] = useState("CSE");
   const [studentType, setStudentType] = useState("DAY_SCHOLAR");
+  const [mentorIds, setMentorIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   // Suggested employee IDs for HOD / Dean / Director (can be changed)
   const [idSuffix] = useState(() => Date.now().toString().slice(-4));
@@ -201,14 +203,7 @@ function CreateForm({
           </Part>
 
           <Part no={next()} title="Approvals" hint="Who approves their passes">
-            <Select label="Faculty advisor" name="assignedFacultyId" defaultValue="">
-              <option value="">-- None --</option>
-              {faculty.map((f: any) => (
-                <option key={f.id} value={f.id}>
-                  {f.profile?.name} {f.department ? `(${f.department})` : ""}
-                </option>
-              ))}
-            </Select>
+            <MentorPicker faculty={faculty} value={mentorIds} onChange={setMentorIds} name="mentorIds" />
             {studentType === "HOSTELLER" && (
               <Select label="Warden" name="assignedWardenId" defaultValue="">
                 <option value="">-- None --</option>

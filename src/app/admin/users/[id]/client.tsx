@@ -1,4 +1,6 @@
 "use client";
+
+import { mentorNames } from "@/components/users/mentor-picker";
 import { Banner } from "@/components/ui/banner";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { DateField } from "@/components/ui/date-field";
@@ -629,10 +631,10 @@ export function UserDetailClient({
                     {cardHeading(<Users className="h-4 w-4" />, "Mentors & Supervision")}
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-3">
                       <div className="rounded-2xl bg-zinc-950 p-3.5 space-y-1 min-w-0">
-                        <span className={labelCls}>Faculty Advisor</span>
+                        <span className={labelCls}>Assigned Mentors</span>
                         <p className="text-sm font-medium text-zinc-100">
-                          {student?.faculty?.profile?.name ||
-                            "No Faculty Assigned"}
+                          {mentorNames(student) ||
+                            "No Mentor Assigned"}
                         </p>
                         {student?.faculty?.profile?.email && (
                           <p className="text-xs text-zinc-500 break-all">

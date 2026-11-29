@@ -10,6 +10,7 @@ import { DEPARTMENTS, departmentLabel } from "@/lib/constants";
 import { updateStudentDetails, updateUserDetails, resetUserPassword } from "@/server/actions/admin";
 import { Part, PasswordField, DeanOfField } from "./form-part";
 import { ParentFields } from "./parent-fields";
+import { MentorPicker, mentorIdsOf } from "./mentor-picker";
 import { PARENT_FIELDS } from "@/lib/students/parents";
 import { StudyFields } from "@/components/users/study-fields";
 
@@ -113,6 +114,7 @@ function EditForm({
   const customDept = initialDept.custom;
   const [studentType, setStudentType] = useState<string>(user.student?.studentType || "DAY_SCHOLAR");
   const [error, setError] = useState<string | null>(null);
+  const [mentorIds, setMentorIds] = useState<string[]>(() => mentorIdsOf(user.student));
   let part = 0;
   const next = () => ++part;
 
@@ -147,7 +149,7 @@ function EditForm({
           section: get("section"),
           studentType: get("studentType"),
           hostelType: get("studentType") === "HOSTELLER" ? get("hostelType") || null : null,
-          facultyId: get("facultyId") || null,
+          mentorIds,
           wardenId: get("wardenId") || null,
           roomNumber: get("roomNumber") || null,
           hostelBlock: get("hostelBlock") || null,
@@ -257,14 +259,7 @@ function EditForm({
           </Part>
 
           <Part no={next()} title="Approvals" hint="Who approves their passes">
-            <Select label="Faculty advisor" name="facultyId" defaultValue={user.student?.facultyId || ""}>
-              <option value="">-- None --</option>
-              {faculty.map((f: any) => (
-                <option key={f.id} value={f.id}>
-                  {f.profile?.name} ({f.department || "No Dept"})
-                </option>
-              ))}
-            </Select>
+            <MentorPicker faculty={faculty} value={mentorIds} onChange={setMentorIds} />
             {studentType === "HOSTELLER" && (
               <Select label="Warden" name="wardenId" defaultValue={user.student?.wardenId || ""}>
                 <option value="">-- None --</option>

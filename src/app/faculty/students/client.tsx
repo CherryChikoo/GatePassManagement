@@ -13,6 +13,7 @@ import { dt, PersonCell, RowActions, IconAction } from "@/components/ui/data-tab
 import { PagerBar } from "@/components/ui/pager-bar";
 import { logoutAction } from "@/server/actions/auth";
 import { updateStudentDetails } from "@/server/actions/admin";
+import { MentorPicker, mentorNames, mentorIdsOf } from "@/components/users/mentor-picker";
 import { batchCreatePermissions } from "@/server/actions/permissions";
 // Student/faculty pages load their data on hover/touch (intent), not on click
 import { IntentLink as Link } from "@/components/ui/intent-link";
@@ -53,6 +54,12 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
   const router = useRouter();
   const isReady = useStoreReady();
   const wardensData = useAppStore((s) => s.data.wardens);
+  // The HOD's department faculty (for choosing mentors)
+  const deptUsers = useAppStore((s) => s.data.allUsers);
+  const mentorOptions = (Array.isArray(deptUsers) ? deptUsers : [])
+    .filter((u: any) => u?.faculty?.id)
+    .map((u: any) => ({ id: u.faculty.id as string, department: u.faculty.department as string | null, profile: { name: u.name as string } }));
+  const [editMentorIds, setEditMentorIds] = useState<string[]>([]);
   const refreshStore = useAppStore((s) => s.refresh);
 
   const [search, setSearch] = useState("");
@@ -138,6 +145,7 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
 
   function handleOpenEdit(student: any) {
     setEditingStudent(student);
+    setEditMentorIds(mentorIdsOf(student));
     setEditType(student?.studentType || "DAY_SCHOLAR");
     setEditError(null);
   }
@@ -162,6 +170,8 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
         wardenId: (formData.get("wardenId") as string) || null,
         roomNumber: (formData.get("roomNumber") as string) || null,
         hostelBlock: (formData.get("hostelBlock") as string) || null,
+        // Only an HOD changes mentors
+        ...(user.role === "FACULTY_ADMIN" ? { mentorIds: editMentorIds } : {}),
       });
 
       if (res?.error) {
@@ -269,9 +279,9 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
           </span>
           <div className="space-y-1 text-[15px]">
             <p className="text-zinc-300 break-words">
-              <span className="text-zinc-400">Faculty: </span>
+              <span className="text-zinc-400">Assigned Mentors: </span>
               <span className="font-semibold text-zinc-100">
-                {s.faculty?.profile?.name || "Unassigned"}
+                {mentorNames(s) || "Unassigned"}
               </span>
             </p>
             {s.studentType === "HOSTELLER" && (
@@ -603,6 +613,13 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
                 </div>
               </div>
             </fieldset>
+
+            {user.role === "FACULTY_ADMIN" && (
+              <fieldset className="space-y-4 rounded-2xl border border-zinc-800 p-4">
+                <legend className="px-1.5 text-xs font-semibold uppercase tracking-wider text-orange-500">Mentors</legend>
+                <MentorPicker faculty={mentorOptions} value={editMentorIds} onChange={setEditMentorIds} />
+              </fieldset>
+            )}
 
             <fieldset className="space-y-4 rounded-2xl border border-zinc-800 p-4">
               <legend className="px-1.5 text-xs font-semibold uppercase tracking-wider text-orange-500">Hostel</legend>

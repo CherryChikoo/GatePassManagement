@@ -121,6 +121,13 @@ export const batchGrantSchema = z.object({
 // USER MANAGEMENT SCHEMAS
 // ──────────────────────────────────────────────────────────────
 
+/** Up to 5 mentors (Faculty ids), no repeats */
+export const MAX_MENTORS = 5;
+const mentorIdsField = z
+  .array(z.string().uuid())
+  .max(MAX_MENTORS, `A student can have at most ${MAX_MENTORS} mentors`)
+  .transform((a) => Array.from(new Set(a)));
+
 export const createUserSchema = z.object({
   name: z.string().min(2, "Name is required").max(100),
   email: z.string().trim().max(254).email("Invalid email"),
@@ -141,6 +148,8 @@ export const createUserSchema = z.object({
   roomNumber: z.string().trim().max(20).optional().or(z.literal("")),
   hostelBlock: z.string().trim().max(50).optional().or(z.literal("")),
   ...parentDetailFields,
+  /** Students: mentors (Faculty ids) */
+  mentorIds: mentorIdsField.optional(),
   // Faculty-specific
   designation: z.string().trim().max(100).optional().or(z.literal("")),
   // Warden-specific
@@ -175,6 +184,8 @@ export const adminStudentUpdateSchema = staffStudentUpdateSchema.extend({
   studentType: z.enum(["DAY_SCHOLAR", "HOSTELLER"]).optional(),
   hostelType: z.enum(["BOYS", "LADIES"]).optional().nullable().or(z.literal("")),
   facultyId: z.string().uuid().optional().nullable().or(z.literal("")),
+  /** Mentors (Faculty ids, 1 to 5; the first also stays in facultyId) */
+  mentorIds: mentorIdsField.optional(),
   wardenId: z.string().uuid().optional().nullable().or(z.literal("")),
 });
 

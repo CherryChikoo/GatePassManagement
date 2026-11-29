@@ -1,4 +1,6 @@
 "use client";
+
+import { mentorNames } from "@/components/users/mentor-picker";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { PassHistoryPanel } from "@/components/passes/pass-history-panel";
 import { oversightRoleMeta, type OversightRole } from "@/components/dashboard/oversight-role";
@@ -321,7 +323,7 @@ export function ExecutiveStudentsClient({ role, roleTitle }: Props) {
                       {/* Faculty Mentor */}
                       <td className={dt.td}>
                         <p className="text-xs font-medium text-zinc-300">
-                          {student.faculty?.profile?.name || "Unassigned"}
+                          {mentorNames(student) || "Unassigned"}
                         </p>
                         {student.warden?.profile?.name && (
                           <p className="text-[11px] text-zinc-500 mt-0.5">
@@ -413,8 +415,8 @@ export function ExecutiveStudentsClient({ role, roleTitle }: Props) {
                   ? `${selectedStudent.hostelBlock || "Block"} · Room ${selectedStudent.roomNumber || "N/A"}`
                   : "Day Scholar (Off-campus resident)"}
               </DetailItem>
-              <DetailItem label="Faculty Mentor / Advisor">
-                {selectedStudent.faculty?.profile?.name || "None assigned"}
+              <DetailItem label="Assigned Mentors">
+                {mentorNames(selectedStudent) || "None assigned"}
               </DetailItem>
               <DetailItem label="Assigned Hostel Warden">
                 {selectedStudent.warden?.profile?.name || "None assigned"}
