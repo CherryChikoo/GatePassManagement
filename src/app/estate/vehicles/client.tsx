@@ -232,7 +232,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
       </div>
 
       {(loadError && !kept.shown) || (kept.shown && "error" in kept.shown && !kept.stale) ? (
-        <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>
+        <Banner tone="error" keep>{t("Could not load. Please try again.")}</Banner>
       ) : null}
       {error && <Banner tone="error" onClose={() => setError(null)}>{registerMessage(t, error)}</Banner>}
 

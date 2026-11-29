@@ -519,7 +519,7 @@ export function WardenStudentsClient({ user }: Props) {
         {editingStudent && (
           <form onSubmit={handleSaveEdit} className="space-y-5">
             {editError && (
-              <div className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-red-300 text-sm flex items-center gap-2">
+              <div className="flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
                 <AlertTriangle className="h-4 w-4 flex-shrink-0" />
                 <span>{editError}</span>
               </div>
@@ -662,7 +662,7 @@ export function WardenStudentsClient({ user }: Props) {
       >
         <form onSubmit={handleBatchGrant} className="space-y-4">
           {batchError && (
-            <div className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-red-300 text-sm flex items-center gap-2">
+            <div className="flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
               <AlertTriangle className="h-4 w-4 flex-shrink-0" />
               <span>{batchError}</span>
             </div>

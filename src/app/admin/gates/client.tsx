@@ -189,7 +189,7 @@ export function GatesClient({ user, gates }: Props) {
           className="space-y-4"
         >
           {error && (
-            <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>
+            <Banner tone="error" keep>{error}</Banner>
           )}
           <Input name="name" label="Gate Name *" placeholder="e.g., Main Gate, Back Gate" defaultValue={editingGate?.name || ""} required id="gate-name" />
           <Input name="location" label="Location" placeholder="e.g., North Campus Entrance" defaultValue={editingGate?.location || ""} id="gate-location" />

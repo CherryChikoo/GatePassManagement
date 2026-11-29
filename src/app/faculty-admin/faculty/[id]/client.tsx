@@ -379,7 +379,7 @@ export function FacultyPassHistoryClient({ faculty, permissions, stats }: Props)
 
                   {/* Rejection */}
                   {pass.rejectionReason && (
-                    <div className="flex items-start gap-2 rounded-2xl border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300">
+                    <div className="flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
                       <XCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-400" />
                       <div className="min-w-0 break-words">
                         <span className="font-medium text-red-400">Rejection Reason: </span>

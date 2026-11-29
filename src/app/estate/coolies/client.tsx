@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui/banner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
@@ -268,9 +269,9 @@ export function CooliePaymentsView({ canPay, role, startUnverified }: { canPay: 
       </div>
 
       {((error && !kept.shown) || (kept.shown && "error" in kept.shown && !kept.stale)) && (
-        <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>
+        <Banner tone="error" keep>{t("Could not load. Please try again.")}</Banner>
       )}
-      {ok?.cut && <p className="rounded-2xl bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-700">{t("This day has very many entries; only the first ones are shown.")}</p>}
+      {ok?.cut && <Banner tone="warning" keep>{t("This day has very many entries; only the first ones are shown.")}</Banner>}
       {ok && !date && <p className="px-1 text-[13px] text-zinc-500">{t("All dates: the last 60 days, newest first (up to 300 entries).")}</p>}
 
       <div ref={listRef} className="relative scroll-mt-4 space-y-5 sm:space-y-6" aria-busy={kept.stale}>

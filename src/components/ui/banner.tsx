@@ -33,6 +33,7 @@ export function Banner({
   onClose,
   action,
   className,
+  keep = false,
 }: {
   tone?: Tone;
   children: React.ReactNode;
@@ -41,6 +42,8 @@ export function Banner({
   /** A button to act on it (keeps the banner until used) */
   action?: React.ReactNode;
   className?: string;
+  /** A note that must stay on screen (never leaves by itself) */
+  keep?: boolean;
 }) {
   const Icon = ICON[tone];
   // Once it has left by itself, the page forgets the message too (so the same message can show again)
@@ -62,6 +65,7 @@ export function Banner({
     <div
       ref={ref}
       role={tone === "error" ? "alert" : "status"}
+      data-keep={keep ? "" : undefined}
       className={cn(
         "flex items-center gap-3 rounded-2xl border bg-white py-2.5 pl-2.5 pr-2 shadow-[0_12px_28px_-20px_rgba(16,24,40,0.35)] animate-in fade-in-0 slide-in-from-top-1 duration-200",
         EDGE[tone],

@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui/banner";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell, BookOpen, CheckCircle2, ChevronRight, Clock, Eye, Truck, X } from "lucide-react";
@@ -109,7 +110,7 @@ function OfficeHome({ name }: { name: string }) {
         </div>
       )}
 
-      {error && !data && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>}
+      {error && !data && <Banner tone="error" keep>{t("Could not load. Please try again.")}</Banner>}
 
       <EstateBookGrid data={data} />
       <p className="px-1 text-[13px] text-zinc-500">{t("Counts show the last 60 days.")}</p>
@@ -186,7 +187,7 @@ export function EstateRegistersView() {
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5">
       <h1 className="text-2xl font-semibold tracking-tight text-zinc-100 sm:text-3xl">{t("Registers")}</h1>
-      {error && !data && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-base font-semibold text-red-600">{t("Could not load. Please try again.")}</p>}
+      {error && !data && <Banner tone="error" keep>{t("Could not load. Please try again.")}</Banner>}
       <EstateBookGrid data={data} />
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui/banner";
 import { useRef, useState } from "react";
 import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
@@ -109,8 +110,8 @@ export function BillsView({ role }: { role?: string }) {
         })}
       </div>
 
-      {error && !kept.shown && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>}
-      {kept.shown && "error" in kept.shown && !kept.stale && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>}
+      {error && !kept.shown && <Banner tone="error" keep>{t("Could not load. Please try again.")}</Banner>}
+      {kept.shown && "error" in kept.shown && !kept.stale && <Banner tone="error" keep>{t("Could not load. Please try again.")}</Banner>}
 
       <div ref={listRef} className="relative scroll-mt-4 space-y-5 sm:space-y-6" aria-busy={kept.stale}>
       {/* Refreshing: a small floating sign (it never pushes the list down) */}

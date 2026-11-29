@@ -188,7 +188,7 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
         </div>
 
         {dir.error && (
-          <div role="alert" className="mx-4 my-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+          <div role="alert" className="flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
             {dir.error}
           </div>
         )}

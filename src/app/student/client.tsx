@@ -446,7 +446,7 @@ function QrCodeView({
           {isHostelPass ? "Show to Your Hostel Warden" : isReturning ? "Scan When You Return" : "Scan at Campus Gate"}
         </h1>
         {returnDelay > 0 && (
-          <p role="status" data-keep className="mx-auto mt-3 max-w-md rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm font-medium text-amber-600">
+          <p role="status" data-keep className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-white px-4 py-3 text-sm font-semibold text-amber-800 shadow-[0_10px_24px_-18px_rgba(217,119,6,0.5)]">
             Delayed return — {formatDelay(returnDelay)} late. Your QR still works; show it at the gate.
           </p>
         )}
@@ -650,7 +650,7 @@ function PendingApprovalView({
       </div>
 
       {error && (
-        <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 p-4 flex items-start gap-3 text-red-400 text-sm">
+        <div role="alert" className="flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
           <AlertCircle className="h-5 w-5 flex-shrink-0" />
           <span>{error}</span>
         </div>
@@ -1074,7 +1074,7 @@ function PermissionFormView({
 
       {/* Expiry Alert Banner */}
       {showExpiryAlert && (
-        <div className="relative rounded-2xl border border-amber-500/20 bg-amber-500/10 p-4 sm:p-5 animate-fade-in">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-white px-4 py-3 text-sm font-semibold text-amber-800 shadow-[0_10px_24px_-18px_rgba(217,119,6,0.5)]">
           <button
             type="button"
             aria-label="Dismiss"
@@ -1095,7 +1095,7 @@ function PermissionFormView({
 
       {/* Error message */}
       {error && (
-        <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 p-4 flex items-start gap-3 text-red-400 text-sm">
+        <div role="alert" className="flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
           <AlertCircle className="h-5 w-5 flex-shrink-0" />
           <span>{error}</span>
         </div>
@@ -1126,7 +1126,7 @@ function PermissionFormView({
                 <MentorPicker mentors={mentors} value={mentorId} onChange={setChosenMentor} error={fieldErrors.mentorId} />
               )}
               {needsMentor && mentors.length === 0 && (
-                <p className="rounded-2xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+                <p className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-white px-4 py-3 text-sm font-semibold text-amber-800 shadow-[0_10px_24px_-18px_rgba(217,119,6,0.5)]">
                   No mentor is assigned to you yet, so this request goes straight to your HOD.
                 </p>
               )}
@@ -1160,7 +1160,7 @@ function PermissionFormView({
                   {fieldErrors.expectedExit && <p className="text-xs text-red-400">{fieldErrors.expectedExit}</p>}
                 </div>
                 {requestType === "ENTRY" && shortNotice && (
-                  <p role="status" className="flex items-start gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-300 sm:col-span-2">
+                  <p role="status" className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-white px-4 py-3 text-sm font-semibold text-amber-800 shadow-[0_10px_24px_-18px_rgba(217,119,6,0.5)]">
                     <Clock className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>Short notice — your mentor and HOD will see this was raised late</span>
                   </p>
