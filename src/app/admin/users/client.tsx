@@ -1,4 +1,5 @@
 "use client";
+import { Collapse } from "@/components/ui/collapse";
 import { Banner } from "@/components/ui/banner";
 import { actionErrorMessage } from "@/lib/deployment";
 
@@ -719,11 +720,11 @@ export function UserManagementClient({
                           u.email !== user.email && <div className="mt-2 flex justify-end">{renderAdminActions(u)}</div>
                         )}
 
-                        {isExpanded && (
-                          <div className="mt-3 rounded-2xl bg-zinc-950 p-4 animate-fade-in">
+                        <Collapse open={isExpanded}>
+                          <div className="mt-3 rounded-2xl bg-zinc-950 p-4">
                             {renderExpanded(u, role)}
                           </div>
-                        )}
+                        </Collapse>
                       </li>
                     );
                   })}
@@ -821,15 +822,18 @@ export function UserManagementClient({
                               </td>
                             </tr>
 
-                            {isExpanded && (
-                              <tr className="animate-fade-in">
-                                <td colSpan={role === "STUDENT" ? 4 : 5} className="px-0 pt-0 pb-3">
+                            {/* Always here: the details slide open and closed smoothly */}
+                            <tr aria-hidden={!isExpanded}>
+                                <td colSpan={role === "STUDENT" ? 4 : 5} className="p-0">
+                                  <Collapse open={isExpanded}>
+                                    <div className="pb-3">
                                   <div className="rounded-b-2xl bg-zinc-950/70 px-4 pb-5 pt-1 sm:px-5">
                                     {renderExpanded(u, role)}
                                   </div>
+                                    </div>
+                                  </Collapse>
                                 </td>
-                              </tr>
-                            )}
+                            </tr>
                           </React.Fragment>
                         );
                       })}

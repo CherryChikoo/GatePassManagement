@@ -1,4 +1,5 @@
 "use client";
+import { Collapse } from "@/components/ui/collapse";
 import { Banner } from "@/components/ui/banner";
 import { actionErrorMessage } from "@/lib/deployment";
 import { ResetPasswordButton } from "@/components/users/reset-password-button";
@@ -380,11 +381,11 @@ export function WardenStudentsClient({ user }: Props) {
                       </Badge>
                       <ChevronDown className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform duration-200 ${isExpanded ? "rotate-180 text-orange-400" : ""}`} />
                     </button>
-                    {isExpanded && (
-                      <div className="bg-zinc-950 px-4 pb-4 pt-1 animate-fade-in">
+                    <Collapse open={isExpanded}>
+                      <div className="bg-zinc-950 px-4 pb-4 pt-1">
                         {renderDetails(s)}
                       </div>
-                    )}
+                    </Collapse>
                   </li>
                 );
               })}
@@ -470,15 +471,18 @@ export function WardenStudentsClient({ user }: Props) {
                         </tr>
 
                         {/* Expanded details row */}
-                        {isExpanded && (
-                          <tr className="animate-fade-in">
-                            <td colSpan={4} className="px-0 pt-0 pb-3">
+                        {/* Always here: the details slide open and closed smoothly */}
+                        <tr aria-hidden={!isExpanded}>
+                            <td colSpan={4} className="p-0">
+                              <Collapse open={isExpanded}>
+                                <div className="pb-3">
                               <div className="rounded-b-2xl bg-zinc-950/70 px-4 pb-5 pt-1 sm:px-5">
                                 {renderDetails(s)}
                               </div>
+                                </div>
+                              </Collapse>
                             </td>
-                          </tr>
-                        )}
+                        </tr>
                       </React.Fragment>
                     );
                   })}
