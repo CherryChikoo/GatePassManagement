@@ -51,8 +51,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
   // A tapped finished vehicle opens its record right here
   const [openRecord, setOpenRecord] = useState<{ id: string; date: string } | null>(null);
   const t = useT();
-  const minuteNow = useMinuteClock(true);
-  const [secondNow, setSecondNow] = useState(() => Date.now());
+  const now = useMinuteClock(true);
   const [workingPage, setWorkingPage] = useState(1);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -69,14 +68,6 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
   // null = not chosen: Working now if any vehicle is working, else Finished
   const [tab, setTab] = useState<"working" | "finished" | null>(null);
   const view = tab ?? (!ok || ok.counts.working > 0 ? "working" : "finished");
-  // Live countdown: ticks every second while the Working now list is open and has vehicles
-  const ticking = view === "working" && !!ok && ok.working.length > 0;
-  useEffect(() => {
-    if (!ticking) return;
-    const id = setInterval(() => setSecondNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [ticking]);
-  const now = ticking ? Math.max(minuteNow, secondNow) : minuteNow;
   const workingRows = ok ? ok.working.slice((workingPage - 1) * WORKING_PAGE, workingPage * WORKING_PAGE) : [];
   const listRef = useRef<HTMLDivElement>(null);
   const goPage = (p: number) => {
@@ -181,7 +172,6 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
             const st = vehicleState(row.src, row.events, now);
             if (!st) return null;
             const busy = busyId === row.id;
-            const inBlock = (st.workMs % (BLOCK_MIN * 60_000)) / (BLOCK_MIN * 60_000);
             return (
               <article
                 key={row.id}
@@ -194,92 +184,65 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                     setOpenRecord({ id: row.id, date: row.src.entryDay });
                   }
                 }}
-                className="glass-card cursor-pointer space-y-4 rounded-3xl p-4 transition-transform duration-200 active:scale-[0.995] sm:p-5"
+                className="glass-card cursor-pointer rounded-3xl p-4 transition-transform duration-200 active:scale-[0.995] sm:px-5"
               >
-                {/* 1. Which vehicle: photo, name, where, since when — and its state */}
-                <div className="flex items-start gap-3 sm:gap-4">
-                  <VehicleThumb photo={row.photo} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="min-w-0 break-words text-lg font-semibold leading-snug text-zinc-100">{row.number ?? row.details ?? t("Vehicle")}</p>
-                      <StateChip st={st} />
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      {row.workArea && <span className="rounded-full bg-zinc-950 px-2.5 py-1 text-xs font-semibold text-zinc-300">{row.workArea}</span>}
-                      {row.number && row.details && <span className="rounded-full bg-zinc-950 px-2.5 py-1 text-xs font-semibold text-zinc-300">{row.details}</span>}
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700">
-                        <LogIn className="h-3.5 w-3.5" aria-hidden="true" /> {t("In at {time}", { time: clock(st.startedAt) })}
-                      </span>
+                {/* Vehicle · live timer · actions — one row on wide screens, stacked on phones */}
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] lg:items-center">
+                  {/* Which vehicle */}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <VehicleThumb photo={row.photo} small />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="min-w-0 truncate text-base font-semibold text-zinc-100">{row.number ?? row.details ?? t("Vehicle")}</p>
+                        <StateChip st={st} />
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {row.workArea && <span className="rounded-full bg-zinc-950 px-2.5 py-0.5 text-xs font-semibold text-zinc-300">{row.workArea}</span>}
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
+                          <LogIn className="h-3.5 w-3.5" aria-hidden="true" /> {clock(st.startedAt)}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* 2. The timer: time worked, this hour's progress, time left */}
-                <div className="rounded-2xl bg-zinc-950 px-4 py-3.5">
-                  <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-                    <div>
-                      <p className="text-xs font-medium text-zinc-500">{t("Worked")}</p>
-                      <p className="text-3xl font-light leading-tight tracking-tight tabular-nums text-zinc-100 sm:text-4xl">{tick(st.workMs)}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-semibold text-zinc-200">{st.paused ? t("Paused") : t("Hour {n}", { n: st.blocksDone + 1 })}</p>
-                      {st.paused ? (
-                        <p className="text-xs font-medium tabular-nums text-zinc-500">{t("Since {time}", { time: clock(st.pauses[st.pauses.length - 1].from) })}</p>
+                  {/* Live timer (only this part redraws every second) */}
+                  <LiveTimer src={row.src} events={row.events} />
+
+                  {/* Actions */}
+                  <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-col lg:items-stretch" onClick={(e) => e.stopPropagation()}>
+                    {st.missing.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setDialog({ kind: "hour", row, state: st })}
+                        className={`col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold lg:min-w-[170px] bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
+                      >
+                        <Camera className="h-4 w-4" aria-hidden="true" /> {t("Photo for hour {n}", { n: st.missing[0] })}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => quick(row, st.paused ? "resumeVehicle" : "pauseVehicle")}
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-zinc-800 bg-white px-4 text-sm font-semibold text-zinc-200 transition-colors hover:border-orange-500/40 hover:text-orange-600 disabled:opacity-60 lg:min-w-[170px]"
+                    >
+                      {busy ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : st.paused ? (
+                        <Play className="h-4 w-4 text-orange-500" aria-hidden="true" />
                       ) : (
-                        <p className="text-lg font-semibold tabular-nums text-orange-600">
-                          {tick(BLOCK_MIN * 60_000 - (st.workMs % (BLOCK_MIN * 60_000)))} <span className="text-xs font-medium text-zinc-500">{t("left")}</span>
-                        </p>
+                        <Pause className="h-4 w-4 text-orange-500" aria-hidden="true" />
                       )}
-                    </div>
+                      {st.paused ? t("Resume") : t("Pause")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || st.missing.length > 0}
+                      onClick={() => setDialog({ kind: "finish", row, state: st })}
+                      className={`inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 lg:min-w-[170px] bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> {t("Finish work")}
+                    </button>
                   </div>
-                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuenow={Math.round(inBlock * 100)} aria-valuemin={0} aria-valuemax={100}>
-                    <div
-                      className={cn("h-full rounded-full transition-[width] duration-700", st.paused ? "bg-amber-500" : "bg-gradient-to-r from-[#ff6a55] to-[#d23420]")}
-                      style={{ width: `${Math.max(2, Math.round(inBlock * 100))}%` }}
-                    />
-                  </div>
-                  {st.pausedMs > 0 && <p className="mt-2 text-xs font-medium text-zinc-500">{t("Paused in total: {time}", { time: dur(t, st.pausedMs) })}</p>}
-                </div>
-
-                {/* 3. An hour photo is due: the one thing to do first */}
-                {st.missing.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDialog({ kind: "hour", row, state: st });
-                    }}
-                    className={`flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
-                  >
-                    <Camera className="h-5 w-5" aria-hidden="true" /> {t("Take the photo for hour {n}", { n: st.missing[0] })}
-                  </button>
-                )}
-
-                {/* 4. Actions: Pause / Resume and Finish work, equal and side by side */}
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => quick(row, st.paused ? "resumeVehicle" : "pauseVehicle")}
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-zinc-800 bg-white px-5 text-sm font-semibold text-zinc-200 transition-colors hover:border-orange-500/40 hover:text-orange-600 disabled:opacity-60 sm:min-w-[150px]"
-                  >
-                    {busy ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    ) : st.paused ? (
-                      <Play className="h-4 w-4 text-orange-500" aria-hidden="true" />
-                    ) : (
-                      <Pause className="h-4 w-4 text-orange-500" aria-hidden="true" />
-                    )}
-                    {st.paused ? t("Resume") : t("Pause")}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || st.missing.length > 0}
-                    onClick={() => setDialog({ kind: "finish", row, state: st })}
-                    className={`inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[170px] bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
-                  >
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> {t("Finish work")}
-                  </button>
                 </div>
               </article>
             );
@@ -376,13 +339,49 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
   );
 }
 
-function VehicleThumb({ photo }: { photo: string | null }) {
+function VehicleThumb({ photo, small = false }: { photo: string | null; small?: boolean }) {
+  const size = small ? "h-14 w-14" : "h-16 w-16 sm:h-20 sm:w-20";
   return photo ? (
-    <StoredPhoto path={photo} className="h-16 w-16 shrink-0 rounded-2xl border border-zinc-800 object-cover sm:h-20 sm:w-20" alt="" />
+    <StoredPhoto path={photo} className={cn(size, "shrink-0 rounded-2xl border border-zinc-800 object-cover")} alt="" />
   ) : (
-    <span className="icon-tile flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl sm:h-20 sm:w-20">
-      <Truck className="h-7 w-7" aria-hidden="true" />
+    <span className={cn(size, "icon-tile flex shrink-0 items-center justify-center rounded-2xl")}>
+      <Truck className={small ? "h-6 w-6" : "h-7 w-7"} aria-hidden="true" />
     </span>
+  );
+}
+
+/** The working timer: time worked and this hour's time left, ticking every second (only this redraws) */
+function LiveTimer({ src, events }: { src: VehicleRow["src"]; events: VehicleRow["events"] }) {
+  const t = useT();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const st = vehicleState(src, events, now);
+  if (!st) return null;
+  const block = BLOCK_MIN * 60_000;
+  const inBlock = (st.workMs % block) / block;
+  return (
+    <div className="rounded-2xl bg-zinc-950 px-4 py-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-2xl font-light tracking-tight tabular-nums text-zinc-100">{tick(st.workMs)}</p>
+        {st.paused ? (
+          <p className="text-sm font-semibold text-amber-700">{t("Paused")} · {clock(st.pauses[st.pauses.length - 1].from)}</p>
+        ) : (
+          <p className="text-sm font-semibold tabular-nums text-zinc-300">
+            {t("Hour {n}", { n: st.blocksDone + 1 })} · <span className="text-orange-600">{tick(block - (st.workMs % block))}</span> <span className="text-xs font-medium text-zinc-500">{t("left")}</span>
+          </p>
+        )}
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuenow={Math.round(inBlock * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <div
+          className={cn("h-full rounded-full transition-[width] duration-700", st.paused ? "bg-amber-500" : "bg-gradient-to-r from-[#ff6a55] to-[#d23420]")}
+          style={{ width: `${Math.max(2, Math.round(inBlock * 100))}%` }}
+        />
+      </div>
+      {st.pausedMs >= 60_000 && <p className="mt-1.5 text-xs font-medium text-zinc-500">{t("Paused in total: {time}", { time: dur(t, st.pausedMs) })}</p>}
+    </div>
   );
 }
 
