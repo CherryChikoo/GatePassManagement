@@ -85,104 +85,95 @@ export function MentorRequestCard({
   const s = item.student;
   const { label, Icon } = kindOf(item);
   return (
-    <Card className="relative overflow-hidden border-orange-500/20">
-      <span className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-[#ff6a55] to-[#d23420]" aria-hidden="true" />
-      <div className={cn("space-y-4 pl-6 pr-4 sm:pr-6", compact ? "py-4" : "py-5")}>
-        <div className="flex flex-wrap items-start gap-3">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#fff6f3] to-[#ffefe9] text-base font-bold text-[#b4412c] ring-1 ring-orange-500/20">
-            {initials(s.name) || "?"}
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h3 className="break-words text-lg font-semibold leading-tight text-zinc-100">{s.name}</h3>
-              <span className={dt.chip}>{s.roll}</span>
+    <Card className={cn("overflow-hidden transition-colors", informed && "border-orange-500/40")}>
+      <div className={cn("flex flex-col gap-3 px-4 lg:flex-row lg:items-center lg:gap-5 lg:px-5", compact ? "py-3" : "py-3.5")}>
+        {/* Who */}
+        <div className="flex min-w-0 items-center gap-3 lg:w-[30%] lg:shrink-0">
+          <span className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-semibold tracking-wide">{initials(s.name) || "?"}</span>
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-[15px] font-semibold text-zinc-100">{s.name}</span>
+              <span className={cn(dt.chip, "shrink-0")}>{s.roll}</span>
             </div>
-            <p className="mt-1 text-sm font-medium text-zinc-400">
+            <p className="mt-0.5 truncate text-xs font-medium text-zinc-400">
               {[studentLine(item), s.studentType === "HOSTELLER" ? "Hosteller" : "Day scholar"].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-500/30 bg-white px-3 py-1 text-sm font-bold text-[#b4412c]">
-              <Icon className="h-4 w-4" aria-hidden="true" />
+        </div>
+
+        {/* What, when, why, and the parents to call */}
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/10 px-2.5 py-0.5 text-xs font-bold text-[#b4412c]">
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               {label}
+            </span>
+            <span className="inline-flex items-center gap-1 text-sm font-semibold text-zinc-100">
+              <CalendarDays className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+              {whenText(item)}
             </span>
             {item.shortNotice && <ShortNoticeTag />}
           </div>
-        </div>
-
-        <div className="grid gap-2 sm:grid-cols-2">
-          <div className="flex items-start gap-2 rounded-2xl bg-orange-500/[0.06] px-3 py-2.5">
-            <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#b4412c]" aria-hidden="true" />
-            <span className="text-[15px] font-semibold text-zinc-100">{whenText(item)}</span>
-          </div>
-          {item.destination && (
-            <div className="flex items-start gap-2 rounded-2xl bg-orange-500/[0.06] px-3 py-2.5">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#b4412c]" aria-hidden="true" />
-              <span className="break-words text-[15px] font-semibold text-zinc-100">{item.destination}</span>
-            </div>
-          )}
-        </div>
-        <p className="break-words text-[15px] leading-relaxed text-zinc-300">
-          <span className="font-bold text-zinc-100">Purpose: </span>
-          {item.purpose}
-        </p>
-
-        <div>
-          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#b4412c]">Call the parents</p>
-          {s.parents.length === 0 ? (
-            <p className="text-sm font-medium text-zinc-400">No parent phone number on file.</p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {s.parents.map((p, i) => (
+          <p className="truncate text-sm text-zinc-300" title={[item.purpose, item.destination].filter(Boolean).join(" · ")}>
+            <span className="font-semibold text-zinc-100">{item.purpose}</span>
+            {item.destination && (
+              <span className="text-zinc-400">
+                {" · "}
+                <MapPin className="mb-0.5 inline h-3 w-3" aria-hidden="true" /> {item.destination}
+              </span>
+            )}
+          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {s.parents.length === 0 ? (
+              <span className="text-xs font-medium text-zinc-500">No parent phone number</span>
+            ) : (
+              s.parents.map((p, i) => (
                 <a
                   key={`${p.phone}-${i}`}
                   href={`tel:${p.phone}`}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-orange-500/30 bg-white px-4 text-sm font-semibold text-zinc-100 shadow-[inset_0_1px_0_#ffffff,0_6px_16px_-12px_rgba(207,62,37,0.45)] transition-colors hover:border-orange-500/50 hover:bg-orange-500/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+                  title={p.name ? `${p.label} · ${p.name}` : p.label}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-orange-500/30 bg-white px-3 text-xs font-semibold text-zinc-100 transition-colors hover:bg-orange-500/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                 >
-                  <Phone className="h-4 w-4 text-[#d23420]" aria-hidden="true" />
-                  <span className="min-w-0">
-                    <span className="text-zinc-400">{p.name ? `${p.label} · ${p.name}` : p.label}</span> <span className="tabular-nums">{p.phone}</span>
-                  </span>
+                  <Phone className="h-3.5 w-3.5 text-[#d23420]" aria-hidden="true" />
+                  {p.label}
+                  <span className="tabular-nums text-zinc-400">{p.phone}</span>
                 </a>
-              ))}
-            </div>
-          )}
+              ))
+            )}
+          </div>
         </div>
 
-        {item.hodName && <p className="text-sm font-medium text-zinc-400">Goes next to {item.hodName} (HOD)</p>}
-
-        <div className="space-y-3 border-t border-zinc-800/80 pt-4">
-          <label
+        {/* Decide: parents informed, then Approve; or Reject */}
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-3 lg:border-0 lg:pt-0">
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={informed}
+            disabled={busy}
+            onClick={() => setInformed((v) => !v)}
             className={cn(
-              "flex min-h-12 cursor-pointer select-none items-center gap-3 rounded-2xl border px-3.5 py-2 transition-colors",
-              informed ? "border-orange-500/50 bg-orange-500/[0.08]" : "border-zinc-800 bg-white hover:border-orange-500/30"
+              "inline-flex h-10 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors disabled:opacity-60",
+              informed ? "border-orange-500/50 bg-orange-500/10 text-[#b4412c]" : "border-zinc-700 bg-white text-zinc-300 hover:border-orange-500/40"
             )}
           >
-            <input
-              type="checkbox"
-              checked={informed}
-              onChange={(e) => setInformed(e.target.checked)}
-              disabled={busy}
-              className="h-6 w-6 shrink-0 cursor-pointer accent-[#d23420]"
-            />
-            <span className="text-[15px] font-semibold text-zinc-100">I have informed the parents</span>
-          </label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button size="lg" className="flex-1" disabled={!informed || busy} onClick={() => onApprove(item)}>
-              <CheckCircle2 className="h-5 w-5" />
-              Approve
-            </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              className="flex-1 border-red-500/30 text-red-600 hover:border-red-500/50 hover:bg-red-500/10"
-              disabled={busy}
-              onClick={() => onReject(item)}
-            >
-              <XCircle className="h-5 w-5" />
-              Reject
-            </Button>
-          </div>
+            <span className={cn("flex h-5 w-5 items-center justify-center rounded-md border-2", informed ? "border-[#d23420] bg-[#d23420] text-white" : "border-zinc-600")}>
+              {informed && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+            </span>
+            Parents informed
+          </button>
+          <Button className="h-10 px-4" disabled={!informed || busy} onClick={() => onApprove(item)}>
+            <CheckCircle2 className="h-4 w-4" />
+            Approve
+          </Button>
+          <Button
+            variant="outline"
+            className="h-10 border-red-500/30 px-3.5 text-red-600 hover:border-red-500/50 hover:bg-red-500/10"
+            disabled={busy}
+            onClick={() => onReject(item)}
+          >
+            <XCircle className="h-4 w-4" />
+            Reject
+          </Button>
         </div>
       </div>
     </Card>
@@ -330,9 +321,16 @@ export function MentorRequestsList({
         </Banner>
       )}
       {!data && !loadError && (
-        <div className="space-y-3" aria-busy="true">
-          {[0, 1].map((i) => (
-            <div key={i} className="h-56 animate-pulse rounded-3xl border border-zinc-800/80 bg-zinc-900" />
+        // Still placeholders the size of the real rows (no pulsing, nothing jumps when the rows arrive)
+        <div className="space-y-2.5" aria-busy="true">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex h-[88px] items-center gap-3 rounded-3xl border border-zinc-800/80 bg-white px-4 lg:px-5">
+              <span className="h-10 w-10 shrink-0 rounded-xl bg-zinc-950" />
+              <span className="flex-1 space-y-2">
+                <span className="block h-3.5 w-1/3 rounded-full bg-zinc-950" />
+                <span className="block h-3 w-1/2 rounded-full bg-zinc-950" />
+              </span>
+            </div>
           ))}
         </div>
       )}
@@ -358,7 +356,7 @@ export function MentorRequestsList({
         </Card>
       )}
       {data && items.length > 0 && tab === "PENDING" && (
-        <div className={cn("grid gap-3 sm:gap-4", !compact && items.length > 1 && "xl:grid-cols-2")}>
+        <div className="space-y-2.5">
           {items.map((it) => (
             <MentorRequestCard
               key={it.id}
