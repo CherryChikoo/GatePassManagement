@@ -313,7 +313,11 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
       {ok && <PagerBar page={page} pageSize={PAGE_SIZE} total={shown.length} onPageChange={goPage} itemLabel={t("coolies")} />}
       </div>
       <p className="px-1 text-xs text-zinc-500">
-        {canPay ? t("Tick coolies to mark them Out or paid.") : canOut ? t("Tick coolies to mark them Out. The Civil Engineer marks them paid.") : t("The Civil Engineer marks coolies paid in the record.")}
+        {canPay
+          ? t("Tick coolies to mark them Out or paid.")
+          : canOut && shown.some(act)
+            ? t("Tick coolies to mark them Out. The Civil Engineer marks them paid.")
+            : t("The Civil Engineer marks coolies paid in the record.")}
       </p>
 
       {notice && (

@@ -264,7 +264,7 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
                     setTestState("sending");
                     void push.test().finally(() => setTestState("sent"));
                   }}
-                  className="flex h-9 w-full items-center justify-center gap-2 rounded-full border border-orange-500/25 bg-orange-500/5 text-xs font-semibold text-orange-600 transition-colors hover:bg-orange-500/10 disabled:opacity-70"
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-orange-500/25 bg-orange-500/5 text-xs font-semibold text-orange-600 transition-colors hover:bg-orange-500/10 disabled:opacity-70"
                 >
                   {testState === "sending" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                   {testState === "idle" ? t("Send a test notification") : testState === "sending" ? t("Arrives in 5 seconds…") : t("Test sent")}
