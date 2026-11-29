@@ -1529,7 +1529,7 @@ export async function markBillPaid(entryId: string, input: { amount: unknown; da
   if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
   if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
   const amount = Number(typeof input?.amount === "string" ? input.amount.replace(/[,\s₹]/g, "") : input?.amount);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) return { error: "Amount: enter a valid amount" };
+  if (!Number.isInteger(amount) || amount <= 0 || amount > 1_000_000_000) return { error: "Amount: enter a valid amount" };
   const date = typeof input?.date === "string" ? input.date.trim() : "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { error: "Date: enter a valid date" };
   if (date > istDateString()) return { error: "Date cannot be in the future" };
@@ -1723,7 +1723,7 @@ export async function finishVehicleWork(entryId: string, photo: unknown, remark:
 export async function markVehiclePaid(entryId: string, input: { amount: unknown; mode: unknown; date: unknown; remark?: unknown }, clientToken: string) {
   const user = await requireRole("CIVIL_ENGINEER", "ADMIN");
   const amount = Number(typeof input?.amount === "string" ? input.amount.replace(/[,\s₹]/g, "") : input?.amount);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) return { error: "Amount: enter a valid amount" };
+  if (!Number.isInteger(amount) || amount <= 0 || amount > 1_000_000_000) return { error: "Amount: enter a valid amount" };
   const date = typeof input?.date === "string" ? input.date.trim() : "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { error: "Date: enter a valid date" };
   if (date > istDateString()) return { error: "Date cannot be in the future" };
@@ -2687,6 +2687,8 @@ export async function markCooliesPaid(entryId: string, indexes: unknown, input: 
 
 export type CoolieDayRow = {
   entryId: string;
+  /** The entry's day (YYYY-MM-DD, IST) */
+  date: string;
   book: string;
   index: number;
   no: string | null;
@@ -2695,6 +2697,8 @@ export type CoolieDayRow = {
   contractor: string | null;
   inTime: string | null;
   outTime: string | null;
+  /** The entry is not closed (Out / In / Final Out still possible) */
+  open: boolean;
   /** Left for the day (Final Out): cannot be marked In again */
   final: boolean;
   /** Earlier trips of the day (came back in): in / out times */
@@ -2704,6 +2708,7 @@ export type CoolieDayRow = {
 export type CoolieDay =
   | {
       success: true;
+      /** The day, or "" for all dates (the last 60 days) */
       date: string;
       /** Per book: coolies that day and how many are paid */
       books: Record<string, { total: number; paid: number }>;
@@ -2714,6 +2719,8 @@ export type CoolieDay =
   | { error: string };
 
 const COOLIE_DAY_ENTRIES = 300;
+/** "All dates": how far back the Coolie payments list reaches */
+const COOLIE_ALL_DAYS = 60;
 
 /**
  * "Coolie payments" screen: every coolie of one day (both books) with paid or
@@ -2722,10 +2729,15 @@ const COOLIE_DAY_ENTRIES = 300;
 export async function getCoolieDay(dateParam?: string): Promise<CoolieDay> {
   const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
   const books = COOLIE_BOOKS.filter((k) => checkerBooks(user.role).includes(k));
-  const { start, end, dateStr } = istDayRangeFromParam(dateParam);
+  // "" = all dates: the last 60 days, newest first
+  const all = dateParam === "";
+  const day = istDayRangeFromParam(all ? undefined : dateParam);
+  const start = all ? new Date(day.start.getTime() - (COOLIE_ALL_DAYS - 1) * 86_400_000) : day.start;
+  const end = day.end;
+  const dateStr = all ? "" : day.dateStr;
   const rows = await prisma.registerEntry.findMany({
     where: { register: { in: books }, kind: "ORIGINAL", entryDate: { gte: start, lt: end } },
-    orderBy: { createdAt: "asc" },
+    orderBy: all ? [{ entryDate: "desc" }, { createdAt: "desc" }] : { createdAt: "asc" },
     take: COOLIE_DAY_ENTRIES + 1,
     select: {
       id: true,
@@ -2744,6 +2756,7 @@ export async function getCoolieDay(dateParam?: string): Promise<CoolieDay> {
     const current = effectiveData(def, (r.data ?? {}) as RegisterData, r.supplements);
     const payments = coolieSupplementPayments(r.supplements);
     const workers = Array.isArray(current.workers) ? (current.workers as Record<string, unknown>[]) : [];
+    const open = !!pendingActions(def, current).next;
     const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
     workers.forEach((w, i) => {
       const p = payments.get(i);
@@ -2751,6 +2764,7 @@ export async function getCoolieDay(dateParam?: string): Promise<CoolieDay> {
       if (p) summary[r.register].paid++;
       out.push({
         entryId: r.id,
+        date: istDateString(r.entryDate),
         book: r.register,
         index: i,
         no: w.no === undefined || w.no === null || w.no === "" ? null : String(w.no),
@@ -2759,6 +2773,7 @@ export async function getCoolieDay(dateParam?: string): Promise<CoolieDay> {
         contractor: text(current.contractorName),
         inTime: text(w.inTime),
         outTime: text(w.outTime),
+        open,
         final: w.final === true,
         trips: (Array.isArray(w.trips) ? (w.trips as Record<string, unknown>[]) : []).map((x) => ({ in: text(x?.in), out: text(x?.out) })),
         paid: p ? { amount: p.amount, mode: p.mode, by: p.by, at: p.at } : null,
@@ -2766,4 +2781,37 @@ export async function getCoolieDay(dateParam?: string): Promise<CoolieDay> {
     });
   }
   return { success: true, date: dateStr, books: summary, rows: out, cut };
+}
+
+export type CoolieReminders = { success: true; unpaid: number; unverified: number; /** The book with most unverified entries */ unverifiedBook: string | null } | { error: string };
+
+/**
+ * Reminders for earlier days (before today, within the last 60 days): coolies not
+ * paid yet (Civil Engineer / Admin) and coolie entries not verified. Two cheap reads.
+ */
+export async function getCoolieReminders(): Promise<CoolieReminders> {
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
+  const books = COOLIE_BOOKS.filter((k) => checkerBooks(user.role).includes(k));
+  const today = istDateToInstant(istDateString());
+  const since = new Date(today.getTime() - (COOLIE_ALL_DAYS - 1) * 86_400_000);
+  const earlier = { register: { in: books }, kind: "ORIGINAL", entryDate: { gte: since, lt: today } };
+  const canPay = user.role === "CIVIL_ENGINEER" || user.role === "ADMIN";
+  const [unverified, entries] = await Promise.all([
+    prisma.registerEntry.groupBy({ by: ["register"], where: { ...earlier, supplements: { none: { kind: "VERIFICATION" } } }, _count: { _all: true } }),
+    canPay
+      ? prisma.registerEntry.findMany({
+          where: earlier,
+          take: COOLIE_DAY_ENTRIES,
+          orderBy: { entryDate: "desc" },
+          select: { data: true, _count: { select: { supplements: { where: { kind: PAYMENT_KIND } } } } },
+        })
+      : Promise.resolve([]),
+  ]);
+  let unpaid = 0;
+  for (const e of entries) {
+    const w = (e.data as Record<string, unknown> | null)?.workers;
+    unpaid += Math.max(0, (Array.isArray(w) ? w.length : 0) - e._count.supplements);
+  }
+  const top = [...unverified].sort((a, b) => b._count._all - a._count._all)[0];
+  return { success: true, unpaid, unverified: unverified.reduce((n, g) => n + g._count._all, 0), unverifiedBook: top?.register ?? null };
 }
