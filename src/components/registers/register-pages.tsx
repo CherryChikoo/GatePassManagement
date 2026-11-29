@@ -337,7 +337,7 @@ export function RegistersHub({
         const rows = list.filter((r) => (group.title === OTHER_GROUP ? !known.has(r.key) : group.keys.includes(r.key)));
         if (rows.length === 0) return null;
         return (
-      <section key={group.title} className="space-y-2.5 [content-visibility:auto] [contain-intrinsic-size:auto_420px]">
+      <section key={group.title} className="space-y-2.5">
         {only ? null : isSecurity ? (
           <h2 className={cn("flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wide", (GROUP_TONE[group.title] ?? OTHER_TONE).text)}>
             <span className={cn("h-2.5 w-2.5 rounded-full", (GROUP_TONE[group.title] ?? OTHER_TONE).dot)} aria-hidden="true" />
