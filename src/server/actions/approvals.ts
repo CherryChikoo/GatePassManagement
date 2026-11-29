@@ -4,10 +4,10 @@ import { exitQrExpiresAt } from "@/lib/passes/return-scan";
 import type { ApproverType, Prisma } from "@prisma/client";
 import { notifyApprovers, notifyLive, notifyPassHolder } from "@/lib/realtime/notify";
 import { prisma } from "@/lib/db/prisma";
-import { avatarUrlFor, requireRole, type AuthUser } from "@/lib/auth/helpers";
+import { avatarUrlFor, requireRole } from "@/lib/auth/helpers";
 import { generateQrToken } from "@/lib/qr/token";
 import { revalidatePath } from "next/cache";
-import { getDepartmentVariants } from "@/lib/constants";
+import { getApprovableScope } from "@/server/approvable-scope";
 import { APPROVAL_EXPIRY_MINUTES, batchApprovalSchema } from "@/lib/validation/schemas";
 import { istDayRange, istStartOfDay } from "@/lib/time/ist";
 import { hodCanDecide, isMentorUnavailable, MENTOR_AVAILABILITY_SELECT, MENTOR_UNAVAILABLE_WHERE } from "@/lib/permissions/mentor";
@@ -17,76 +17,6 @@ import type { MentorRequestItem, MentorRequestsPage } from "@/lib/permissions/me
 // and a copy kept by one is not cleared by a change made on another (a saved
 // record would vanish and come back on reload). The queries take milliseconds.
 function invalidateApprovalsCache() {}
-
-/**
- * Builds the Prisma filter for PENDING permissions the given approver may act on.
- * Returns null when the user has no approver record.
- */
-async function getApprovableScope(user: AuthUser): Promise<{
-  where: Prisma.PermissionWhereInput;
-  facultyRecordId: string | null;
-  wardenRecordId: string | null;
-} | null> {
-  // Approvers: HOD (department students + department faculty), Warden (own
-  // hostellers), Dean (faculty / HOD passes). Faculty and the Director do not approve.
-  switch (user.role) {
-    case "WARDEN": {
-      const warden = await prisma.warden.findUnique({ where: { profileId: user.profileId }, select: { id: true } });
-      if (!warden) return null;
-      return {
-        where: { approverType: "WARDEN", approverId: warden.id },
-        facultyRecordId: null,
-        wardenRecordId: warden.id,
-      };
-    }
-    case "FACULTY_ADMIN": {
-      const hod = await prisma.faculty.findUnique({
-        where: { profileId: user.profileId },
-        select: { id: true, department: true },
-      });
-      if (!hod) return null;
-      const variants = getDepartmentVariants(hod.department);
-      return {
-        where: {
-          approverType: "FACULTY_ADMIN",
-          // An HOD never approves their own pass
-          AND: [{ OR: [{ facultyId: null }, { facultyId: { not: hod.id } }] }],
-          OR: [
-            { approverId: { in: [user.profileId, hod.id] } },
-            ...(variants.length > 0
-              ? [
-                  { student: { department: { in: variants } } },
-                  { faculty: { department: { in: variants } } },
-                ]
-              : []),
-          ],
-        },
-        facultyRecordId: hod.id,
-        wardenRecordId: null,
-      };
-    }
-    case "DEAN": {
-      const faculty = await prisma.faculty.findUnique({ where: { profileId: user.profileId }, select: { id: true } });
-      if (!faculty) return null;
-      // The Dean acts on faculty / HOD passes routed to the Dean, and on passes
-      // where the faculty member asked for BOTH HOD and Dean (never students,
-      // never their own). Legacy passes routed to the Director are handled here too.
-      return {
-        where: {
-          facultyId: { not: null },
-          AND: [
-            { facultyId: { not: faculty.id } },
-            { OR: [{ approverType: { in: ["DEAN", "DIRECTOR"] } }, { approvalMode: "BOTH" }] },
-          ],
-        },
-        facultyRecordId: faculty.id,
-        wardenRecordId: null,
-      };
-    }
-    default:
-      return null;
-  }
-}
 
 function clampExpiryMinutes(value: unknown): number {
   const n = typeof value === "number" ? value : Number(value);
