@@ -27,23 +27,25 @@ export const dt = {
   wrap: "overflow-x-auto p-2",
   table: "w-full min-w-[640px] border-separate border-spacing-0 text-sm",
   /** Header band; the transparent bottom border leaves a small gap before the first row */
-  th: "bg-zinc-950 [.security-text_&]:bg-clip-padding [.security-text_&]:border-b-[6px] [.security-text_&]:border-b-transparent px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 whitespace-nowrap first:rounded-l-2xl last:rounded-r-2xl first:pl-4 last:pr-4",
+  /** Header band: a soft coral tint with coral-red labels (the portal accent) */
+  th: "bg-gradient-to-b from-[#fff6f3] to-[#ffefe9] [.security-text_&]:bg-clip-padding [.security-text_&]:border-b-[6px] [.security-text_&]:border-b-transparent px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#b4412c] whitespace-nowrap first:rounded-l-2xl last:rounded-r-2xl text-left first:pl-5 last:pr-5",
   thRight:
-    "bg-zinc-950 [.security-text_&]:bg-clip-padding [.security-text_&]:border-b-[6px] [.security-text_&]:border-b-transparent px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 whitespace-nowrap first:rounded-l-2xl last:rounded-r-2xl",
+    "bg-gradient-to-b from-[#fff6f3] to-[#ffefe9] [.security-text_&]:bg-clip-padding [.security-text_&]:border-b-[6px] [.security-text_&]:border-b-transparent px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#b4412c] whitespace-nowrap first:rounded-l-2xl last:rounded-r-2xl text-right first:pl-5 last:pr-5",
   tr: "group transition-colors",
   trClickable: "group cursor-pointer transition-colors",
   /** Cells carry the row hover (rounded ends) and the hairline between rows */
-  td: "px-4 py-3.5 align-middle border-b border-zinc-800/60 group-last:border-b-0 group-hover:bg-zinc-950/70 first:rounded-l-2xl last:rounded-r-2xl text-zinc-300",
+  /** White rows, hairline between them, a faint coral wash on hover */
+  td: "px-4 py-4 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-zinc-300",
   tdMuted:
-    "px-4 py-3.5 align-middle border-b border-zinc-800/60 group-last:border-b-0 group-hover:bg-zinc-950/70 first:rounded-l-2xl last:rounded-r-2xl text-zinc-500 text-xs",
+    "px-4 py-4 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-zinc-500 text-xs",
   tdActions:
-    "px-4 py-3.5 align-middle border-b border-zinc-800/60 group-last:border-b-0 group-hover:bg-zinc-950/70 first:rounded-l-2xl last:rounded-r-2xl text-right whitespace-nowrap",
+    "px-4 py-4 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-right whitespace-nowrap",
   /** Small neutral chip, e.g. roll number / employee ID / department code */
-  chip: "inline-flex items-center rounded-full border border-zinc-800 bg-zinc-950 px-2 py-0.5 font-mono text-[11px] text-zinc-400",
+  chip: "inline-flex items-center rounded-lg border border-zinc-800 bg-white px-2.5 py-1 font-mono text-[12px] font-medium text-zinc-400 shadow-[0_1px_2px_rgba(16,24,40,0.04)]",
   /** Mobile stacked rows (same data, below the table breakpoint) */
   // Lines between rows; on Security each row is its own card on a grey tray (.dt-cards in globals.css)
   mobileList: "dt-cards divide-y divide-zinc-800/70",
-  mobileRow: "flex items-start gap-3 px-4 py-3.5 hover:bg-zinc-950/70 transition-colors",
+  mobileRow: "flex items-start gap-3 px-4 py-4 hover:bg-[#fff8f6] transition-colors",
 };
 
 /** Avatar initials + name + optional chip + secondary line. */
@@ -68,15 +70,15 @@ export function PersonCell({
       .join("") || "?";
   return (
     <div className={cn("flex items-center gap-3 min-w-0", className)}>
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-[13px] font-semibold text-orange-400">
+      <span className="icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[13px] font-semibold tracking-wide">
         {initials}
       </span>
       <div className="min-w-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="truncate font-medium text-zinc-100">{name}</span>
+          <span className="truncate text-[15px] font-semibold text-zinc-100">{name}</span>
           {chip}
         </div>
-        {sub && <div className="mt-0.5 truncate text-xs text-zinc-500">{sub}</div>}
+        {sub && <div className="mt-0.5 truncate text-[13px] text-zinc-500">{sub}</div>}
       </div>
     </div>
   );
@@ -85,17 +87,17 @@ export function PersonCell({
 /** Right-aligned group of IconActions. */
 export function RowActions({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("inline-flex items-center justify-end gap-1", className)} onClick={(e) => e.stopPropagation()}>
+    <div className={cn("inline-flex items-center justify-end gap-1.5", className)} onClick={(e) => e.stopPropagation()}>
       {children}
     </div>
   );
 }
 
 const TONES = {
-  neutral: "text-zinc-500 hover:bg-zinc-950 hover:text-zinc-100 hover:border-zinc-800",
-  coral: "text-orange-400 hover:bg-orange-500/10 hover:border-orange-500/20",
-  success: "text-emerald-400 hover:bg-emerald-500/10 hover:border-emerald-500/20",
-  danger: "text-red-400 hover:bg-red-500/10 hover:border-red-500/20",
+  neutral: "text-zinc-400 hover:border-zinc-700 hover:text-zinc-100",
+  coral: "text-orange-600 hover:border-orange-500/40 hover:bg-orange-500/[0.06]",
+  success: "text-emerald-600 hover:border-emerald-500/40 hover:bg-emerald-500/[0.06]",
+  danger: "text-red-500 hover:border-red-500/40 hover:bg-red-500/[0.06]",
 } as const;
 
 /**
@@ -123,9 +125,9 @@ export function IconAction({
   className?: string;
 }) {
   const cls = cn(
-    "inline-flex h-9 w-9 items-center justify-center rounded-full border border-transparent transition-colors [&>svg]:h-[18px] [&>svg]:w-[18px]",
+    "inline-flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-800 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-colors [&>svg]:h-[18px] [&>svg]:w-[18px]",
     TONES[tone],
-    active && "bg-zinc-950 border-zinc-800 text-zinc-100",
+    active && "border-orange-500/40 bg-orange-500/[0.06] text-orange-600",
     disabled && "pointer-events-none opacity-40",
     className
   );
