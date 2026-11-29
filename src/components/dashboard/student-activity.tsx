@@ -74,11 +74,11 @@ export function KindSwitch({ value, counts, onChange }: { value: ActivityTab; co
   ];
   const at = items.findIndex(([id]) => id === value);
   return (
-    <div role="tablist" aria-label={t("Filter passes")} className="relative isolate grid w-full grid-cols-3 gap-1.5 rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] md:w-[480px]">
+    <div role="tablist" aria-label={t("Filter passes")} className="relative isolate grid w-full grid-cols-3 gap-1 rounded-full border border-orange-500/15 bg-white p-1 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] sm:w-[380px]">
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-1.5 left-1.5 top-1.5 -z-10 w-[calc((100%-24px)/3)] rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-        style={{ transform: `translateX(calc(${at} * (100% + 6px)))` }}
+        className="pointer-events-none absolute bottom-1 left-1 top-1 -z-10 w-[calc((100%-16px)/3)] rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        style={{ transform: `translateX(calc(${at} * (100% + 4px)))` }}
       />
       {items.map(([id, label]) => (
         <button
@@ -87,10 +87,10 @@ export function KindSwitch({ value, counts, onChange }: { value: ActivityTab; co
           role="tab"
           aria-selected={value === id}
           onClick={() => onChange(id)}
-          className={cn("flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-[15px] font-semibold transition-colors", value === id ? "text-white" : "text-zinc-400 hover:text-zinc-100")}
+          className={cn("flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold transition-colors", value === id ? "text-white" : "text-zinc-400 hover:text-zinc-100")}
         >
           <span className="truncate">{label}</span>
-          <span className={cn("rounded-full px-1.5 py-px text-[12px] tabular-nums", value === id ? "bg-white/25 text-white" : "bg-orange-500/10 text-orange-700")}>{counts[id]}</span>
+          <span className={cn("rounded-full px-1.5 text-[11px] tabular-nums", value === id ? "bg-white/25 text-white" : "bg-orange-500/10 text-orange-700")}>{counts[id]}</span>
         </button>
       ))}
     </div>
