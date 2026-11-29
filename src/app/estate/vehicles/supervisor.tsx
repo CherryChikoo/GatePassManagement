@@ -176,7 +176,7 @@ export function SupervisorVehiclesView() {
                           </Big>
                         )}
                         {st.paused ? (
-                          <Big tone={st.missing.length ? "plain" : "main"} busy={busy} onClick={() => quick(row, "resumeVehicle")} icon={<Play />}>
+                          <Big tone="break" busy={busy} onClick={() => quick(row, "resumeVehicle")} icon={<Play />}>
                             {t("Resume")}
                           </Big>
                         ) : (
@@ -366,9 +366,12 @@ function Big({
         "inline-flex h-14 min-w-0 items-center justify-center gap-2 rounded-2xl px-4 text-lg font-semibold transition-[filter,transform,background-color] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0",
         wide && "col-span-2",
         tone === "main" && GRADIENT,
-        tone === "break" && "border-[1.5px] border-amber-500/50 bg-amber-50 text-amber-800 hover:bg-amber-100",
-        tone === "end" && "bg-slate-700 text-white hover:bg-slate-800",
-        tone === "plain" && "border-[1.5px] border-zinc-800 bg-white text-zinc-200 hover:border-orange-500/40"
+        // Break / Resume: solid amber
+        tone === "break" && "bg-gradient-to-b from-[#fbbf24] to-[#d97706] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(217,119,6,0.75)] hover:brightness-105",
+        // End work: the coral main button
+        tone === "end" && GRADIENT,
+        // Mark Out: a clear white button (coral icon, firm edge)
+        tone === "plain" && "border-2 border-zinc-700 bg-white text-zinc-100 shadow-[0_1px_2px_rgba(16,24,40,0.06)] hover:border-orange-500/50 [&_svg]:text-orange-600"
       )}
     >
       {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : icon}
