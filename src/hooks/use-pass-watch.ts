@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useOwnLive } from "@/lib/realtime/live";
-import { isLoggingOut, recoverFromUnauthorized } from "@/lib/signed-out";
+import { goToSignIn, isLoggingOut, isLoginEnded, recoverFromUnauthorized } from "@/lib/signed-out";
 
 /**
  * While the live connection is up, a safety check now and then is enough. Kept
@@ -12,6 +12,8 @@ import { isLoggingOut, recoverFromUnauthorized } from "@/lib/signed-out";
 const LIVE_CHECK_MS = 20_000;
 /** QR on screen (waiting for the gate scan): a quicker safety check — pass-status is one indexed lookup */
 export const QR_LIVE_CHECK_MS = 9_000;
+/** The quick check only runs this long after the QR appears (the live ping does the real work); then 20 s */
+const QR_QUICK_FOR_MS = 2 * 60_000;
 
 /** Passes being watched right now: the one owner of their live pings (the store hydrator leaves them alone) */
 const watched = new Map<string, number>();
@@ -99,6 +101,7 @@ export function usePassWatch(
     // Server fingerprint already acted on (or, without shownSig, the first one seen)
     let handled: string | null = null;
     let stopped = false;
+    const startedAt = Date.now();
     let busy = false;
     // A ping came during a check: check once more right after
     let again = false;
@@ -107,7 +110,7 @@ export function usePassWatch(
     let pollMs = intervalMs;
 
     const check = async () => {
-      if (stopped || isLoggingOut() || document.visibilityState !== "visible") return;
+      if (stopped || isLoggingOut() || isLoginEnded() || document.visibilityState !== "visible") return;
       if (busy) {
         again = true;
         return;
@@ -123,9 +126,11 @@ export function usePassWatch(
           if (stopped) return;
           res = await fetch(url, { cache: "no-store" });
         }
-        // Still refused: the screen's refresh decides (sign-in page, or quiet retries on the QR)
+        // Still refused: this is NOT a change of the pass, so onChange (which would close the QR) is
+        // never called. The sign-in path decides: quiet retries on the pass screen (and, after 2
+        // minutes of refusals, the "Sign in again" notice), otherwise the usual sign-out.
         if (res.status === 401) {
-          await onChangeRef.current();
+          goToSignIn("ended");
           return;
         }
         if (!res.ok) return;
@@ -162,7 +167,7 @@ export function usePassWatch(
         if (!liveRef.current) pollMs = Math.min(MAX_POLL_MS, Math.round(pollMs * 1.5));
         // Rescheduled meanwhile (connection changed): that timer carries on
         if (!timer) schedule();
-      }, liveRef.current ? liveMsRef.current : pollMs);
+      }, liveRef.current ? (Date.now() - startedAt < QR_QUICK_FOR_MS ? liveMsRef.current : Math.max(liveMsRef.current, LIVE_CHECK_MS)) : pollMs);
     };
 
     // The server said this pass changed: no need to ask for its fingerprint first

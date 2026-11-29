@@ -14,7 +14,7 @@
 import type { GateFunctions } from "@/app/api/gate/route";
 import type { ListFunctions } from "@/app/api/lists/route";
 import { encodeGateArgs } from "@/lib/gate-wire";
-import { goToSignIn, isLoggingOut, recoverFromUnauthorized, trackedSignal } from "@/lib/signed-out";
+import { goToSignIn, isLoggingOut, isLoginEnded, recoverFromUnauthorized, trackedSignal } from "@/lib/signed-out";
 
 type Fn = keyof GateFunctions;
 type Result<K extends Fn> = Awaited<ReturnType<GateFunctions[K]>>;
@@ -22,6 +22,7 @@ type Result<K extends Fn> = Awaited<ReturnType<GateFunctions[K]>>;
 async function post(url: string, fn: string, args: readonly unknown[], timeoutMs: number, again = true): Promise<unknown> {
   // Signing out: nothing new is sent (an answer could renew the login being cleared)
   if (isLoggingOut()) throw new Error("Signing out…");
+  if (isLoginEnded()) throw new Error("Please sign in again.");
   let res: Response;
   try {
     res = await fetch(url, {

@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { goToSignIn, isLoggingOut, isPassScreenHeld, recoverFromUnauthorized, signOutEverywhere, trackedSignal } from "@/lib/signed-out";
+import { goToSignIn, isLoggingOut, isLoginEnded, isPassScreenHeld, recoverFromUnauthorized, signOutEverywhere, trackedSignal } from "@/lib/signed-out";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -91,6 +91,8 @@ class SessionExpiredError extends Error {}
 async function fetchPreload(light = false, retried = false): Promise<StoreData> {
   // Signing out: nothing new is asked for (an answer could renew the login being cleared)
   if (isLoggingOut()) throw new Error("Signing out");
+  // The login has really ended (the Sign in again notice is up): nothing more is asked for
+  if (isLoginEnded()) throw new Error("Signed out");
   let res: Response;
   try {
     res = await fetch(light ? "/api/data/preload?light=1" : "/api/data/preload", {
@@ -263,6 +265,8 @@ export function prepareForSignOut() {
 export function resumeAfterFailedSignOut() {
   const state = useAppStore.getState();
   if (state.user) startBackgroundSync(state.refresh);
+  // Calls that were cancelled when the sign-out began: the screens load again, once
+  void state.refresh(true);
 }
 
 function stopBackgroundSync() {
@@ -337,7 +341,7 @@ export const useAppStore = create<AppStore>()(
 
       refresh: async (force = false, full = false, since?: number) => {
         const state = get();
-        if (!state.user || isLoggingOut()) return;
+        if (!state.user || isLoggingOut() || isLoginEnded()) return;
         const askedAt = Date.now();
 
         // Throttle rapid refreshes (e.g. tab spam) unless explicitly forced
@@ -390,7 +394,7 @@ export const useAppStore = create<AppStore>()(
             error: null,
           });
         } catch (err: any) {
-          if (isLoggingOut()) return;
+          if (isLoggingOut() || isLoginEnded()) return;
           if (err instanceof SessionExpiredError) {
             handleSessionExpired();
             return;
