@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Clock, History, LogIn, LogOut } from "lucide-react";
+import { ChevronRight, Clock, History, LogIn, LogOut, MapPin } from "lucide-react";
 import { PassFullDetails, prefetchPassDetails } from "@/components/passes/pass-full-details";
 import { useT } from "@/components/providers/language-provider";
 import { BackButton } from "@/components/ui/back-button";
@@ -28,7 +28,7 @@ export function ActivityRow({ perm, onOpen }: { perm: any; onOpen: (perm: any) =
   const entry = perm.type === "ENTRY";
   // The real time at the gate when it was scanned, else when it was asked for
   const move = (perm.movements ?? []).find((m: any) => m.type === (entry ? "ENTRY" : "EXIT"));
-  const route = [perm.purpose, perm.destination].filter(Boolean).join(" → ");
+
   return (
     <button
       type="button"
@@ -43,7 +43,17 @@ export function ActivityRow({ perm, onOpen }: { perm: any; onOpen: (perm: any) =
             <span className="min-w-0 break-words text-[17px] font-semibold leading-snug text-zinc-100">{name}</span>
             {roll && <span className={dt.chip}>{roll}</span>}
           </span>
-          {route && <span className="mt-0.5 block break-words text-[14px] font-medium text-zinc-400">{route}</span>}
+          {(perm.purpose || perm.destination) && (
+            <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              {perm.purpose && <span className="break-words text-[14px] font-semibold text-zinc-300">{perm.purpose}</span>}
+              {perm.destination && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-zinc-950 px-2.5 py-0.5 text-[13px] font-medium text-zinc-300">
+                  <MapPin className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" />
+                  {perm.destination}
+                </span>
+              )}
+            </span>
+          )}
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           <StatusBadge status={perm.status} pass={perm} />

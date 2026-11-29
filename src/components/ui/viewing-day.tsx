@@ -21,15 +21,16 @@ export function ViewingDay({ date, today, onToday }: { date: string; today: stri
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-500/25 bg-sky-500/[0.07] px-4 py-2.5"
+      data-keep
+      className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-orange-500/20 bg-gradient-to-r from-white to-[#fff5f1] px-4 py-3 shadow-[0_12px_28px_-22px_rgba(207,62,37,0.45)] sm:px-5"
     >
-      <p className="flex min-w-0 items-center gap-2.5 text-[15px] font-semibold text-zinc-100">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-700">
-          <History className="h-4 w-4" aria-hidden="true" />
+      <p className="flex min-w-0 items-center gap-3">
+        <span className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl">
+          <History className="h-[18px] w-[18px]" aria-hidden="true" />
         </span>
         <span className="min-w-0">
-          <span className="text-sky-800">{t("Showing past records")}: </span>
-          {text}
+          <span className="block text-[11px] font-bold uppercase tracking-[0.1em] text-[#b4412c]">{t("Showing past records")}</span>
+          <span className="block truncate text-base font-semibold text-zinc-100">{text}</span>
         </span>
       </p>
       {(

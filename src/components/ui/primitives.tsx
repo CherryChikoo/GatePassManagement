@@ -131,17 +131,18 @@ export { Textarea };
  * (Approved green, Rejected red, Cancelled purple with a strike-through sign, Expired grey…).
  */
 const STATUS_LOOK: Record<string, { label: string; icon: LucideIcon; cls: string }> = {
-  PENDING: { label: "Pending", icon: Clock, cls: "border-amber-500/40 bg-amber-500/10 text-amber-700" },
-  APPROVED: { label: "Approved", icon: CheckCircle2, cls: "border-emerald-600 bg-emerald-600 text-white" },
-  REJECTED: { label: "Rejected", icon: XCircle, cls: "border-red-600 bg-red-600 text-white" },
-  CANCELLED: { label: "Cancelled", icon: Ban, cls: "border-purple-500/50 bg-purple-500/10 text-purple-700" },
-  EXPIRED: { label: "Expired", icon: Hourglass, cls: "border-zinc-600 bg-zinc-950 text-zinc-500" },
-  EXITED: { label: "Out", icon: LogOut, cls: "border-sky-500/50 bg-sky-500/10 text-sky-700" },
-  COMPLETED: { label: "Completed", icon: CheckCheck, cls: "border-emerald-500/50 bg-emerald-500/10 text-emerald-700" },
-  INSIDE: { label: "Inside", icon: LogIn, cls: "border-emerald-500/50 bg-emerald-500/10 text-emerald-700" },
-  OUTSIDE: { label: "Outside", icon: LogOut, cls: "border-amber-500/40 bg-amber-500/10 text-amber-700" },
-  EXIT: { label: "Exit", icon: LogOut, cls: "border-sky-500/50 bg-sky-500/10 text-sky-700" },
-  ENTRY: { label: "Entry", icon: LogIn, cls: "border-emerald-500/50 bg-emerald-500/10 text-emerald-700" },
+  // Soft tinted pills with a hairline ring; the icon sits in a small filled dot of the same colour
+  PENDING: { label: "Pending", icon: Clock, cls: "bg-amber-50 text-amber-800 ring-amber-300/70 [--dot:#d97706]" },
+  APPROVED: { label: "Approved", icon: CheckCircle2, cls: "bg-emerald-50 text-emerald-800 ring-emerald-300/70 [--dot:#059669]" },
+  REJECTED: { label: "Rejected", icon: XCircle, cls: "bg-red-50 text-red-700 ring-red-300/70 [--dot:#dc2626]" },
+  CANCELLED: { label: "Cancelled", icon: Ban, cls: "bg-slate-50 text-slate-700 ring-slate-300/80 [--dot:#64748b]" },
+  EXPIRED: { label: "Expired", icon: Hourglass, cls: "bg-slate-50 text-slate-600 ring-slate-300/80 [--dot:#94a3b8]" },
+  EXITED: { label: "Out", icon: LogOut, cls: "bg-orange-50 text-[#b4412c] ring-orange-300/70 [--dot:#e8492e]" },
+  COMPLETED: { label: "Completed", icon: CheckCheck, cls: "bg-emerald-50 text-emerald-800 ring-emerald-300/70 [--dot:#059669]" },
+  INSIDE: { label: "Inside", icon: LogIn, cls: "bg-emerald-50 text-emerald-800 ring-emerald-300/70 [--dot:#059669]" },
+  OUTSIDE: { label: "Outside", icon: LogOut, cls: "bg-orange-50 text-[#b4412c] ring-orange-300/70 [--dot:#e8492e]" },
+  EXIT: { label: "Exit", icon: LogOut, cls: "bg-orange-50 text-[#b4412c] ring-orange-300/70 [--dot:#e8492e]" },
+  ENTRY: { label: "Entry", icon: LogIn, cls: "bg-emerald-50 text-emerald-800 ring-emerald-300/70 [--dot:#059669]" },
 };
 
 /** Who asked for the pass (and so who cancelled it): from the pass itself */
@@ -178,12 +179,14 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border-[1.5px] px-2.5 py-0.5 text-xs font-bold",
+        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full py-1 pl-1 pr-2.5 text-xs font-semibold ring-1 ring-inset",
         look.cls,
         className
       )}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--dot)] text-white">
+        <Icon className="h-3 w-3" aria-hidden="true" />
+      </span>
       <T>{who === "student" ? "Cancelled by student" : who === "faculty" ? "Cancelled by faculty" : look.label}</T>
     </span>
   );
