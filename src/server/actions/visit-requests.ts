@@ -301,33 +301,51 @@ export type StudentParents = {
 };
 
 /**
- * Up to 10 active students, with their parents' details: by roll number (starts
- * with) when the search has a digit, otherwise by name (contains).
+ * Up to 12 active students, with their parents' details. The roll number may be
+ * typed in full or in part (any case, e.g. "05g7"); the name by any of its words
+ * ("lohit"). Order: exact roll, roll starts with, roll contains, then names.
  */
-export async function searchStudentParents(query: string): Promise<StudentParents[]> {
+export async function searchStudentParents(query: string): Promise<StudentParents[] | { error: string }> {
   const user = await requireRole("SECURITY", "ADMIN");
-  const q = typeof query === "string" ? query.trim().slice(0, 50) : "";
-  const looksLikeRoll = /\d/.test(q);
-  // Roll numbers (they have digits) from 2 characters; names from 3 letters, so
-  // short searches cannot list every family's mobile number and address
-  if (q.length < (looksLikeRoll ? 2 : 3)) return [];
+  const q = typeof query === "string" ? query.trim().replace(/\s+/g, " ").slice(0, 50) : "";
+  // 2 characters at least, so one letter cannot list every family's mobile number
+  if (q.length < 2) return [];
   // Fast typing at the gate stays below this (the browser also keeps earlier
   // answers); it stops anyone collecting all parents' details
   const limit = checkRateLimit(`parent-search:${user.profileId}`, { maxAttempts: 300, windowMs: 10 * 60_000, blockDurationMs: 10 * 60_000 });
-  if (!limit.allowed) return [];
+  if (!limit.allowed) return { error: "Too many searches. Wait a minute and try again." };
+  const words = q.split(" ");
+  const compact = q.replace(/ /g, "");
   const rows = await prisma.student.findMany({
-    // Roll numbers are saved in CAPITALS: a case-sensitive "starts with" can
-    // use the roll number's index instead of reading every student
-    where: looksLikeRoll
-      ? { studentRoll: { startsWith: q.toUpperCase() }, profile: { active: true } }
-      : { profile: { active: true, name: { contains: q, mode: "insensitive" } } },
+    where: {
+      profile: { active: true },
+      OR: [
+        { studentRoll: { contains: compact, mode: "insensitive" } },
+        { profile: { AND: words.map((w) => ({ name: { contains: w, mode: "insensitive" as const } })) } },
+      ],
+    },
     select: {
       id: true, studentRoll: true, department: true, year: true, section: true, studentType: true,
       profile: { select: { name: true } },
       ...PARENT_SELECT,
     },
     orderBy: { studentRoll: "asc" },
-    take: 10,
+    take: 60,
   });
-  return rows.map(({ profile, studentRoll, ...s }) => ({ ...s, name: profile.name, roll: studentRoll }));
+  const upper = compact.toUpperCase();
+  const lowerQ = q.toLowerCase();
+  const rank = (roll: string, name: string) => {
+    const r = roll.toUpperCase();
+    if (r === upper) return 0;
+    if (r.startsWith(upper)) return 1;
+    if (r.includes(upper)) return 2;
+    const n = name.toLowerCase();
+    if (n.startsWith(lowerQ)) return 3;
+    if (n.split(" ").some((w) => w.startsWith(words[0].toLowerCase()))) return 4;
+    return 5;
+  };
+  return rows
+    .map(({ profile, studentRoll, ...s }) => ({ ...s, name: profile.name, roll: studentRoll }))
+    .sort((a, b) => rank(a.roll, a.name) - rank(b.roll, b.name) || a.roll.localeCompare(b.roll))
+    .slice(0, 12);
 }

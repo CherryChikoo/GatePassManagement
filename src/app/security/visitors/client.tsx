@@ -625,7 +625,7 @@ export function OutsidersClient() {
                 {/* Parent / Guardian: find the student; picking who came fills the boxes from the saved details */}
                 {isParent && (
                   <div className="space-y-2">
-                    <ParentSearch onPick={fillFromParent} label={t("Find the student: roll no or name")} />
+                    <ParentSearch onPick={fillFromParent} label={t("Find the student: roll no or name")} onTypeDetails={() => setParentTyping(true)} />
                     {parentNote && (
                       <p role="status" className="flex items-start gap-2 px-1 text-sm font-medium text-emerald-500">
                         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> {parentNote}
@@ -635,7 +635,7 @@ export function OutsidersClient() {
                       <button
                         type="button"
                         onClick={() => setParentTyping(true)}
-                        className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-orange-500 bg-orange-50 px-4 py-2 text-center text-base font-bold leading-snug text-orange-700 transition-colors hover:bg-orange-100 active:scale-[0.99]"
+                        className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl border-2 border-orange-500 bg-white px-4 py-2 text-center text-base font-bold leading-snug text-orange-700 transition-colors hover:bg-orange-50 active:scale-[0.99]"
                       >
                         <PencilLine className="h-5 w-5 shrink-0" aria-hidden="true" />
                         {t("Not listed? Type the details")}
@@ -739,7 +739,7 @@ export function OutsidersClient() {
                   type="button"
                   onClick={back}
                   disabled={loading}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-red-500 bg-red-50 font-bold text-red-600 hover:bg-red-100 text-base disabled:opacity-60"
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-zinc-300 bg-white font-semibold text-zinc-700 hover:bg-zinc-100 text-base disabled:opacity-60"
                 >
                   ✕ {t("Cancel")}
                 </button>
