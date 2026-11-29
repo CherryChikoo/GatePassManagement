@@ -23,7 +23,12 @@ export function ZoomablePhoto({ src, alt = "", className }: { src: string; alt?:
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        // Only the photo opens (a tappable card or row around it does not open too)
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(true);
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
         aria-label={t("Open photo")}
         className="group relative inline-block shrink-0 cursor-zoom-in rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-orange-500/30"
       >
@@ -62,7 +67,15 @@ function PhotoViewer({ src, alt, onClose }: { src: string; alt: string; onClose:
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex flex-col bg-black/90 animate-fade-in" role="dialog" aria-modal="true" aria-label={alt || t("Photo")}>
+    // Taps and keys inside the viewer stay here: React passes them up to the card the photo sits in otherwise
+    <div
+      className="fixed inset-0 z-[90] flex flex-col bg-black/90 animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt || t("Photo")}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
       {/* Buttons */}
       <div className="flex items-center justify-end gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <button type="button" onClick={() => zoomTo(scale - 0.75)} aria-label={t("Zoom out")} className="flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25">
