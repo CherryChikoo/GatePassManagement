@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { LIVE_CHANNEL, LIVE_EVENT, personalTopic } from "./topics";
 import { timeoutSignal } from "@/lib/timeout-signal";
+import { isLoggingOut } from "@/lib/signed-out";
 
 type Listener = (topics: string[]) => void;
 
@@ -55,6 +56,8 @@ let sessionRequest: Promise<Session | null> | null = null;
 /** Access token + user id from the server (the browser never refreshes tokens itself). */
 function getSession(): Promise<Session | null> {
   if (session && session.expiresAt - Date.now() > 2 * 60_000) return Promise.resolve(session);
+  // Signing out: no request that could renew the login
+  if (isLoggingOut()) return Promise.resolve(null);
   sessionRequest ??= fetch("/api/realtime/token", { credentials: "include", cache: "no-store", signal: timeoutSignal(10_000) })
     .then(async (res): Promise<Session | null> => {
       if (!res.ok) {
@@ -308,12 +311,54 @@ export function useOwnLive(onChange: (changed: string[]) => void, enabled = true
     if (!enabled) return;
     let remove: (() => void) | null = null;
     let cancelled = false;
-    getSession().then((s) => {
-      if (cancelled || !s?.userId) return;
+    let attaching = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let tries = 0;
+    // The first token request can fail (401 while the login renews, 503, timeout): try again
+    // after 2, 5, 15, then every 30 s, and at once when the tab returns or the network is back
+    const attach = async () => {
+      if (cancelled || remove || attaching || isLoggingOut()) return;
+      attaching = true;
+      let s: Session | null = null;
+      try {
+        s = await getSession();
+      } finally {
+        attaching = false;
+      }
+      if (cancelled || remove) return;
+      if (!s?.userId) {
+        scheduleAttach();
+        return;
+      }
+      tries = 0;
       remove = listen(personalTopic(s.userId), (changed) => cb.current(changed), setLive);
-    });
+    };
+    const scheduleAttach = () => {
+      if (timer || cancelled || remove) return;
+      const delay = RETRY_DELAYS_MS[Math.min(tries, RETRY_DELAYS_MS.length - 1)];
+      tries++;
+      timer = setTimeout(() => {
+        timer = null;
+        // Hidden tab: waits for it to come back (kick below)
+        if (document.visibilityState === "visible") void attach();
+      }, delay);
+    };
+    const kick = () => {
+      if (remove || cancelled || document.visibilityState !== "visible") return;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      void attach();
+    };
+    void attach();
+    document.addEventListener("visibilitychange", kick);
+    window.addEventListener("online", kick);
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", kick);
+      window.removeEventListener("online", kick);
       remove?.();
       setLive(false);
     };

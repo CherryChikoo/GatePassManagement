@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useOwnLive } from "@/lib/realtime/live";
 import { useSafetyReload } from "@/lib/realtime/safety-reload";
+import { isPassWatched } from "@/hooks/use-pass-watch";
 import { markGateDataChanged } from "@/lib/gate-cache";
 import {
   useAppStore,
@@ -51,7 +52,9 @@ export function StoreHydrator({ user }: { user: StoreUser }) {
       void reloadRequests();
       return;
     }
-    if (changed.includes("*") || changed.some((c) => c.startsWith("pass:"))) void useAppStore.getState().refresh(true);
+    // A pass being watched on screen (waiting / QR) has its own watcher, which reloads on the same
+    // ping: leaving it to that one means one reload, not two in a row
+    if (changed.includes("*") || changed.some((c) => c.startsWith("pass:") && !isPassWatched(c.slice(5)))) void useAppStore.getState().refresh(true);
   }, user.role !== "SECURITY" && user.role !== "SECURITY_SUPERVISOR" && user.role !== "ESTATE_MANAGER" && user.role !== "CIVIL_ENGINEER" && user.role !== "CIVIL_SUPERVISOR");
   // If that live connection quietly died (laptop asleep, Wi-Fi change), new
   // requests must still show without reloading the page
@@ -75,12 +78,7 @@ export function StoreHydrator({ user }: { user: StoreUser }) {
       hardNavigate(event.type === "logout" ? "/login" : "/");
     });
 
-    // Back/forward cache restores a frozen page without asking the server.
-    // Reload it so the proxy re-checks the session (→ /login after logout).
-    const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted) window.location.reload();
-    };
-    window.addEventListener("pageshow", onPageShow);
+    // (A page restored from the back/forward cache is reloaded by <SignOutNotice /> in the root layout.)
 
     // Internet back after a drop: anything that changed meanwhile shows at once
     const onOnline = () => {
@@ -98,7 +96,6 @@ export function StoreHydrator({ user }: { user: StoreUser }) {
 
     return () => {
       unsubscribe();
-      window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisible);
     };

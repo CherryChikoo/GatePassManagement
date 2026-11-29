@@ -1,7 +1,8 @@
 "use client";
 
 import { scrollPageToTop } from "@/lib/ui/scroll-top";
-import { usePassWatch } from "@/hooks/use-pass-watch";
+import { usePassWatch, QR_LIVE_CHECK_MS } from "@/hooks/use-pass-watch";
+import { holdPassScreen } from "@/lib/signed-out";
 import { DateField } from "@/components/ui/date-field";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -10,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea, Select, StatusBadge } from "@/components/ui/primitives";
 import { ConfirmDialog } from "@/components/ui/alert-dialog";
-import { logoutAction } from "@/server/actions/auth";
 import {
   createPermissionRequest,
   createEntryRequest,
@@ -89,12 +89,26 @@ export function StudentDashboardClient({ user }: Props) {
   // confirmation after the guard scans. Compared with the pass as shown here, so
   // a QR shown from data loaded before the scan is noticed too.
   const waiting = state === "PENDING" || state === "QR_CODE";
-  usePassWatch(dashboardData?.latestPermission?.id, dashboardData?.latestPermission?.sig, waiting, async () => {
-    const before = useAppStore.getState().lastSyncAt;
-    await useAppStore.getState().refresh(true);
-    // Not reloaded (network blip): the watcher reports the change again shortly
-    return useAppStore.getState().lastSyncAt !== before;
-  });
+  usePassWatch(
+    dashboardData?.latestPermission?.id,
+    dashboardData?.latestPermission?.sig,
+    waiting,
+    async () => {
+      const before = useAppStore.getState().lastSyncAt;
+      // Resolves after the newest answer is in (even when one answer had to be asked again)
+      await useAppStore.getState().refresh(true);
+      // Not reloaded (network blip): the watcher reports the change again shortly
+      return useAppStore.getState().lastSyncAt !== before;
+    },
+    5000,
+    // QR on screen: the quicker safety check (one indexed lookup); waiting for approval stays at 20 s
+    state === "QR_CODE" ? QR_LIVE_CHECK_MS : undefined
+  );
+  // Never reloaded automatically while the pass is waiting or showing its QR
+  useEffect(() => {
+    if (!waiting) return;
+    return holdPassScreen();
+  }, [waiting]);
 
   // Each screen (form, waiting, QR, rejected) starts at the top — the student was
   // scrolled down at the Submit button, and the next screen is shorter
@@ -194,11 +208,7 @@ function RecordMissingSignOut() {
       <Button
         onClick={async () => {
           setSigningOut(true);
-          try {
-            await logoutAndClear(logoutAction);
-          } catch (err: any) {
-            if (!String(err?.digest ?? err?.message ?? "").includes("NEXT_REDIRECT")) setSigningOut(false);
-          }
+          if (!(await logoutAndClear())) setSigningOut(false);
         }}
         variant="outline"
         loading={signingOut}
@@ -309,6 +319,8 @@ function QrCodeView({
   const isHostellerStudent = student?.studentType === "HOSTELLER";
   const [qrImage, setQrImage] = useState<string | null>(null);
   const [qrError, setQrError] = useState<string | null>(null);
+  // The image on screen, readable inside the effect below (a passing error keeps it)
+  const qrShownRef = useRef(false);
   const [timeLeft, setTimeLeft] = useState<string>("");
   const [isExpired, setIsExpired] = useState(false);
 
@@ -325,6 +337,7 @@ function QrCodeView({
         errorCorrectionLevel: "M",
       });
       if (!cancelled) {
+        qrShownRef.current = true;
         setQrImage(url);
         setQrError(null);
       }
@@ -335,6 +348,8 @@ function QrCodeView({
         const res: any = await callGate("generateLiveQrToken", [permission.id], 15_000);
         if (cancelled) return;
         if ("error" in res && res.error) {
+          // A definite answer (used, expired, not approved): the image goes
+          qrShownRef.current = false;
           setQrError(res.error);
           setQrImage(null);
           // Pass was just scanned/used or expired → reload state (shows the confirmation / form)
@@ -343,7 +358,9 @@ function QrCodeView({
         }
         if ("token" in res && res.token) await showToken(res.token);
       } catch {
-        if (!cancelled) setQrError("Could not refresh your QR code. Check your connection.");
+        // A passing error (connection, timeout, busy server): the last good code stays up (it
+        // lives 60 s and the next try is soon); the message shows only when there is no image
+        if (!cancelled && !qrShownRef.current) setQrError("Could not refresh your QR code. Check your connection.");
       }
     }
 
@@ -369,8 +386,13 @@ function QrCodeView({
       cancelled = true;
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
+      // The pass changed (or this screen closes): the old code must not stay up
+      qrShownRef.current = false;
+      setQrImage(null);
     };
-  }, [permission.id]);
+    // Also when the pass is scanned out / back in (status, return state): a fresh code for the new
+    // state, instead of the old one until the next 45-second tick
+  }, [permission.id, permission.status, isReturning]);
 
   // Realtime countdown timer
   useEffect(() => {

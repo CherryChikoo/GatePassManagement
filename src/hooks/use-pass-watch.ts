@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useOwnLive } from "@/lib/realtime/live";
+import { isLoggingOut, recoverFromUnauthorized } from "@/lib/signed-out";
 
 /**
  * While the live connection is up, a safety check now and then is enough. Kept
@@ -9,6 +10,14 @@ import { useOwnLive } from "@/lib/realtime/live";
  * and the student must not stay on the QR after the guard has scanned it.
  */
 const LIVE_CHECK_MS = 20_000;
+/** QR on screen (waiting for the gate scan): a quicker safety check — pass-status is one indexed lookup */
+export const QR_LIVE_CHECK_MS = 9_000;
+
+/** Passes being watched right now: the one owner of their live pings (the store hydrator leaves them alone) */
+const watched = new Map<string, number>();
+export function isPassWatched(id: string): boolean {
+  return (watched.get(id) ?? 0) > 0;
+}
 /** The screen could not reload after a change (network blip): try again this soon */
 const RETRY_MS = 3_000;
 /**
@@ -27,7 +36,7 @@ const MAX_POLL_MS = 30_000;
  * - Live (normal): the server pings this user's private topic when the pass
  *   changes (after the change is saved); the screen reloads straight away —
  *   no status check first, so approval → QR and scan → form are one round
- *   trip. A safety check of the fingerprint runs every 20 s.
+ *   trip. A safety check of the fingerprint runs every 20 s (every 9 s while the QR is shown).
  * - Not live (no connection yet, or none free): it checks the fingerprint
  *   every `intervalMs` instead, slowing down to every 30 s.
  *
@@ -48,13 +57,27 @@ export function usePassWatch(
   enabled: boolean,
   onChange: () => unknown,
   intervalMs = 5000,
+  liveCheckMs = LIVE_CHECK_MS,
 ) {
   const onChangeRef = useRef(onChange);
   const shownRef = useRef(shownSig);
+  const liveMsRef = useRef(liveCheckMs);
   useEffect(() => {
     onChangeRef.current = onChange;
     shownRef.current = shownSig;
+    liveMsRef.current = liveCheckMs;
   });
+
+  // While this runs for a pass, it alone reacts to that pass's pings
+  useEffect(() => {
+    if (!enabled || !permissionId) return;
+    watched.set(permissionId, (watched.get(permissionId) ?? 0) + 1);
+    return () => {
+      const n = (watched.get(permissionId) ?? 1) - 1;
+      if (n > 0) watched.set(permissionId, n);
+      else watched.delete(permissionId);
+    };
+  }, [enabled, permissionId]);
 
   const checkNow = useRef<(() => void) | null>(null);
   const reloadNow = useRef<(() => void) | null>(null);
@@ -84,7 +107,7 @@ export function usePassWatch(
     let pollMs = intervalMs;
 
     const check = async () => {
-      if (stopped || document.visibilityState !== "visible") return;
+      if (stopped || isLoggingOut() || document.visibilityState !== "visible") return;
       if (busy) {
         again = true;
         return;
@@ -92,8 +115,15 @@ export function usePassWatch(
       busy = true;
       again = false;
       try {
-        const res = await fetch(`/api/pass-status?id=${encodeURIComponent(permissionId)}`, { cache: "no-store" });
-        // Signed out on the server: the screen's reload opens the sign-in page
+        const url = `/api/pass-status?id=${encodeURIComponent(permissionId)}`;
+        let res = await fetch(url, { cache: "no-store" });
+        // Refused: often the login's renewal racing another request — renew it and ask once more
+        if (res.status === 401) {
+          await recoverFromUnauthorized();
+          if (stopped) return;
+          res = await fetch(url, { cache: "no-store" });
+        }
+        // Still refused: the screen's refresh decides (sign-in page, or quiet retries on the QR)
         if (res.status === 401) {
           await onChangeRef.current();
           return;
@@ -132,7 +162,7 @@ export function usePassWatch(
         if (!liveRef.current) pollMs = Math.min(MAX_POLL_MS, Math.round(pollMs * 1.5));
         // Rescheduled meanwhile (connection changed): that timer carries on
         if (!timer) schedule();
-      }, liveRef.current ? LIVE_CHECK_MS : pollMs);
+      }, liveRef.current ? liveMsRef.current : pollMs);
     };
 
     // The server said this pass changed: no need to ask for its fingerprint first

@@ -2,7 +2,8 @@
 
 import { scrollPageToTop } from "@/lib/ui/scroll-top";
 import { ThemedSelect } from "@/components/ui/themed-select";
-import { usePassWatch } from "@/hooks/use-pass-watch";
+import { usePassWatch, QR_LIVE_CHECK_MS } from "@/hooks/use-pass-watch";
+import { holdPassScreen } from "@/lib/signed-out";
 import { passSig } from "@/lib/passes/pass-sig";
 import { DateField } from "@/components/ui/date-field";
 import { useState, useEffect } from "react";
@@ -196,8 +197,16 @@ export function FacultyApplyClient() {
     () => {
       setSelectedQrPass(null);
       useAppStore.getState().refresh(true);
-    }
+    },
+    5000,
+    QR_LIVE_CHECK_MS
   );
+  // Never reloaded automatically while a pass is waiting or showing its QR
+  const passScreenBusy = hasPending || !!selectedQrPass;
+  useEffect(() => {
+    if (!passScreenBusy) return;
+    return holdPassScreen();
+  }, [passScreenBusy]);
 
   // Rotating QR while the modal is open: a fresh 60-second signed token every 45 seconds
   const [qrError, setQrError] = useState<string | null>(null);
