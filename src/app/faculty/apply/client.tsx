@@ -177,10 +177,10 @@ export function FacultyApplyClient({ initialTab = "APPLY" }: { initialTab?: TabS
 
   function submitted() {
     setSuccess(true);
-    // Shown for a moment, then the pass history with the new request pinned on top
+    // Shown for a moment, then the Apply tab with the new request (and its QR once approved)
     setTimeout(() => {
       setSuccess(false);
-      setActiveTab("HISTORY");
+      setActiveTab("APPLY");
       scrollPageToTop();
     }, 2000);
   }
@@ -275,10 +275,7 @@ export function FacultyApplyClient({ initialTab = "APPLY" }: { initialTab?: TabS
         // One request at a time: while a pass is pending, approved or out, no new form
         pinnedCard ?? <ApplyForm onSubmitted={submitted} />
       ) : (
-        <>
-          {pinnedCard}
-          <PassHistory pinnedId={pinned?.id ?? null} onOpen={setDetailsPass} />
-        </>
+        <PassHistory pinnedId={null} onOpen={setDetailsPass} />
       )}
 
       <Modal open={!!detailsPass} onClose={() => setDetailsPass(null)} className="max-w-2xl" title={t("Permission Details")}>

@@ -67,7 +67,7 @@ function ApproverChoice({ options }: { options: FacultyApproverOptions | undefin
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{t("Request approval from")}</legend>
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-1">
         {choices.map((c) => (
           <label
             key={c.value}
@@ -93,7 +93,7 @@ function ApproverChoice({ options }: { options: FacultyApproverOptions | undefin
               />
               <span className="text-[15px] font-semibold text-zinc-100">{c.label}</span>
             </span>
-            <span className="truncate pl-[26px] text-[14px] font-medium text-zinc-500">{c.detail}</span>
+            <span className="break-words pl-[26px] text-[14px] font-medium leading-snug text-zinc-500">{c.detail}</span>
           </label>
         ))}
       </div>
@@ -265,7 +265,7 @@ export function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
       </section>
 
       {/* Who approves */}
-      <section className="glass-card space-y-4 rounded-3xl p-4 sm:p-6 lg:col-span-2">
+      <section className="glass-card space-y-4 self-start rounded-3xl p-4 sm:p-6 lg:col-span-2">
         <SectionTitle icon={<UserCheck />}>{t("Approver")}</SectionTitle>
         <ApproverChoice options={approverOptions} />
       </section>
