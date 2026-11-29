@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bell, CheckCircle2, ChevronRight, Clock, Eye, X } from "lucide-react";
+import { Bell, BookOpen, CheckCircle2, ChevronRight, Clock, Eye, Truck, X } from "lucide-react";
 import { GreetingHero } from "@/components/dashboard/greeting-hero";
 import { useT } from "@/components/providers/language-provider";
 import { REGISTER_ICON } from "@/components/registers/register-pages";
@@ -14,17 +14,27 @@ import { callGate } from "@/lib/gate-call";
 import { useLiveTopics } from "@/lib/realtime/live";
 import { cn } from "@/lib/utils";
 import { CoolieReminderCards } from "@/app/estate/coolies/client";
+import type { VehicleBoard } from "@/server/actions/registers";
 
 type Counts = { success?: true; counts?: Record<string, number>; books?: string[]; viewOnly?: string[]; error?: string };
 
 // Any save in one of the books (by Security) or a verification refreshes the counts
 const LIVE = [...ESTATE_BOOKS.map((k) => `reg:${k}`), "estate"];
 
+const COUNTS_KEY = "estate-counts";
+const fetchCounts = () => callGate("getEstateCounts", [], 15_000) as Promise<Counts>;
+const VEHICLES_KEY = "estate-vehicles|1|||";
+const fetchVehicles = () => callGate("getVehicleBoard", [1, "", "", false], 15_000) as Promise<VehicleBoard>;
+
+/** Estate home: the Civil Supervisor gets two big sections; the Estate Manager and Civil Engineer their office home */
 export function EstateHome({ name, role }: { name: string; role?: string }) {
+  return role === "CIVIL_SUPERVISOR" ? <SupervisorHome name={name} /> : <OfficeHome name={name} />;
+}
+
+function OfficeHome({ name }: { name: string }) {
   const t = useT();
-  // Civil Supervisor (on hold) has no Bills / Work vehicles / Coolie payments
-  const hasSections = role !== "CIVIL_SUPERVISOR";
-  const { data, error } = useGateData<Counts>("estate-counts", () => callGate("getEstateCounts", [], 15_000) as Promise<Counts>, LIVE);
+  const hasSections = true;
+  const { data, error } = useGateData<Counts>(COUNTS_KEY, fetchCounts, LIVE);
   // Keeps the live connection open on this screen (the counts refresh by themselves)
   useLiveTopics(LIVE, () => {});
   const counts = data?.counts ?? {};
@@ -40,7 +50,7 @@ export function EstateHome({ name, role }: { name: string; role?: string }) {
     const warm = () => {
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
       prefetchGateData(`estate-bills|NONE|1||${today}`, () => callGate("listEstateBills", ["NONE", 1, "", today], 15_000), [...BILL_BOOKS.map((k) => `reg:${k}`), "estate"]);
-      prefetchGateData("estate-vehicles|1|||", () => callGate("getVehicleBoard", [1, "", "", false], 15_000), [`reg:${VEHICLE_BOOK}`]);
+      prefetchGateData(VEHICLES_KEY, fetchVehicles, [`reg:${VEHICLE_BOOK}`]);
       prefetchGateData(`estate-coolies|${today}`, () => callGate("getCoolieDay", [today], 15_000), COOLIE_BOOKS.map((k) => `reg:${k}`));
     };
     const id = setTimeout(warm, 600);
@@ -101,59 +111,172 @@ export function EstateHome({ name, role }: { name: string; role?: string }) {
 
       {error && !data && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>}
 
-      {/* One card per book: icon, name, and how many are waiting (like the portal's count cards) */}
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-        {books.map((key) => {
-          const def = REGISTER_BY_KEY[key as RegisterKey];
-          if (!def) return null;
-          const Icon = REGISTER_ICON[key as RegisterKey];
-          const n = counts[key] ?? 0;
-          const view = viewOnly.includes(key);
-          return (
-            <li key={key} className="min-w-0">
-              <Link
-                href={`/estate/registers/${slugForKey(key)}`}
-                prefetch={true}
-                className={cn(
-                  "glass-card group flex h-full min-w-0 flex-col gap-4 rounded-3xl p-5 transition-transform duration-200 active:scale-[0.98]",
-                  n > 0 && !view && "glass-card-hot"
-                )}
-              >
-                {/* Top: the icon on the left, the count in its own box at the card's right end */}
-                <span className="flex items-start justify-between gap-3">
-                  <span className={cn("icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl", !n && data?.counts && "opacity-45 saturate-[0.85]")}>
-                    {Icon && <Icon className="h-5 w-5" aria-hidden="true" />}
-                  </span>
-                  {data?.counts &&
-                    (view ? (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl border-[1.5px] border-zinc-300 bg-zinc-50 px-3 py-2 text-sm font-semibold text-zinc-500">
-                        <Eye className="h-4 w-4" aria-hidden="true" /> {t("View")}
-                      </span>
-                    ) : n ? (
-                      <span className="inline-flex shrink-0 items-center gap-2 rounded-2xl border-[1.5px] border-amber-500/50 bg-amber-50 py-1.5 pl-3 pr-1.5 shadow-[0_8px_18px_-14px_rgba(217,119,6,0.7)]">
-                        <span className="text-3xl font-bold leading-none tracking-tight tabular-nums text-zinc-100">{n}</span>
-                        {/* Clear, solid "to verify" tag */}
-                        <span className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-[#fbbf24] to-[#d97706] px-2.5 py-1 text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]">
-                          <Clock className="h-4 w-4" aria-hidden="true" /> {t("to verify")}
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl border-[1.5px] border-emerald-500/40 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">
-                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> {t("All verified")}
-                      </span>
-                    ))}
-                </span>
-                {/* The book's name, with the arrow at the end */}
-                <span className="mt-auto flex items-center gap-3">
-                  <span className="min-w-0 flex-1 break-words text-base font-semibold leading-snug text-zinc-100">{t(def.title)}</span>
-                  <ChevronRight className="h-5 w-5 shrink-0 text-orange-500 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      <EstateBookGrid data={data} />
       <p className="px-1 text-[13px] text-zinc-500">{t("Counts show the last 60 days.")}</p>
     </div>
+  );
+}
+
+/** One card per book: icon, name, and how many are waiting (like the portal's count cards) */
+export function EstateBookGrid({ data }: { data: Counts | undefined }) {
+  const t = useT();
+  const counts = data?.counts ?? {};
+  const books = data?.books ?? [];
+  const viewOnly = data?.viewOnly ?? [];
+  return (
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+      {books.map((key) => {
+        const def = REGISTER_BY_KEY[key as RegisterKey];
+        if (!def) return null;
+        const Icon = REGISTER_ICON[key as RegisterKey];
+        const n = counts[key] ?? 0;
+        const view = viewOnly.includes(key);
+        return (
+          <li key={key} className="min-w-0">
+            <Link
+              href={`/estate/registers/${slugForKey(key)}`}
+              prefetch={true}
+              className={cn(
+                "glass-card group flex h-full min-w-0 flex-col gap-4 rounded-3xl p-5 transition-transform duration-200 active:scale-[0.98]",
+                n > 0 && !view && "glass-card-hot"
+              )}
+            >
+              {/* Top: the icon on the left, the count in its own box at the card's right end */}
+              <span className="flex items-start justify-between gap-3">
+                <span className={cn("icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl", !n && data?.counts && "opacity-45 saturate-[0.85]")}>
+                  {Icon && <Icon className="h-5 w-5" aria-hidden="true" />}
+                </span>
+                {data?.counts &&
+                  (view ? (
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl border-[1.5px] border-zinc-300 bg-zinc-50 px-3 py-2 text-sm font-semibold text-zinc-500">
+                      <Eye className="h-4 w-4" aria-hidden="true" /> {t("View")}
+                    </span>
+                  ) : n ? (
+                    <span className="inline-flex shrink-0 items-center gap-2 rounded-2xl border-[1.5px] border-amber-500/50 bg-amber-50 py-1.5 pl-3 pr-1.5 shadow-[0_8px_18px_-14px_rgba(217,119,6,0.7)]">
+                      <span className="text-3xl font-bold leading-none tracking-tight tabular-nums text-zinc-100">{n}</span>
+                      {/* Clear, solid "to verify" tag */}
+                      <span className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-[#fbbf24] to-[#d97706] px-2.5 py-1 text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]">
+                        <Clock className="h-4 w-4" aria-hidden="true" /> {t("to verify")}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl border-[1.5px] border-emerald-500/40 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> {t("All verified")}
+                    </span>
+                  ))}
+              </span>
+              {/* The book's name, with the arrow at the end */}
+              <span className="mt-auto flex items-center gap-3">
+                <span className="min-w-0 flex-1 break-words text-base font-semibold leading-snug text-zinc-100">{t(def.title)}</span>
+                <ChevronRight className="h-5 w-5 shrink-0 text-orange-500 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The Registers tab (Civil Supervisor): every book to check, with what waits in each */
+export function EstateRegistersView() {
+  const t = useT();
+  const { data, error } = useGateData<Counts>(COUNTS_KEY, fetchCounts, LIVE);
+  useLiveTopics(LIVE, () => {});
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-5">
+      <h1 className="text-2xl font-semibold tracking-tight text-zinc-100 sm:text-3xl">{t("Registers")}</h1>
+      {error && !data && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-base font-semibold text-red-600">{t("Could not load. Please try again.")}</p>}
+      <EstateBookGrid data={data} />
+    </div>
+  );
+}
+
+/**
+ * Civil Supervisor home: two big sections, Work vehicles and Registers, each
+ * saying in plain words what needs doing.
+ */
+function SupervisorHome({ name }: { name: string }) {
+  const t = useT();
+  const counts = useGateData<Counts>(COUNTS_KEY, fetchCounts, LIVE);
+  const board = useGateData<VehicleBoard>(VEHICLES_KEY, fetchVehicles, [`reg:${VEHICLE_BOOK}`]);
+  useLiveTopics([...LIVE, `reg:${VEHICLE_BOOK}`], () => {});
+  const c = counts.data?.counts ?? {};
+  const toVerify = (counts.data?.books ?? []).reduce((n, k) => n + (c[k] ?? 0), 0);
+  const v = board.data && "success" in board.data ? board.data.counts : null;
+  const working = v ? v.working - (v.waiting ?? 0) : null;
+
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-6">
+      <GreetingHero name={name} />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <SectionTile
+          href="/estate/vehicles"
+          icon={<Truck />}
+          title={t("Work vehicles")}
+          lines={
+            v
+              ? [
+                  { text: t("{n} working", { n: working ?? 0 }), tone: "main" as const },
+                  ...(v.waiting ? [{ text: t("{n} not started", { n: v.waiting }), tone: "warn" as const }] : []),
+                  ...(v.photoDue ? [{ text: t("{n} photo due", { n: v.photoDue }), tone: "alert" as const }] : []),
+                ]
+              : null
+          }
+        />
+        <SectionTile
+          href="/estate/registers"
+          icon={<BookOpen />}
+          title={t("Registers")}
+          lines={counts.data?.counts ? [toVerify > 0 ? { text: t("{count} to verify", { count: toVerify }), tone: "warn" as const } : { text: t("All verified"), tone: "ok" as const }] : null}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SectionTile({
+  href,
+  icon,
+  title,
+  lines,
+}: {
+  href: string;
+  icon: React.ReactNode;
+  title: string;
+  lines: { text: string; tone: "main" | "warn" | "alert" | "ok" }[] | null;
+}) {
+  return (
+    <Link
+      href={href}
+      prefetch={true}
+      className="group flex min-h-[230px] flex-col gap-5 rounded-[28px] border border-zinc-800 bg-white p-6 shadow-card transition-transform duration-200 active:scale-[0.98] sm:p-7"
+    >
+      <span className="flex items-start justify-between gap-3">
+        <span className="icon-tile flex h-16 w-16 shrink-0 items-center justify-center rounded-3xl [&>svg]:h-8 [&>svg]:w-8">{icon}</span>
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-orange-500/10 text-orange-600 transition-transform duration-200 group-hover:translate-x-0.5">
+          <ChevronRight className="h-6 w-6" aria-hidden="true" />
+        </span>
+      </span>
+      <span className="mt-auto space-y-3">
+        <span className="block text-2xl font-semibold tracking-tight text-zinc-100 sm:text-3xl">{title}</span>
+        <span className="flex min-h-9 flex-wrap gap-2">
+          {lines?.map((l) => (
+            <span
+              key={l.text}
+              className={cn(
+                "inline-flex items-center rounded-full px-3.5 py-1.5 text-base font-semibold tabular-nums",
+                l.tone === "main" && "bg-orange-500/10 text-orange-700",
+                l.tone === "warn" && "bg-amber-500/15 text-amber-800",
+                l.tone === "alert" && "bg-red-500/10 text-red-600",
+                l.tone === "ok" && "bg-zinc-950 text-zinc-300"
+              )}
+            >
+              {l.text}
+            </span>
+          ))}
+        </span>
+      </span>
+    </Link>
   );
 }
