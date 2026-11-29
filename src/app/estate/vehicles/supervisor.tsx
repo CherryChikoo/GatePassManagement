@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, BadgeCheck, Camera, ChevronRight, Loader2, LogIn, LogOut, Pause, Play, Square, Truck, Wallet } from "lucide-react";
+import { BadgeCheck, CalendarDays, Camera, ChevronRight, Loader2, LogIn, LogOut, Pause, Play, Square, Truck, Wallet } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { RecordPopup } from "@/components/registers/register-pages";
 import { registerMessage } from "@/components/registers/localize";
 import { useMinuteClock } from "@/components/visits/hub-tiles";
 import { PagerBar } from "@/components/ui/pager-bar";
-import { useKeepPrevious } from "@/components/ui/search-box";
+import { ToolbarDate, useKeepPrevious } from "@/components/ui/search-box";
+import { ViewingDay } from "@/components/ui/viewing-day";
+import { Banner } from "@/components/ui/banner";
 import { VEHICLE_BOOK, vehicleState, type VehicleEvent, type VehicleState } from "@/lib/registers/work-vehicle";
 import type { VehicleBoard, VehicleRow } from "@/server/actions/registers";
 import { useGateData } from "@/lib/gate-cache";
@@ -43,7 +45,10 @@ export function SupervisorVehiclesView() {
   const now = useMinuteClock(true);
   const [page, setPage] = useState(1);
   const [tab, setTab] = useState<"working" | "finished">("working");
-  const { data, error: loadError, reload } = useGateData<VehicleBoard>(`estate-vehicles|${page}|||`, () => callGate("getVehicleBoard", [page, "", "", false], 15_000) as Promise<VehicleBoard>, LIVE);
+  // Finished list: one day, or "" = all dates (newest first, under date headings)
+  const [day, setDay] = useState("");
+  const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const { data, error: loadError, reload } = useGateData<VehicleBoard>(`estate-vehicles|${page}||${day}|`, () => callGate("getVehicleBoard", [page, "", day, false], 15_000) as Promise<VehicleBoard>, LIVE);
   useLiveTopics(LIVE, () => {});
   const kept = useKeepPrevious(data);
   const ok = kept.shown && "success" in kept.shown ? kept.shown : null;
@@ -103,9 +108,9 @@ export function SupervisorVehiclesView() {
         <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-base font-semibold text-red-600">{t("Could not load. Please try again.")}</p>
       ) : null}
       {error && (
-        <p role="alert" className="flex items-center gap-2 rounded-2xl bg-red-500/10 px-4 py-3 text-base font-semibold text-red-600">
-          <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" /> {registerMessage(t, error)}
-        </p>
+        <Banner tone="error" onClose={() => setError(null)}>
+          {registerMessage(t, error)}
+        </Banner>
       )}
       {!ok && !loadError && (
         <p className="flex items-center justify-center gap-2 py-10 text-base font-semibold text-zinc-400">
@@ -195,38 +200,47 @@ export function SupervisorVehiclesView() {
         </div>
       )}
 
-      {/* Finished */}
+      {/* Finished: pick a day (or all dates); an earlier day says so, with Back to today */}
+      {tab === "finished" && (
+        <div className="space-y-3">
+          <ToolbarDate value={day} max={todayStr} allowAll onChange={(v) => { setDay(v); setPage(1); }} />
+          <ViewingDay date={day || todayStr} today={todayStr} onToday={() => { setDay(todayStr); setPage(1); }} />
+        </div>
+      )}
       {ok && tab === "finished" && (
         <div className="space-y-4">
-          {ok.finished.length === 0 && <Empty text={t("No finished vehicles yet.")} />}
-          {ok.finished.map((row) => {
+          {ok.finished.length === 0 && <Empty text={day ? t("No finished vehicles on this day.") : t("No finished vehicles yet.")} />}
+          {ok.finished.map((row, i) => {
             const st = vehicleState(row.src, row.events, now);
             if (!st) return null;
+            const newDay = i === 0 || ok.finished[i - 1].src.entryDay !== row.src.entryDay;
             return (
-              <article key={row.id} className="overflow-hidden rounded-3xl border border-zinc-800 bg-white shadow-card">
+              <div key={row.id} className="space-y-4">
+              {/* A heading for each day (all dates) */}
+              {!day && newDay && (
+                <h2 className="flex items-center gap-2 px-1 pt-1 text-lg font-semibold text-zinc-100">
+                  <CalendarDays className="h-5 w-5 text-orange-500" aria-hidden="true" />
+                  {row.src.entryDay === todayStr ? t("Today") : longDay(row.src.entryDay)}
+                </h2>
+              )}
+              <article className="overflow-hidden rounded-3xl border border-zinc-800 bg-white shadow-card">
                 <div role="button" tabIndex={0} onClick={() => setOpenRecord(row)} onKeyDown={(e) => openOnKey(e, () => setOpenRecord(row))} className="flex w-full cursor-pointer items-center gap-3 p-4 text-left sm:p-5">
                   <VehicleThumb photo={row.photo} small />
+                  {/* One line: the vehicle with its tags, and the worked time on the right */}
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-xl font-semibold leading-snug text-zinc-100">{name(row)}</span>
                     <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       <PayChip st={st} />
-                      <span className="rounded-full bg-zinc-950 px-2.5 py-1 text-[13px] font-semibold tabular-nums text-zinc-300">{shortDay(row.src.entryDay)}</span>
                     </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-2xl font-semibold tabular-nums leading-tight text-zinc-100">{st.started ? dur(t, st.workMs) : "—"}</span>
+                    <span className="mt-0.5 block text-base font-medium tabular-nums text-zinc-500">{st.started ? `${clock(st.startedAt)} – ${clock(st.endAt ?? st.startedAt)}` : t("Not started")}</span>
                   </span>
                   <ChevronRight className="h-6 w-6 shrink-0 text-orange-500" aria-hidden="true" />
                 </div>
-                <div className="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
-                  {/* Worked time, big */}
-                  <div className="rounded-2xl bg-zinc-950 px-4 py-3">
-                    <p className="text-sm font-semibold text-zinc-500">{t("Worked")}</p>
-                    <p className="mt-0.5 text-2xl font-semibold tabular-nums text-zinc-100">{st.started ? dur(t, st.workMs) : t("Not started")}</p>
-                    {st.started && (
-                      <p className="mt-0.5 text-[15px] font-medium tabular-nums text-zinc-500">
-                        {clock(st.startedAt)} – {clock(st.endAt ?? st.startedAt)}
-                        {st.pausedMs >= 60_000 ? ` · ${t("Breaks in total: {time}", { time: dur(t, st.pausedMs) })}` : ""}
-                      </p>
-                    )}
-                  </div>
+                {(st.missing.length > 0 || !row.src.timeOut || (!st.paid && st.started)) && (
+                <div className="px-4 pb-4 sm:px-5 sm:pb-5">
                   {(st.missing.length > 0 || !row.src.timeOut || (!st.paid && st.started)) && (
                     <div className="grid grid-cols-2 gap-2.5">
                       {st.missing.length > 0 && (
@@ -247,7 +261,9 @@ export function SupervisorVehiclesView() {
                     </div>
                   )}
                 </div>
+                )}
               </article>
+              </div>
             );
           })}
           <PagerBar page={ok.page} pageSize={ok.pageSize} total={ok.total} onPageChange={setPage} itemLabel={t("records")} />
@@ -289,10 +305,10 @@ function openOnKey(e: React.KeyboardEvent, open: () => void) {
   }
 }
 
-/** "2026-11-29" → "29 Nov" */
-function shortDay(d: string) {
+/** "2026-11-29" → "Saturday, 29 Nov" */
+function longDay(d: string) {
   const dt = new Date(`${d}T00:00:00Z`);
-  return Number.isNaN(+dt) ? d : dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  return Number.isNaN(+dt) ? d : dt.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
 }
 
 function Empty({ text }: { text: string }) {
@@ -316,8 +332,8 @@ function PayChip({ st }: { st: VehicleState }) {
     ? [t("Photo due for hour {n}", { n: st.missing[0] }), "bg-red-500/10 text-red-600"]
     : [t("Not paid"), "bg-amber-500/15 text-amber-800"];
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-semibold", tone)}>
-      {st.paid && <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[15px] font-semibold", tone)}>
+      {st.paid && <BadgeCheck className="h-4 w-4" aria-hidden="true" />}
       {text}
     </span>
   );
