@@ -2010,4 +2010,6 @@ export const te: Record<string, string> = {
   "Final Out for everyone?": "అందరికీ చివరి అవుట్ చేయాలా?",
   "The contractor and every coolie still inside are marked Out now. Coolies cannot be marked In after this.": "కాంట్రాక్టర్ మరియు ఇంకా లోపల ఉన్న ప్రతి కూలీ ఇప్పుడు అవుట్ అవుతారు. దీని తర్వాత కూలీలను ఇన్ చేయలేరు.",
   "Photo for hour {n}": "గంట {n} ఫోటో",
+  "Not paid · earlier days": "చెల్లించలేదు · గత రోజులు",
+  "Not verified · earlier days": "వెరిఫై చేయలేదు · గత రోజులు",
 };

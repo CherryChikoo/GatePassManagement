@@ -41,25 +41,37 @@ export function CoolieReminderCards({ onShowUnpaid }: { onShowUnpaid?: () => voi
   const t = useT();
   const { data } = useGateData<CoolieReminders>("estate-coolie-reminders", () => callGate("getCoolieReminders", [], 15_000) as Promise<CoolieReminders>, LIVE);
   if (!data || !("success" in data)) return null;
-  const show = "rounded-full border border-amber-600/40 bg-white px-4 py-1.5 text-sm font-semibold text-amber-800 hover:bg-amber-100";
-  const card = "flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-50 px-4 py-3";
-  return (
+  const unpaid = !!onShowUnpaid && data.unpaid > 0;
+  const unverified = data.unverified > 0 && !!data.unverifiedBook;
+  if (!unpaid && !unverified) return null;
+  // One small tile per reminder (side by side on wide screens): amber tile, the number, what it is, an arrow
+  const tile =
+    "glass-card group flex w-full min-w-0 items-center gap-3 rounded-2xl px-4 py-3 text-left transition-transform duration-200 active:scale-[0.99]";
+  const body = (n: number, label: string) => (
     <>
-      {onShowUnpaid && data.unpaid > 0 && (
-        <div role="status" className={card}>
-          <Clock className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
-          <p className="min-w-0 flex-1 text-sm font-semibold text-zinc-100">{t("{n} coolies from earlier days are not paid", { n: data.unpaid })}</p>
-          <button type="button" onClick={onShowUnpaid} className={show}>{t("Show")}</button>
-        </div>
-      )}
-      {data.unverified > 0 && data.unverifiedBook && (
-        <div role="status" className={card}>
-          <Clock className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
-          <p className="min-w-0 flex-1 text-sm font-semibold text-zinc-100">{t("{n} coolie records from earlier days are not verified", { n: data.unverified })}</p>
-          <Link href={`/estate/registers/${slugForKey(data.unverifiedBook)}`} className={show}>{t("Show")}</Link>
-        </div>
-      )}
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600">
+        <Clock className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-xl font-semibold leading-none tabular-nums text-zinc-100">{n}</span>
+        <span className="mt-1 block truncate text-xs font-medium text-zinc-500">{label}</span>
+      </span>
+      <ChevronRight className="h-5 w-5 shrink-0 text-amber-600 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
     </>
+  );
+  return (
+    <div role="status" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {unpaid && (
+        <button type="button" onClick={onShowUnpaid} className={tile}>
+          {body(data.unpaid, t("Not paid · earlier days"))}
+        </button>
+      )}
+      {unverified && (
+        <Link href={`/estate/registers/${slugForKey(data.unverifiedBook!)}`} className={tile}>
+          {body(data.unverified, t("Not verified · earlier days"))}
+        </Link>
+      )}
+    </div>
   );
 }
 
