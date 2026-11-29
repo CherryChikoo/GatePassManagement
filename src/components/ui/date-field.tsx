@@ -162,7 +162,9 @@ function Panel({
   const [year, setYear] = useState(start.y);
   const [month, setMonth] = useState(start.m);
   const panelRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
+  // Below or above the box: decided once when it opens (a taller view never flips it)
+  const sideRef = useRef<"below" | "above" | null>(null);
   const [isPhone, setIsPhone] = useState(false);
 
   // Place under (or above) the box on larger screens; bottom sheet on phones
@@ -173,13 +175,12 @@ function Panel({
       setIsPhone(phone);
       if (phone || !anchor) return setPos(null);
       const r = anchor.getBoundingClientRect();
-      const h = panelRef.current?.offsetHeight ?? 380;
       const w = 320;
-      const below = r.bottom + 8 + h <= window.innerHeight;
-      setPos({
-        top: below ? r.bottom + 8 : Math.max(8, r.top - h - 8),
-        left: Math.min(Math.max(8, r.left), window.innerWidth - w - 8),
-      });
+      // The tallest view (days) decides the side, once
+      sideRef.current ??= r.bottom + 8 + 400 <= window.innerHeight || r.top < 400 ? "below" : "above";
+      const left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
+      // Above: its bottom edge is pinned just over the box, so a shorter view never moves it
+      setPos(sideRef.current === "below" ? { top: r.bottom + 8, left } : { bottom: window.innerHeight - r.top + 8, left });
     };
     place();
     window.addEventListener("resize", place);
@@ -188,7 +189,7 @@ function Panel({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [anchorRef, view]);
+  }, [anchorRef]);
 
   // Close on outside tap / Escape
   useEffect(() => {
@@ -325,7 +326,7 @@ function Panel({
         "z-[70] border border-zinc-800/80 bg-zinc-900 p-4 shadow-[0_24px_60px_-20px_rgba(16,24,40,0.35)] animate-in fade-in-0 duration-150",
         isPhone ? "fixed inset-x-0 bottom-0 rounded-t-3xl pb-[max(1rem,env(safe-area-inset-bottom))]" : "fixed w-[320px] rounded-3xl"
       )}
-      style={!isPhone && pos ? { top: pos.top, left: pos.left } : !isPhone ? { visibility: "hidden" } : undefined}
+      style={!isPhone && pos ? { top: pos.top, bottom: pos.bottom, left: pos.left } : !isPhone ? { visibility: "hidden" } : undefined}
     >
       {isPhone && <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-zinc-800" aria-hidden="true" />}
       <div className="mb-3 flex items-center justify-between gap-2">

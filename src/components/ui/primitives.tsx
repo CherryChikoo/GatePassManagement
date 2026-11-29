@@ -457,7 +457,7 @@ export function Modal({ open, onClose, title, children, className, scrollTopKey,
   // popup scrolls while it is open and the page is free again once it closes.
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
+      className="fixed inset-0 z-50 flex items-start justify-center p-3 pt-[max(0.75rem,5vh)] sm:p-6 sm:pt-[8vh]"
       style={visible ? { top: visible.top, height: visible.height, bottom: "auto" } : undefined}
       onFocus={onFocusIn}
     >
