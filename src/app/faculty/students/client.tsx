@@ -226,30 +226,30 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
       {/* 4 Detail Grid Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {/* Card 1: Roll & Academic Cohort */}
-        <div className="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-1.5 min-w-0">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+        <div className="p-4 rounded-2xl bg-white border border-zinc-800 space-y-2 min-w-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#b4412c] flex items-center gap-1.5">
             <GraduationCap className="h-3.5 w-3.5" />
             Academic Cohort
           </span>
-          <p className="text-sm font-medium text-zinc-200 break-words">
+          <p className="text-base font-semibold text-zinc-100 break-words">
             {s.department || "General Department"}
           </p>
-          <p className="text-xs text-zinc-500">
+          <p className="text-sm font-medium text-zinc-400">
             {s.year ? yearLabel(s.year) : "Year N/A"}
             {s.section ? ` • Section ${s.section}` : ""}
           </p>
         </div>
 
         {/* Card 2: Residency & Accommodation */}
-        <div className="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-1.5 min-w-0">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+        <div className="p-4 rounded-2xl bg-white border border-zinc-800 space-y-2 min-w-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#b4412c] flex items-center gap-1.5">
             <Building2 className="h-3.5 w-3.5" />
             Residency & Hostel
           </span>
-          <p className="text-sm font-medium text-zinc-200">
+          <p className="text-base font-semibold text-zinc-100">
             {s.studentType === "HOSTELLER" ? "Hosteller" : "Day Scholar"}
           </p>
-          <p className="text-xs text-zinc-500">
+          <p className="text-sm font-medium text-zinc-400">
             {s.studentType === "HOSTELLER" ? (
               <>
                 {s.hostelBlock ? `Block: ${s.hostelBlock}` : "Block not assigned"}
@@ -262,23 +262,23 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
         </div>
 
         {/* Card 3: Mentors & Supervision */}
-        <div className="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-1.5 min-w-0">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+        <div className="p-4 rounded-2xl bg-white border border-zinc-800 space-y-2 min-w-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#b4412c] flex items-center gap-1.5">
             <Users className="h-3.5 w-3.5" />
             Faculty & Warden
           </span>
-          <div className="text-xs space-y-1">
+          <div className="space-y-1 text-[15px]">
             <p className="text-zinc-300 break-words">
-              <span className="text-zinc-500">Faculty: </span>
-              <span className="font-medium text-zinc-200">
+              <span className="text-zinc-400">Faculty: </span>
+              <span className="font-semibold text-zinc-100">
                 {s.faculty?.profile?.name || "Unassigned"}
               </span>
             </p>
             {s.studentType === "HOSTELLER" && (
               <p className="text-zinc-300 break-words">
-                <span className="text-zinc-500">Warden: </span>
+                <span className="text-zinc-400">Warden: </span>
                 {s.warden?.profile?.name ? (
-                  <span className="font-medium text-zinc-200">{s.warden.profile.name}</span>
+                  <span className="font-semibold text-zinc-100">{s.warden.profile.name}</span>
                 ) : (
                   <span className="text-zinc-500 italic">Unassigned</span>
                 )}
@@ -288,8 +288,8 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
         </div>
 
         {/* Card 4: Movement & Account Status */}
-        <div className="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-1.5 min-w-0">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+        <div className="p-4 rounded-2xl bg-white border border-zinc-800 space-y-2 min-w-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#b4412c] flex items-center gap-1.5">
             <Shield className="h-3.5 w-3.5" />
             Campus & Account
           </span>

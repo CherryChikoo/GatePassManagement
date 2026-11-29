@@ -218,14 +218,14 @@ export function WardenStudentsClient({ user }: Props) {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {/* Card 1: Roll & Academic Cohort */}
         <div className="min-w-0 rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 space-y-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#b4412c] flex items-center gap-1.5">
             <GraduationCap className="h-3.5 w-3.5" />
             Academic Cohort
           </span>
           <p className="text-sm font-medium text-zinc-100">
             {s.hostelBlock || "General Department"}
           </p>
-          <p className="text-xs text-zinc-500">
+          <p className="text-sm font-medium text-zinc-400">
             {s.year ? yearLabel(s.year) : "Year N/A"}
             {s.section ? ` • Section ${s.section}` : ""}
           </p>
@@ -233,14 +233,14 @@ export function WardenStudentsClient({ user }: Props) {
 
         {/* Card 2: Residency & Accommodation */}
         <div className="min-w-0 rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 space-y-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#b4412c] flex items-center gap-1.5">
             <Building2 className="h-3.5 w-3.5" />
             Residency & Hostel
           </span>
           <p className="text-sm font-medium text-zinc-100">
             {s.studentType === "HOSTELLER" ? "Hosteller" : "Day Scholar"}
           </p>
-          <p className="text-xs text-zinc-500">
+          <p className="text-sm font-medium text-zinc-400">
             {s.studentType === "HOSTELLER" ? (
               <>
                 {s.hostelBlock ? `Block: ${s.hostelBlock}` : "Block not assigned"}
@@ -254,20 +254,20 @@ export function WardenStudentsClient({ user }: Props) {
 
         {/* Card 3: Mentors & Supervision */}
         <div className="min-w-0 rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 space-y-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#b4412c] flex items-center gap-1.5">
             <Users className="h-3.5 w-3.5" />
             Warden
           </span>
-          <div className="text-xs space-y-1">
+          <div className="space-y-1 text-[15px]">
             <p className="text-zinc-300">
-              <span className="text-zinc-500">Warden: </span>
+              <span className="text-zinc-400">Warden: </span>
               <span className="font-medium text-zinc-100">
                 {s.warden?.profile?.name || user.name}
               </span>
             </p>
             {s.studentType === "HOSTELLER" && (
               <p className="text-zinc-300">
-                <span className="text-zinc-500">Warden: </span>
+                <span className="text-zinc-400">Warden: </span>
                 {s.warden?.profile?.name ? (
                   <span className="font-medium text-zinc-100">{s.warden.profile.name}</span>
                 ) : (
@@ -280,7 +280,7 @@ export function WardenStudentsClient({ user }: Props) {
 
         {/* Card 4: Movement & Account Status */}
         <div className="min-w-0 rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 space-y-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#b4412c] flex items-center gap-1.5">
             <Shield className="h-3.5 w-3.5" />
             Campus & Account
           </span>

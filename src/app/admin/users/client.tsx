@@ -280,7 +280,7 @@ export function UserManagementClient({
 
   // ── Shared visual helpers (markup only) ─────────────────────
   const sectionLabelCls = "flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-zinc-500";
-  const tileLabelCls = "flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500";
+  const tileLabelCls = "flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#b4412c]";
 
   function initials(name: string) {
     return name.split(" ").map((n: string) => n[0]).slice(0, 2).join("").toUpperCase();
@@ -403,29 +403,29 @@ export function UserManagementClient({
         <div className="space-y-4">
           {/* Detail tiles */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 space-y-1.5 min-w-0">
+            <div className="rounded-2xl border border-zinc-800 bg-white p-4 space-y-2 min-w-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
               <span className={tileLabelCls}>
                 <GraduationCap className="h-3.5 w-3.5 text-orange-400" />
                 Academic Cohort
               </span>
-              <p className="text-sm font-medium text-zinc-200 break-words">
+              <p className="text-base font-semibold text-zinc-100 break-words">
                 {u.student?.department || "General Department"}
               </p>
-              <p className="text-xs text-zinc-500">
+              <p className="text-sm font-medium text-zinc-400">
                 {u.student?.year ? studyLabel(u.student.year, u.student.semester) : "Year N/A"}
                 {u.student?.section ? ` • Section ${u.student.section}` : ""}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 space-y-1.5 min-w-0">
+            <div className="rounded-2xl border border-zinc-800 bg-white p-4 space-y-2 min-w-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
               <span className={tileLabelCls}>
                 <Building2 className="h-3.5 w-3.5 text-orange-400" />
                 Residency & Hostel
               </span>
-              <p className="text-sm font-medium text-zinc-200">
+              <p className="text-base font-semibold text-zinc-100">
                 {u.student?.studentType === "HOSTELLER" ? "Hosteller" : "Day Scholar"}
               </p>
-              <p className="text-xs text-zinc-500">
+              <p className="text-sm font-medium text-zinc-400">
                 {u.student?.studentType === "HOSTELLER" ? (
                   <>
                     {u.student?.hostelBlock ? `Block: ${u.student.hostelBlock}` : "Block not assigned"}
@@ -437,14 +437,14 @@ export function UserManagementClient({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 space-y-1.5 min-w-0">
+            <div className="rounded-2xl border border-zinc-800 bg-white p-4 space-y-2 min-w-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
               <span className={tileLabelCls}>
                 <Users className="h-3.5 w-3.5 text-orange-400" />
                 Assigned Mentors
               </span>
-              <div className="text-xs space-y-1">
+              <div className="space-y-1 text-[15px]">
                 <p className="text-zinc-300">
-                  <span className="text-zinc-500">Faculty: </span>
+                  <span className="text-zinc-400">Faculty: </span>
                   {u.student?.faculty?.profile?.name ? (
                     <span className="font-medium text-zinc-100">{u.student.faculty.profile.name}</span>
                   ) : (
@@ -453,7 +453,7 @@ export function UserManagementClient({
                 </p>
                 {u.student?.studentType === "HOSTELLER" && (
                   <p className="text-zinc-300">
-                    <span className="text-zinc-500">Warden: </span>
+                    <span className="text-zinc-400">Warden: </span>
                     {u.student?.warden?.profile?.name ? (
                       <span className="font-medium text-zinc-100">{u.student.warden.profile.name}</span>
                     ) : (
@@ -464,7 +464,7 @@ export function UserManagementClient({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 space-y-1.5 min-w-0">
+            <div className="rounded-2xl border border-zinc-800 bg-white p-4 space-y-2 min-w-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
               <span className={tileLabelCls}>
                 <Shield className="h-3.5 w-3.5 text-orange-400" />
                 Campus & Account
@@ -488,7 +488,7 @@ export function UserManagementClient({
     };
     const designation = u.designation || u.faculty?.designation || roleName[u.role] || u.role;
     const joined = u.createdAt ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(u.createdAt)) : "—";
-    const tile = "rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5 space-y-1.5 min-w-0";
+    const tile = "rounded-2xl border border-zinc-800 bg-white p-4 space-y-2 min-w-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]";
     return (
       <div className="space-y-3 min-w-0">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -497,30 +497,30 @@ export function UserManagementClient({
               <Briefcase className="h-3.5 w-3.5 text-orange-400" />
               Role
             </span>
-            <p className="text-sm font-medium text-zinc-200 break-words">{designation}</p>
-            <p className="text-xs text-zinc-500">{roleName[u.role] || u.role}</p>
+            <p className="text-base font-semibold text-zinc-100 break-words">{designation}</p>
+            <p className="text-sm font-medium text-zinc-400">{roleName[u.role] || u.role}</p>
           </div>
           <div className={tile}>
             <span className={tileLabelCls}>
               <Mail className="h-3.5 w-3.5 text-orange-400" />
               Email
             </span>
-            <p className="text-sm font-medium text-zinc-200 break-all">{u.email || "—"}</p>
+            <p className="text-base font-semibold text-zinc-100 break-all">{u.email || "—"}</p>
           </div>
           <div className={tile}>
             <span className={tileLabelCls}>
               <Phone className="h-3.5 w-3.5 text-orange-400" />
               Phone
             </span>
-            <p className="text-sm font-medium text-zinc-200">{u.phone || "Not added"}</p>
+            <p className="text-base font-semibold text-zinc-100">{u.phone || "Not added"}</p>
           </div>
           <div className={tile}>
             <span className={tileLabelCls}>
               <CalendarDays className="h-3.5 w-3.5 text-orange-400" />
               Account
             </span>
-            <p className="text-sm font-medium text-zinc-200">{u.active ? "Active" : "Deactivated"}</p>
-            <p className="text-xs text-zinc-500">Added {joined}</p>
+            <p className="text-base font-semibold text-zinc-100">{u.active ? "Active" : "Deactivated"}</p>
+            <p className="text-sm font-medium text-zinc-400">Added {joined}</p>
           </div>
         </div>
           {(role === "FACULTY" || role === "FACULTY_ADMIN") && u.faculty && (

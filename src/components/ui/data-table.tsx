@@ -28,9 +28,9 @@ export const dt = {
   table: "w-full min-w-[640px] border-separate border-spacing-0 text-sm",
   /** Header band; the transparent bottom border leaves a small gap before the first row */
   /** Header band: a soft coral tint with coral-red labels (the portal accent) */
-  th: "bg-gradient-to-b from-[#fff6f3] to-[#ffefe9] [.security-text_&]:bg-clip-padding [.security-text_&]:border-b-[6px] [.security-text_&]:border-b-transparent px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#b4412c] whitespace-nowrap first:rounded-l-2xl last:rounded-r-2xl text-left first:pl-5 last:pr-5",
+  th: "bg-gradient-to-b from-[#fff6f3] to-[#ffefe9] bg-clip-padding border-b-[6px] border-b-transparent px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#b4412c] whitespace-nowrap first:rounded-l-2xl last:rounded-r-2xl text-left first:pl-5 last:pr-5",
   thRight:
-    "bg-gradient-to-b from-[#fff6f3] to-[#ffefe9] [.security-text_&]:bg-clip-padding [.security-text_&]:border-b-[6px] [.security-text_&]:border-b-transparent px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#b4412c] whitespace-nowrap first:rounded-l-2xl last:rounded-r-2xl text-right first:pl-5 last:pr-5",
+    "bg-gradient-to-b from-[#fff6f3] to-[#ffefe9] bg-clip-padding border-b-[6px] border-b-transparent px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#b4412c] whitespace-nowrap first:rounded-l-2xl last:rounded-r-2xl text-right first:pl-5 last:pr-5",
   tr: "group transition-colors",
   trClickable: "group cursor-pointer transition-colors",
   /** Cells carry the row hover (rounded ends) and the hairline between rows */
