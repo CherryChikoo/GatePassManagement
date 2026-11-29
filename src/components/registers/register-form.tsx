@@ -1032,7 +1032,7 @@ export function PhotoInput({
                 setError(null);
                 onChange("");
               }}
-              className="absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900/80 text-white hover:bg-zinc-900"
+              className="absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/75"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

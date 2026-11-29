@@ -78,7 +78,7 @@ function TripLine({ r, big }: { r: CoolieRowInfo; big: boolean }) {
 export function StatusPill({ r, big = false }: { r: Pick<CoolieRowInfo, "outTime" | "final">; big?: boolean }) {
   const t = useT();
   const size = big ? "px-3 py-1.5 text-base" : "px-2.5 py-1 text-[13px]";
-  if (r.final) return <span className={cn("inline-flex items-center rounded-full bg-zinc-800 font-semibold text-white", size)}>{t("Left for the day")}</span>;
+  if (r.final) return <span className={cn("inline-flex items-center rounded-full bg-slate-700 font-semibold text-white", size)}>{t("Left for the day")}</span>;
   if (r.outTime) return <span className={cn("inline-flex items-center gap-1.5 rounded-full bg-slate-500/10 font-semibold text-slate-700", size)}>{t("Out")}</span>;
   return (
     <span className={cn("inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 font-semibold text-amber-800", size)}>
@@ -191,7 +191,7 @@ export function CoolieRowCard({
               </button>
             )}
             {open && actions.final && (
-              <button type="button" onClick={(e) => { e.stopPropagation(); actions.final!.onClick(); }} className={cn(btn, "bg-zinc-800 text-white hover:bg-zinc-900")}>
+              <button type="button" onClick={(e) => { e.stopPropagation(); actions.final!.onClick(); }} className={cn(btn, "bg-slate-700 text-white hover:bg-slate-800")}>
                 <Power className={icon} aria-hidden="true" /> {t("Final Out")}
               </button>
             )}
@@ -406,7 +406,7 @@ export function CoolieBar({
             </button>
           )}
           {on.final && can.final && (
-            <button type="button" onClick={() => setForm("final")} className={cn(btn, "bg-zinc-800 text-white hover:bg-zinc-900")}>
+            <button type="button" onClick={() => setForm("final")} className={cn(btn, "bg-slate-700 text-white hover:bg-slate-800")}>
               <Power className="h-5 w-5" aria-hidden="true" /> {t("Final Out selected")}
             </button>
           )}

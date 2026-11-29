@@ -364,7 +364,7 @@ export function CooliePaymentsView({ canPay, role, startUnverified }: { canPay: 
             </button>
           )}
           {canOut && finalable.length > 0 && (
-            <button type="button" onClick={() => openDialog("final", finalable)} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-zinc-800 px-4 text-[15px] font-semibold text-white active:scale-[0.97]">
+            <button type="button" onClick={() => openDialog("final", finalable)} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-slate-700 px-4 text-[15px] font-semibold text-white active:scale-[0.97]">
               <Power className="h-4 w-4" aria-hidden="true" /> {t("Final Out selected")}
             </button>
           )}
