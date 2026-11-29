@@ -1,6 +1,7 @@
-import { redirect } from "next/navigation";
+import { requireRole } from "@/lib/auth/helpers";
+import { MentorRequestsClient } from "./client";
 
-// Faculty no longer approve student passes (students go to their HOD / warden).
-export default function FacultyRequestsPage() {
-  redirect("/faculty");
+export default async function FacultyRequestsPage() {
+  await requireRole("FACULTY");
+  return <MentorRequestsClient />;
 }

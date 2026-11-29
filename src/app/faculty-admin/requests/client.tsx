@@ -20,7 +20,12 @@ import {
   Briefcase,
   CheckSquare,
   Square,
+  UserCheck,
+  Hourglass,
+  UserX,
 } from "lucide-react";
+import { MentorRequestsList, ShortNoticeTag } from "@/components/requests/mentor-request-card";
+import { Tooltip } from "@/components/ui/tooltip";
 import { useAppStore } from "@/stores/app-store";
 import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
 import { useStoreReady } from "@/components/providers/store-hydrator";
@@ -37,6 +42,9 @@ function restoreRequests(snap: { allRequests: any; requests: any }) {
   if (snap.allRequests !== undefined) st.setData("allRequests", snap.allRequests);
   if (snap.requests !== undefined) st.setData("requests", snap.requests);
 }
+
+/** A student pass still with the mentor: the HOD cannot decide yet */
+const isWaitingMentor = (r: any) => !r.facultyId && r.status === "PENDING" && r.mentorStatus === "WAITING";
 
 export function FacultyAdminRequestsClient() {
   const isReady = useStoreReady();
@@ -148,7 +156,8 @@ export function FacultyAdminRequestsClient() {
     currentPage * PAGE_SIZE
   );
 
-  const pendingCount = rawRequests.filter((r: any) => r.status === "PENDING").length;
+  // Passes with the mentor are listed (greyed) but are not the HOD's to decide yet
+  const pendingCount = rawRequests.filter((r: any) => r.status === "PENDING" && !isWaitingMentor(r)).length;
   const acceptedCount = rawRequests.filter(
     (r: any) => r.status === "APPROVED" || r.status === "COMPLETED" || r.status === "EXITED"
   ).length;
@@ -157,10 +166,10 @@ export function FacultyAdminRequestsClient() {
   ).length;
 
   const facultyPendingCount = rawRequests.filter(
-    (r: any) => !!r.facultyId && r.status === "PENDING"
+    (r: any) => !!r.facultyId && r.status === "PENDING" && !isWaitingMentor(r)
   ).length;
   const studentPendingCount = rawRequests.filter(
-    (r: any) => !r.facultyId && r.status === "PENDING"
+    (r: any) => !r.facultyId && r.status === "PENDING" && !isWaitingMentor(r)
   ).length;
 
   async function onAction(
@@ -269,7 +278,15 @@ export function FacultyAdminRequestsClient() {
     setBatchProcessing(true);
     if (action === "REJECT") setBatchRejectModal(false);
 
-    const ids = Array.from(selectedIds).slice(0, 5);
+    // Passes still with the mentor are skipped (the server refuses them too)
+    const ids = Array.from(selectedIds)
+      .filter((id) => !isWaitingMentor(rawRequests.find((r: any) => r.id === id) || {}))
+      .slice(0, 5);
+    if (ids.length === 0) {
+      setBatchProcessing(false);
+      setSelectedIds(new Set());
+      return;
+    }
     const nowIso = new Date().toISOString();
 
     const newOverrides: Record<string, any> = {};
@@ -347,6 +364,7 @@ export function FacultyAdminRequestsClient() {
   }
 
   function toggleSelect(id: string) {
+    if (isWaitingMentor(rawRequests.find((r: any) => r.id === id) || {})) return;
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -366,7 +384,7 @@ export function FacultyAdminRequestsClient() {
       setSelectedIds(new Set());
     } else {
       const pendingIds = paginatedRequests
-        .filter((r: any) => r.status === "PENDING")
+        .filter((r: any) => r.status === "PENDING" && !isWaitingMentor(r))
         .slice(0, 5)
         .map((r: any) => r.id);
       setSelectedIds(new Set(pendingIds));
@@ -389,6 +407,24 @@ export function FacultyAdminRequestsClient() {
           </button>
         </div>
       )}
+
+      {/* HODs can be mentors too: their own mentees' requests, same actions as the mentor's Requests page */}
+      <MentorRequestsList
+        tab="PENDING"
+        compact
+        hideWhenEmpty
+        heading={
+          <div className="flex items-center gap-2">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white">
+              <UserCheck className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold leading-tight text-zinc-100">Your mentees</h2>
+              <p className="text-sm font-medium text-zinc-400">These students chose you as mentor. Call the parents, then approve.</p>
+            </div>
+          </div>
+        }
+      />
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -613,6 +649,8 @@ export function FacultyAdminRequestsClient() {
               ? req.faculty?.profile?.name || "Faculty Member"
               : req.student?.profile?.name || "Student";
             const isSelected = selectedIds.has(req.id);
+            const waiting = isWaitingMentor(req);
+            const mentorName: string = req.mentor?.profile?.name || "the mentor";
 
             const applicantDept = isFacultyPass
               ? req.faculty?.department
@@ -624,13 +662,15 @@ export function FacultyAdminRequestsClient() {
                 className={
                   isSelected
                     ? "border-orange-500/50 ring-2 ring-orange-500/15"
+                    : waiting
+                    ? "opacity-80"
                     : "hover:border-zinc-700"
                 }
               >
                 <CardContent className="p-4 sm:p-5">
                   <div className="flex flex-col md:flex-row gap-4 md:gap-5 items-stretch md:items-center justify-between">
                     <div className="flex items-start gap-3 sm:gap-4 flex-1 min-w-0">
-                      {activeTab === "PENDING" && (
+                      {activeTab === "PENDING" && !waiting && (
                         <button
                           type="button"
                           onClick={() => toggleSelect(req.id)}
@@ -677,6 +717,31 @@ export function FacultyAdminRequestsClient() {
                             })()
                           )}
                         </div>
+
+                        {!isFacultyPass && req.mentorStatus && (
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            {req.mentorStatus === "WAITING" && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-bold text-zinc-300">
+                                <Hourglass className="h-3.5 w-3.5" aria-hidden="true" />
+                                Waiting for mentor — {mentorName}
+                              </span>
+                            )}
+                            {req.mentorStatus === "APPROVED" && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-500/30 bg-orange-500/[0.08] px-2.5 py-1 text-xs font-bold text-[#b4412c]">
+                                <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                Mentor ✓ {mentorName}
+                                {req.parentsInformedAt ? ` · Parents informed ${formatDateTime(req.parentsInformedAt)}` : ""}
+                              </span>
+                            )}
+                            {req.mentorStatus === "NO_MENTOR" && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-bold text-zinc-300">
+                                <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                                No mentor assigned
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {!isFacultyPass && req.shortNotice && <ShortNoticeTag className="mt-2" />}
 
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           {/* Division badge */}
@@ -757,7 +822,23 @@ export function FacultyAdminRequestsClient() {
                       </div>
                     )}
 
-                    {activeTab === "PENDING" && !(req.approvalMode === "BOTH" && req.hodApprovedAt) && (
+                    {activeTab === "PENDING" && waiting && (
+                      <div className="flex w-full shrink-0 flex-col gap-2 border-t border-zinc-800 pt-3 md:w-44 md:border-t-0 md:pt-0">
+                        <p className="text-xs font-semibold text-zinc-400">The mentor must approve first</p>
+                        <Tooltip label="The mentor must approve first" className="flex">
+                          <Button variant="outline" disabled className="flex-1 md:flex-none">
+                            <CheckCircle2 className="h-4 w-4" />
+                            Approve
+                          </Button>
+                        </Tooltip>
+                        <Button variant="outline" disabled className="flex-1 md:flex-none">
+                          <XCircle className="h-4 w-4" />
+                          Reject
+                        </Button>
+                      </div>
+                    )}
+
+                    {activeTab === "PENDING" && !waiting && !(req.approvalMode === "BOTH" && req.hodApprovedAt) && (
                       <div className="flex flex-wrap md:flex-col gap-2 w-full md:w-36 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-zinc-800">
                         {req.approvalMode === "BOTH" && (
                           <span className="w-full rounded-full bg-amber-500/10 px-2 py-1 text-center text-[11px] font-medium text-amber-400">

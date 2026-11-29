@@ -7,7 +7,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { logoutAndClear } from "@/stores/app-store";
+import { logoutAndClear, useAppStore } from "@/stores/app-store";
 import { SigningOutOverlay } from "@/components/ui/signing-out-overlay";
 import { LanguageToggle, useT } from "@/components/providers/language-provider";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -214,10 +214,22 @@ export function DashboardLayout({
 
   // Estate logins: counts on Bills, Work vehicles and Coolie payments (live topics + opening a page, no polling)
   const estateReminders = useEstateReminders(role === "ESTATE_MANAGER" || role === "CIVIL_ENGINEER" || role === "CIVIL_SUPERVISOR");
+  // Mentor approval: counts on Requests (live through the store; shown only in the browser so the server HTML matches)
+  const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
+  const mentorWaiting = useAppStore((s) => (role === "FACULTY" || role === "FACULTY_ADMIN" ? Number(s.data?.mentorPendingCount) || 0 : 0));
+  const hodWaiting = useAppStore((s) => {
+    if (role !== "FACULTY_ADMIN") return 0;
+    const st = s.data?.dashboard?.stats;
+    return Math.max(0, (Number(st?.facultyPending) || 0) + (Number(st?.studentPending) || 0) - (Number(st?.waitingMentor) || 0));
+  });
   let navItems: NavItem[] = [];
   if (role === "ADMIN") navItems = adminNavItems;
-  else if (role === "FACULTY") navItems = facultyNavItems;
-  else if (role === "FACULTY_ADMIN") navItems = facultyAdminNavItems;
+  else if (role === "FACULTY") {
+    navItems = mounted && mentorWaiting > 0 ? facultyNavItems.map((i) => (i.href === "/faculty/requests" ? { ...i, badge: mentorWaiting } : i)) : facultyNavItems;
+  } else if (role === "FACULTY_ADMIN") {
+    const n = mentorWaiting + hodWaiting;
+    navItems = mounted && n > 0 ? facultyAdminNavItems.map((i) => (i.href === "/faculty-admin/requests" ? { ...i, badge: n } : i)) : facultyAdminNavItems;
+  }
   else if (role === "WARDEN") navItems = wardenNavItems;
   else if (role === "SECURITY") navItems = securityNavItems;
   else if (role === "DIRECTOR") navItems = directorNavItems;
@@ -712,6 +724,7 @@ export const adminNavItems: NavItem[] = [
 export const facultyNavItems: NavItem[] = [
   { label: "Dashboard", href: "/faculty", icon: <LayoutDashboard className="h-5 w-5" /> },
   { label: "My Passes", href: "/faculty/apply", icon: <Ticket className="h-5 w-5" /> },
+  { label: "Requests", href: "/faculty/requests", icon: <Inbox className="h-5 w-5" /> },
   { label: "My Students", href: "/faculty/students", icon: <GraduationCap className="h-5 w-5" /> },
   { label: "Activity", href: "/faculty/activity", icon: <ActivityIcon className="h-5 w-5" /> },
   { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
