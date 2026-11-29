@@ -1,8 +1,18 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Moon, Sun, Sunrise, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+// The time of day is read in the browser only (the page may have been drawn on the server a
+// moment earlier, e.g. just before 5 pm): no mismatch between the two. Checked every minute.
+const subscribeMinute = (cb: () => void) => {
+  const id = setInterval(cb, 60_000);
+  return () => clearInterval(id);
+};
+const istHour = () => Number(new Intl.DateTimeFormat("en-IN", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }).format(new Date()));
+const istDayText = () => new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }).format(new Date());
 
 export type HeroAction = { href: string; label: string; icon: LucideIcon; /** The main one (reddish-orange fill) or the next ones (white with reddish-orange text and edge) */ primary?: boolean };
 
@@ -21,18 +31,19 @@ export function GreetingHero({
   /** Small tags under the greeting (e.g. role, department) */
   children?: React.ReactNode;
 }) {
-  const now = new Date();
-  const hour = Number(new Intl.DateTimeFormat("en-IN", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }).format(now));
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  // -1 / "" on the server and while the page wakes up; the real values right after
+  const hour = useSyncExternalStore(subscribeMinute, istHour, () => -1);
+  const day = useSyncExternalStore(subscribeMinute, istDayText, () => "");
+  const known = hour >= 0;
+  const greeting = !known ? "Good morning" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const Icon = hour < 12 ? Sunrise : hour < 17 ? Sun : Moon;
-  const day = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }).format(now);
 
   return (
     <section className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0">
         {/* One quiet line: the day, then the role (coral icons, no pill boxes) */}
         <div className="font-display flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[15px] font-medium text-zinc-500">
-          <span className="inline-flex items-center gap-2">
+          <span className={cn("inline-flex min-h-6 items-center gap-2", !known && "invisible")}>
             <Icon className="h-4 w-4 text-orange-500" aria-hidden="true" />
             {day}
           </span>
@@ -44,10 +55,10 @@ export function GreetingHero({
           )}
         </div>
         <h1 className="font-display mt-2.5 min-w-0 text-[30px] font-light leading-[1.15] tracking-tight text-zinc-100 sm:text-[42px]">
-          {greeting}
+          <span className={cn(!known && "invisible")}>{greeting}</span>
           {name ? (
             <>
-              ,{" "}
+              <span className={cn(!known && "invisible")}>,</span>{" "}
               <span className="text-metal-red block break-words font-semibold sm:inline">{name}</span>
             </>
           ) : null}
