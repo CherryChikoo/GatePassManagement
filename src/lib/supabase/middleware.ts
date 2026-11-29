@@ -335,6 +335,12 @@ export async function updateSession(request: NextRequest) {
 
   // Still on the shared starting password: nothing but choosing a new one (and logging out) works
   const mustChange = !!user?.mustChange;
+  // Server actions: refused on EVERY path (public pages and /set-password included) except sign-in / sign-out
+  if (user && mustChange && request.headers.has("next-action") && !pathname.startsWith("/api/auth/")) {
+    const res = NextResponse.json({ error: "Set your password first", code: "MUST_CHANGE_PASSWORD" }, { status: 403 });
+    cookiesToSet.forEach(({ name, value, options }) => res.cookies.set(name, value, options));
+    return res;
+  }
   if (user && mustChange && pathname !== "/set-password" && !pathname.startsWith("/api/auth/") && pathname !== "/api/health" && !isPublic) {
     const done = (res: NextResponse) => {
       cookiesToSet.forEach(({ name, value, options }) => res.cookies.set(name, value, options));

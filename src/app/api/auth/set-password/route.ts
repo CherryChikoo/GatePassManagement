@@ -41,7 +41,14 @@ export async function POST(req: Request) {
   }
   // New token without the flag (written to the cookies of this answer)
   const { error: refreshError } = await supabase.auth.refreshSession();
-  if (refreshError) console.warn("[set-password] session refresh failed:", refreshError.message);
+  if (refreshError) {
+    // The password is saved, but this device still holds the old (flagged) login: a fresh sign-in fixes it
+    console.warn("[set-password] session refresh failed:", refreshError.message);
+    return NextResponse.json(
+      { error: "Your new password is saved. Log out and sign in again with it." },
+      { status: 409, headers: NO_STORE }
+    );
+  }
 
   const user = await getAuthUser();
   return NextResponse.json({ redirectUrl: user ? getRoleDashboardPath(user.role) : "/" }, { headers: NO_STORE });

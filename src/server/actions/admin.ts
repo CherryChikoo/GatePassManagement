@@ -998,6 +998,8 @@ export async function updateUserDetails(profileId: string, rawData: Record<strin
     );
   }
   if (profile.role === "DEAN" && profile.faculty && typeof data.approvesFacultyPasses === "boolean") {
+    // A switched-off login cannot be the one who approves
+    if (data.approvesFacultyPasses && !profile.active) return { error: "Turn this Dean’s login on before letting them approve faculty passes." };
     // ON: this Dean 999 and every other Dean 0 (one approver); OFF: 0. Same transaction as the rest.
     if (data.approvesFacultyPasses) {
       writes.push(prisma.faculty.updateMany({ where: { id: { not: profile.faculty.id }, profile: { role: "DEAN" } }, data: { maxApprovals: 0 } }));
