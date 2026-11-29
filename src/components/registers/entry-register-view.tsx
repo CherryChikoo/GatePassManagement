@@ -32,7 +32,7 @@ import type { Translate } from "@/lib/i18n";
 import { RegisterToolbar, useRegisterFilters } from "./toolbar";
 import { fetchInsideEntries, invalidateInsideEntries, peekInsideEntries } from "./inside-entries";
 import { insideForLabel, useMinuteClock } from "@/components/visits/hub-tiles";
-import { vehicleEventsOf, vehicleState, workHours } from "@/lib/registers/work-vehicle";
+import { START_BUTTON_FROM, vehicleEventsOf, vehicleState, workHours } from "@/lib/registers/work-vehicle";
 import { startsWithOut } from "@/lib/registers/inside-choice";
 import { ListEmpty, ListLoading, PersonCard, PersonCardAction } from "@/components/visits/person-card";
 
@@ -1842,13 +1842,13 @@ const ROLE_TAG: Record<string, string> = {
 
 /** "Verified by Civil Engineer" / "Verified by Estate Manager" / "Verified by Admin": who really verified */
 function verifiedText(t: Translate, role: string): string {
-  const who = role === "CIVIL_ENGINEER" ? "Civil Engineer" : role === "ADMIN" ? "Admin" : "Estate Manager";
+  const who = role === "CIVIL_ENGINEER" ? "Civil Engineer" : role === "CIVIL_SUPERVISOR" ? "Civil Supervisor" : role === "ADMIN" ? "Admin" : "Estate Manager";
   return t(`Verified by ${who}`);
 }
 
 /** "Verified · Name (Civil Engineer)" — who verified, in full */
 function verifiedWho(t: Translate, role: string, name?: string | null): string {
-  const who = role === "CIVIL_ENGINEER" ? "Civil Engineer" : role === "ADMIN" ? "Admin" : "Estate Manager";
+  const who = role === "CIVIL_ENGINEER" ? "Civil Engineer" : role === "CIVIL_SUPERVISOR" ? "Civil Supervisor" : role === "ADMIN" ? "Admin" : "Estate Manager";
   return `${t("Verified")} · ${name ? `${name} (${t(who)})` : t(who)}`;
 }
 
@@ -2533,10 +2533,13 @@ function VehicleSummary({ entry }: { entry: Entry }) {
   const events = vehicleEventsOf(entry.supplements);
   const out = [...entry.supplements].reverse().find((x) => x.kind === "COMPLETION" && x.data && (x.data as Record<string, unknown>).timeOut);
   const src = {
-    entryDay: String(entry.entryDate).slice(0, 10),
+    // The record's day in India (the stored instant is India's midnight)
+    entryDay: istDay(String(entry.entryDate)),
     timeIn: typeof entry.current.timeIn === "string" ? entry.current.timeIn : null,
     timeOut: typeof entry.current.timeOut === "string" && entry.current.timeOut ? entry.current.timeOut : null,
     outDay: out ? istDay(out.createdAt) : null,
+    // Made before the Start button existed: its clock started at the In time
+    legacyStart: Date.parse(entry.createdAt) < START_BUTTON_FROM,
   };
   const open = !src.timeOut && !events.some((e) => e.event === "FINISH");
   const now = useMinuteClock(open);
@@ -2551,13 +2554,17 @@ function VehicleSummary({ entry }: { entry: Entry }) {
     { label: t("Working time"), value: `${mins(st.workMs)} · ${workHours(st.workMs)} ${t("h")}` },
     { label: t("Paused"), value: st.pausedMs > 0 ? mins(st.pausedMs) : "—" },
     { label: t("Hour photos"), value: st.missing.length ? t("{n} taken, {m} due", { n: photos, m: st.missing.length }) : String(photos), tone: st.missing.length ? "text-red-600" : undefined },
-    { label: t("Payment"), value: st.paid ? t("Paid by {name}", { name: st.paid.by ?? "—" }) : t("Not paid"), tone: st.paid ? "text-emerald-700" : undefined },
+    { label: t("Payment"), value: st.paid ? t("Paid by {name}", { name: st.paid.by ?? "—" }) : t("Not paid"), tone: st.paid ? "text-orange-700" : undefined },
   ];
   return (
     <section className="glass-card space-y-3 rounded-3xl p-4 sm:p-5">
       <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-zinc-500">
         <Timer className="h-3.5 w-3.5" /> {t("Work timer")}
-        {st.endAt === null && <span className="ml-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal text-emerald-700">{st.paused ? t("Paused") : t("Working")}</span>}
+        {st.endAt === null && (
+          <span className={cn("ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal", st.waiting ? "bg-zinc-500/10 text-zinc-600" : st.paused ? "bg-amber-500/15 text-amber-700" : "bg-orange-500/10 text-orange-700")}>
+            {st.waiting ? t("Not started") : st.paused ? t("Paused") : t("Working")}
+          </span>
+        )}
       </h3>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {facts.map((f) => (
