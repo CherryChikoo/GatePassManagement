@@ -122,16 +122,22 @@ export interface DepartmentOption {
 }
 
 export const DEPARTMENTS: readonly DepartmentOption[] = [
-  { code: "CSE", name: "Computer Science & Engineering", aliases: ["Computer Science", "CSE", "CS", "Comp Sci"] },
-  { code: "ECE", name: "Electronics & Communication Engineering", aliases: ["Electronics", "ECE", "EC", "Electronics and Communication"] },
-  { code: "EEE", name: "Electrical & Electronics Engineering", aliases: ["EEE", "Electrical", "EE", "Electrical and Electronics"] },
-  { code: "MECH", name: "Mechanical Engineering", aliases: ["Mechanical", "MECH", "ME"] },
-  { code: "CIVIL", name: "Civil Engineering", aliases: ["Civil", "CIVIL", "CE"] },
-  { code: "IT", name: "Information Technology", aliases: ["IT", "Info Tech"] },
-  { code: "AIDS", name: "Artificial Intelligence & Data Science", aliases: ["AI&DS", "AIDS", "AI/DS", "AI & DS", "Data Science"] },
-  { code: "AIML", name: "Artificial Intelligence & Machine Learning", aliases: ["AI&ML", "AIML", "AI/ML", "AI & ML"] },
-  { code: "CHEM", name: "Chemical Engineering", aliases: ["Chemical", "CHEM", "CH"] },
-  { code: "AERO", name: "Aeronautical Engineering", aliases: ["Aeronautical", "Aerospace", "AERO"] },
+  { code: "AI&DS", name: "Artificial Intelligence & Data Science", aliases: ["AIDS", "AI/DS", "AI & DS", "AI-DS", "Data Science"] },
+  { code: "CSE", name: "Computer Science and Engineering", aliases: ["Computer Science & Engineering", "Computer Science", "CS", "Comp Sci"] },
+  { code: "CSE-AI&ML", name: "Computer Science and Engineering - Artificial Intelligence & Machine Learning", aliases: ["AI&ML", "AIML", "AI/ML", "AI & ML", "CSE (AI&ML)", "CSE(AI&ML)", "CSM"] },
+  { code: "CSE-CYBER", name: "Computer Science and Engineering - Cyber Security", aliases: ["Cyber Security", "CYBER", "CSE (Cyber Security)", "CSC"] },
+  { code: "CSE-IOT", name: "Computer Science and Engineering - Internet of Things", aliases: ["IoT", "Internet of Things", "CSE (IoT)", "CSO"] },
+  { code: "ECE", name: "Electronics and Communication Engineering", aliases: ["Electronics & Communication Engineering", "Electronics", "EC", "Electronics and Communication"] },
+  { code: "EEE", name: "Electrical and Electronics Engineering", aliases: ["Electrical & Electronics Engineering", "Electrical", "EE", "Electrical and Electronics"] },
+  { code: "MECH", name: "Mechanical Engineering", aliases: ["Mechanical", "ME"] },
+  { code: "CIVIL", name: "Civil Engineering", aliases: ["Civil", "CE"] },
+  { code: "MBA", name: "Master of Business Administration (Management Studies)", aliases: ["Master of Business Administration", "Management Studies"] },
+  { code: "BBA", name: "Bachelor of Business Administration", aliases: [] },
+  { code: "VLSI", name: "VLSI System Design (M.Tech)", aliases: ["VLSI System Design", "VLSI SD"] },
+  { code: "MD", name: "Machine Design (M.Tech)", aliases: ["Machine Design"] },
+  { code: "PE", name: "Power Electronics (M.Tech)", aliases: ["Power Electronics"] },
+  { code: "FED", name: "Freshman Engineering Department", aliases: ["Freshman Engineering", "Freshman", "S&H", "H&S", "BS&H"] },
+  { code: "ADMIN", name: "General Administration Department", aliases: ["General Administration", "Administration"] },
 ] as const;
 
 /**

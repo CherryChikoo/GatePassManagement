@@ -1685,6 +1685,8 @@ export async function resetUserPassword(profileId: string, newPassword: string) 
   const changedByRole = user.role === "ADMIN" ? "Administrator" : user.role === "WARDEN" ? "Warden" : "HOD";
   const { error } = await getAdminSupabase().auth.admin.updateUserById(target.userId, {
     password: newPassword,
+    // The person chooses their own password at the next sign-in (merged into their other details)
+    user_metadata: { must_change_password: true },
     app_metadata: {
       password_changed_by: user.name,
       password_changed_by_role: changedByRole,

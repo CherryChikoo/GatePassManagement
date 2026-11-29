@@ -41,6 +41,7 @@ import {
   Settings as SettingsIcon,
   Ticket,
   UsersRound,
+  UserCog,
   Bell as BellIcon,
   HardHat,
   Warehouse,
@@ -708,6 +709,7 @@ export const adminNavItems: NavItem[] = [
   { label: "Dashboard", href: "/admin", icon: <LayoutDashboard className="h-5 w-5" /> },
   { label: "User Management", href: "/admin/users", icon: <UsersRound className="h-5 w-5" /> },
   { label: "Gate Management", href: "/admin/gates", icon: <DoorOpen className="h-5 w-5" /> },
+  { label: "Mentors", href: "/admin/mentors", icon: <UserCog className="h-5 w-5" /> },
   { label: "Promotion", href: "/admin/promotion", icon: <GraduationCap className="h-5 w-5" /> },
   { label: "Activity Logs", href: "/admin/activity", icon: <ActivityIcon className="h-5 w-5" /> },
   { label: "Registers", href: "/admin/registers", icon: <BookOpen className="h-5 w-5" /> },
@@ -735,6 +737,7 @@ export const facultyAdminNavItems: NavItem[] = [
   { label: "Passes", href: "/faculty-admin/requests", icon: <Inbox className="h-5 w-5" />, also: ["/faculty-admin/activity"] },
   { label: "Students", href: "/faculty-admin/students", icon: <GraduationCap className="h-5 w-5" /> },
   { label: "Faculty", href: "/faculty-admin/faculty", icon: <Briefcase className="h-5 w-5" /> },
+  { label: "Mentors", href: "/faculty-admin/mentors", icon: <UserCog className="h-5 w-5" /> },
   { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
   { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];

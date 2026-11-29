@@ -3,6 +3,7 @@ import { decodeGateArgs } from "@/lib/gate-wire";
 import { getAuthUser } from "@/lib/auth/helpers";
 import { getMyFacultyPasses } from "@/server/actions/faculty-permissions";
 import { getPassesFeed } from "@/server/actions/passes-feed";
+import { listBulkStudents, listBulkMentorChoices, listBulkCourses } from "@/server/actions/mentor-bulk";
 
 /**
  * Paged lists for approver screens, called like the gate functions
@@ -23,6 +24,10 @@ const LIST_FUNCTIONS = {
   getMyFacultyPasses,
   // Every approver / viewer: the "Passes" screen (to decide + history + gate scans)
   getPassesFeed,
+  // Admin / HOD: bulk mentor assignment screens
+  listBulkStudents,
+  listBulkMentorChoices,
+  listBulkCourses,
 } as const;
 
 export type ListFunctions = typeof LIST_FUNCTIONS;

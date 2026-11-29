@@ -99,6 +99,11 @@ export async function signIn(input: { email?: unknown; password?: unknown }): Pr
     // The dashboard that opens next finds the profile here instead of asking again
     rememberProfile(profile);
 
+    // Still on a shared starting password: the first sign-in lands on the page to choose their own
+    if ((data.user.user_metadata as Record<string, unknown> | undefined)?.must_change_password === true) {
+      return { redirectUrl: "/set-password" };
+    }
+
     logger.info('User logged in successfully', { userId: data.user.id, role: profile.role });
 
     // Staff changed this user's password: show a one-time notice after sign-in.

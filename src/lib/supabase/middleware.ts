@@ -26,6 +26,11 @@ export const AUTH_GRACE_HEADER = "x-auth-grace";
  * visitor is simply not signed in — server code need not ask Supabase again.
  */
 export const AUTH_CHECKED_HEADER = "x-auth-checked";
+/**
+ * Set ("1") only while the signed-in user still has to choose their own password
+ * (user_metadata.must_change_password in the verified token). Read by /set-password.
+ */
+export const MUST_CHANGE_HEADER = "x-must-change-password";
 
 /**
  * Set by /api/auth/logout for about a minute. While it is present the proxy treats every
@@ -34,7 +39,13 @@ export const AUTH_CHECKED_HEADER = "x-auth-checked";
  */
 export const LOGGED_OUT_COOKIE = "gp_logged_out";
 
-type VerifiedUser = { id: string; email: string };
+type VerifiedUser = { id: string; email: string; mustChange?: boolean };
+
+/** The flag comes from the token claims already in hand: no extra request */
+function mustChangeFrom(claims: Record<string, unknown> | null | undefined): boolean {
+  const meta = claims?.user_metadata as Record<string, unknown> | undefined;
+  return meta?.must_change_password === true;
+}
 
 // Short-lived cache of VERIFIED sessions, keyed by the exact auth cookie value.
 // A forged cookie never verifies, so it can never enter this cache.
@@ -98,7 +109,7 @@ async function verifyLocally(token: string): Promise<VerifiedUser | null> {
     if (!payload.sub || typeof payload.exp !== "number") return null;
     // Let Supabase refresh tokens that are about to expire
     if (payload.exp - REFRESH_MARGIN_S < Date.now() / 1000) return null;
-    return { id: payload.sub, email: (payload.email as string) || "" };
+    return { id: payload.sub, email: (payload.email as string) || "", mustChange: mustChangeFrom(payload) };
   } catch {
     return null;
   }
@@ -124,7 +135,7 @@ async function verifyExpiredButGenuine(token: string): Promise<VerifiedUser | nu
     } else {
       ({ payload } = await jwtVerify(token, JWKS, { ...options, algorithms: ["ES256", "RS256"] }));
     }
-    return payload.sub ? { id: payload.sub, email: (payload.email as string) || "" } : null;
+    return payload.sub ? { id: payload.sub, email: (payload.email as string) || "", mustChange: mustChangeFrom(payload) } : null;
   } catch {
     return null;
   }
@@ -205,6 +216,7 @@ export async function updateSession(request: NextRequest) {
     headers.delete(USER_ID_HEADER);
     headers.delete(USER_EMAIL_HEADER);
     headers.delete(AUTH_GRACE_HEADER);
+    headers.delete(MUST_CHANGE_HEADER);
     headers.delete(AUTH_CHECKED_HEADER);
     return NextResponse.next({ request: { headers } });
   }
@@ -230,6 +242,7 @@ export async function updateSession(request: NextRequest) {
     headers.delete(USER_ID_HEADER);
     headers.delete(USER_EMAIL_HEADER);
     headers.delete(AUTH_GRACE_HEADER);
+    headers.delete(MUST_CHANGE_HEADER);
     headers.set(AUTH_CHECKED_HEADER, "1");
     return clearLogin(NextResponse.next({ request: { headers } }));
   }
@@ -263,7 +276,7 @@ export async function updateSession(request: NextRequest) {
       // Shared with any other request renewing this same login right now
       const renewal = await renewSession(request, authCookieKey);
       const { error } = renewal;
-      const claims = renewal.claims as { sub?: string; email?: unknown; exp?: unknown } | null;
+      const claims = renewal.claims as { sub?: string; email?: unknown; exp?: unknown; user_metadata?: unknown } | null;
       if (claims?.sub) {
         for (const c of renewal.cookies) request.cookies.set(c.name, c.value);
         cookiesToSet.push(...renewal.cookies);
@@ -290,7 +303,7 @@ export async function updateSession(request: NextRequest) {
         }
       }
       if (claims?.sub) {
-        user = { id: claims.sub, email: (claims.email as string) || "" };
+        user = { id: claims.sub, email: (claims.email as string) || "", mustChange: mustChangeFrom(claims) };
         const expMs = typeof claims.exp === "number" ? claims.exp * 1000 : Date.now() + CACHE_TTL_MS;
         if (cookiesToSet.length === 0) {
           sessionCache.set(authCookieKey, {
@@ -320,12 +333,31 @@ export async function updateSession(request: NextRequest) {
     return redirect;
   }
 
+  // Still on the shared starting password: nothing but choosing a new one (and logging out) works
+  const mustChange = !!user?.mustChange;
+  if (user && mustChange && pathname !== "/set-password" && !pathname.startsWith("/api/auth/") && pathname !== "/api/health" && !isPublic) {
+    const done = (res: NextResponse) => {
+      cookiesToSet.forEach(({ name, value, options }) => res.cookies.set(name, value, options));
+      return res;
+    };
+    // API calls and server actions (a POST carrying next-action) get a plain refusal
+    if (pathname.startsWith("/api/") || request.headers.has("next-action")) {
+      return done(NextResponse.json({ error: "Set your password first", code: "MUST_CHANGE_PASSWORD" }, { status: 403 }));
+    }
+    const url = request.nextUrl.clone();
+    url.pathname = "/set-password";
+    url.search = "";
+    return done(NextResponse.redirect(url));
+  }
+
   // Build downstream headers AFTER any cookie refresh so server code sees the new cookies.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.delete(USER_ID_HEADER);
   requestHeaders.delete(USER_EMAIL_HEADER);
   requestHeaders.delete(AUTH_GRACE_HEADER);
+  requestHeaders.delete(MUST_CHANGE_HEADER);
   requestHeaders.set(AUTH_CHECKED_HEADER, "1");
+  if (user && mustChange) requestHeaders.set(MUST_CHANGE_HEADER, "1");
   // "1": login refused — only Security is let in (getAuthUser); "net": renewal unreachable — everyone
   if (user && grace) requestHeaders.set(AUTH_GRACE_HEADER, "1");
   else if (user && graceNet) requestHeaders.set(AUTH_GRACE_HEADER, "net");
