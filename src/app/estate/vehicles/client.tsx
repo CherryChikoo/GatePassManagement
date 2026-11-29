@@ -109,7 +109,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
         <RecordPopup registerKey={VEHICLE_BOOK} id={openRecord.id} date={openRecord.date} estateRole={canPay ? "CIVIL_ENGINEER" : "ESTATE_MANAGER"} onClose={() => setOpenRecord(null)} />
       )}
       <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Work vehicles")}</h1>
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search vehicles…")} />
         <ToolbarDate value={day} max={today()} allowAll onChange={(v) => { setDay(v); setPage(1); }} />
       </div>
@@ -120,7 +120,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
         <StatCard title={t("Finished, not paid")} value={ok ? ok.counts.unpaid : 0} icon={<Wallet />} tone="waiting" />
       </div>
 
-      <div role="tablist" className="relative isolate grid w-full grid-cols-2 gap-1.5 rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] sm:w-[380px]">
+      <div role="tablist" className="relative isolate grid w-full grid-cols-2 gap-1.5 rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] sm:w-[420px]">
         {/* The red-orange pill slides under the chosen tab */}
         <span
           aria-hidden="true"
@@ -139,7 +139,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
             // Only the view changes (both lists are already loaded): no reload, no spinner
             onClick={() => setTab(key)}
             className={cn(
-              "h-10 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors duration-300",
+              "h-11 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold transition-colors duration-300",
               view === key ? "text-white" : "text-zinc-400 hover:text-zinc-100"
             )}
           >
@@ -171,7 +171,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
               <button
                 type="button"
                 onClick={() => setTab("finished")}
-                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-orange-500/25 bg-orange-500/5 px-4 text-sm font-semibold text-orange-600 transition-colors hover:bg-orange-500/10"
+                className="inline-flex h-11 items-center gap-1.5 rounded-full border border-orange-500/25 bg-orange-500/5 px-4 text-sm font-semibold text-orange-600 transition-colors hover:bg-orange-500/10"
               >
                 {t("See finished vehicles")} <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -201,18 +201,18 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                 className="glass-card cursor-pointer rounded-3xl p-4 transition-transform duration-200 active:scale-[0.995] sm:px-5"
               >
                 {/* Vehicle · live timer · actions — one row on wide screens, stacked on phones */}
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] lg:items-center">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-center lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]">
                   {/* Which vehicle */}
                   <div className="flex min-w-0 items-center gap-3">
                     <VehicleThumb photo={row.photo} small />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="min-w-0 truncate text-base font-semibold text-zinc-100">{row.number ?? row.details ?? t("Vehicle")}</p>
+                        <p className="min-w-0 break-words text-base font-semibold text-zinc-100">{row.number ?? row.details ?? t("Vehicle")}</p>
                         <StateChip st={st} />
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        {row.workArea && <span className="rounded-full bg-zinc-950 px-2.5 py-0.5 text-xs font-semibold text-zinc-300">{row.workArea}</span>}
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
+                        {row.workArea && <span className="rounded-full bg-zinc-950 px-2.5 py-0.5 text-[13px] font-semibold text-zinc-300">{row.workArea}</span>}
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-0.5 text-[13px] font-semibold text-sky-700">
                           <LogIn className="h-3.5 w-3.5" aria-hidden="true" /> {clock(st.startedAt)}
                         </span>
                       </div>
@@ -223,12 +223,12 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                   <LiveTimer src={row.src} events={row.events} />
 
                   {/* Actions */}
-                  <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-col lg:items-stretch" onClick={(e) => e.stopPropagation()}>
+                  <div className="grid grid-cols-2 gap-2 md:col-span-2 md:flex md:flex-wrap lg:col-span-1 lg:flex-col lg:items-stretch" onClick={(e) => e.stopPropagation()}>
                     {st.missing.length > 0 ? (
                       <button
                         type="button"
                         onClick={() => setDialog({ kind: "hour", row, state: st })}
-                        className={`col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold lg:min-w-[170px] bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
+                        className={`col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold md:min-w-[170px] md:flex-1 lg:flex-none bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
                       >
                         <Camera className="h-4 w-4" aria-hidden="true" /> {t("Photo for hour {n}", { n: st.missing[0] })}
                       </button>
@@ -237,7 +237,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                       type="button"
                       disabled={busy}
                       onClick={() => quick(row, st.paused ? "resumeVehicle" : "pauseVehicle")}
-                      className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-zinc-800 bg-white px-4 text-sm font-semibold text-zinc-200 transition-colors hover:border-orange-500/40 hover:text-orange-600 disabled:opacity-60 lg:min-w-[170px]"
+                      className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-zinc-800 bg-white px-4 text-[15px] font-semibold text-zinc-200 transition-colors hover:border-orange-500/40 hover:text-orange-600 disabled:opacity-60 md:min-w-[170px] md:flex-1 lg:flex-none"
                     >
                       {busy ? (
                         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -252,7 +252,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                       type="button"
                       disabled={busy || st.missing.length > 0}
                       onClick={() => setDialog({ kind: "finish", row, state: st })}
-                      className={`inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 lg:min-w-[170px] bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
+                      className={`inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 md:min-w-[170px] md:flex-1 lg:flex-none bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]`}
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> {t("Finish work")}
                     </button>
@@ -294,14 +294,14 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                         <p className="break-words text-base font-semibold leading-snug text-zinc-100">{row.number ?? row.details ?? t("Vehicle")}</p>
                         <span
                           className={cn(
-                            "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                            "rounded-full px-2.5 py-0.5 text-[13px] font-semibold",
                             st.paid ? "bg-emerald-500/10 text-emerald-700" : st.missing.length > 0 ? "bg-red-500/10 text-red-600" : "bg-amber-500/15 text-amber-700"
                           )}
                         >
                           {st.paid ? t("Paid") : st.missing.length > 0 ? t("Photo due for hour {n}", { n: st.missing[0] }) : t("Not paid")}
                         </span>
                       </div>
-                      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2.5 lg:grid-cols-4">
+                      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
                         {row.workArea && <VCell label={t("Work area")} value={row.workArea} />}
                         <VCell label={t("Date")} value={formatFieldValue({ key: "d", label: "", type: "date" }, row.src.entryDay)} />
                         <VCell label={t("Time")} value={`${clock(st.startedAt)} – ${clock(st.endAt ?? st.startedAt)}`} />
@@ -311,7 +311,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
                       <MissedTag st={st} />
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2 sm:justify-end" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end" onClick={(e) => e.stopPropagation()}>
                     {st.paid ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1.5 text-sm font-semibold text-emerald-700">
                         <BadgeCheck className="h-4 w-4" aria-hidden="true" />
@@ -335,7 +335,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
           })}
         </ul>
         {ok && <PagerBar page={ok.page} pageSize={ok.pageSize} total={ok.total} onPageChange={goPage} itemLabel={t("records")} />}
-        <p className="px-1 text-xs text-zinc-500">{t("Finished vehicles show the last 60 days.")}</p>
+        <p className="px-1 text-[13px] text-zinc-500">{t("Finished vehicles show the last 60 days.")}</p>
       </section>
       )}
       </div>
@@ -386,7 +386,7 @@ function LiveTimer({ src, events }: { src: VehicleRow["src"]; events: VehicleRow
           <p className="text-sm font-semibold text-amber-700">{t("Paused")} · {clock(st.pauses[st.pauses.length - 1].from)}</p>
         ) : (
           <p className="text-sm font-semibold tabular-nums text-zinc-300">
-            {t("Hour {n}", { n: st.blocksDone + 1 })} · <span className="text-orange-600">{tick(block - (st.workMs % block))}</span> <span className="text-xs font-medium text-zinc-500">{t("left")}</span>
+            {t("Hour {n}", { n: st.blocksDone + 1 })} · <span className="text-orange-600">{tick(block - (st.workMs % block))}</span> <span className="text-[13px] font-medium text-zinc-500">{t("left")}</span>
           </p>
         )}
       </div>
@@ -397,7 +397,7 @@ function LiveTimer({ src, events }: { src: VehicleRow["src"]; events: VehicleRow
         />
       </div>
       {st.missingInfo[0] && <PhotoDue endedAt={st.missingInfo[0].endedAt} now={now} />}
-      {st.pausedMs >= 60_000 && <p className="mt-1.5 text-xs font-medium text-zinc-500">{t("Paused in total: {time}", { time: dur(t, st.pausedMs) })}</p>}
+      {st.pausedMs >= 60_000 && <p className="mt-1.5 text-[13px] font-medium text-zinc-500">{t("Paused in total: {time}", { time: dur(t, st.pausedMs) })}</p>}
     </div>
   );
 }
@@ -462,7 +462,7 @@ function StateChip({ st }: { st: VehicleState }) {
     ? [t("Paused"), "bg-amber-500/15 text-amber-700", Pause]
     : [t("Working"), "bg-orange-500/10 text-orange-700", Timer];
   return (
-    <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold", tone)}>
+    <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-semibold", tone)}>
       <Icon className="h-3.5 w-3.5" aria-hidden="true" /> {text}
     </span>
   );
@@ -574,7 +574,7 @@ function ActionDialog({ dialog, onClose, onDone }: { dialog: Dialog; onClose: ()
   }
 
   return (
-    <Modal open onClose={busy ? () => {} : onClose} title={title}>
+    <Modal open onClose={busy ? () => {} : onClose} title={title} className="md:max-w-2xl">
       <div className="space-y-4">
         {/* Which vehicle */}
         <div className="flex items-center gap-3 rounded-2xl border border-zinc-800/80 bg-white p-3">
@@ -686,8 +686,8 @@ function ActionDialog({ dialog, onClose, onDone }: { dialog: Dialog; onClose: ()
 function VCell({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-medium text-zinc-500">{label}</dt>
-      <dd className="mt-0.5 break-words text-sm font-semibold text-zinc-100">{value}</dd>
+      <dt className="text-[13px] font-medium text-zinc-500">{label}</dt>
+      <dd className="mt-0.5 break-words text-[15px] font-semibold text-zinc-100">{value}</dd>
     </div>
   );
 }

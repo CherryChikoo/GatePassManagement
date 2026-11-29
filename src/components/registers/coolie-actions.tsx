@@ -79,7 +79,7 @@ function TripLine({ r, big }: { r: CoolieRowInfo; big: boolean }) {
 
 export function StatusPill({ r, big = false }: { r: Pick<CoolieRowInfo, "outTime" | "final">; big?: boolean }) {
   const t = useT();
-  const size = big ? "px-3 py-1.5 text-base" : "px-2.5 py-1 text-xs";
+  const size = big ? "px-3 py-1.5 text-base" : "px-2.5 py-1 text-[13px]";
   if (r.final) return <span className={cn("inline-flex items-center rounded-full bg-zinc-800 font-semibold text-white", size)}>{t("Left for the day")}</span>;
   if (r.outTime) return <span className={cn("inline-flex items-center gap-1.5 rounded-full bg-violet-500/10 font-semibold text-violet-700", size)}>{t("Out")}</span>;
   return (
@@ -134,20 +134,22 @@ export function CoolieRowCard({
   children?: ReactNode;
 }) {
   const t = useT();
-  const btn = cn("inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-semibold transition-transform active:scale-[0.97]", big ? "h-12 px-5 text-base" : "h-9 px-3.5 text-sm");
+  const btn = cn("inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-semibold transition-transform active:scale-[0.97]", big ? "h-12 px-5 text-base" : "h-11 px-4 text-[15px]");
   const icon = big ? "h-5 w-5" : "h-4 w-4";
   const note = [r.outRemark, r.outBy].filter(Boolean).join(" · ");
   return (
     <li className={cn("flex flex-wrap items-center gap-x-3 gap-y-2.5 bg-white", big ? "px-4 py-3.5" : "px-3.5 py-3 sm:px-4")}>
       {tick && (
-        <input
-          type="checkbox"
-          aria-label={`${t("Select")} — ${r.name}`}
-          checked={tick.checked}
-          onClick={(e) => e.stopPropagation()}
-          onChange={tick.toggle}
-          className={cn("shrink-0 accent-orange-600", big ? "h-6 w-6" : "h-5 w-5")}
-        />
+        // A 44 px tap area around the box (Security keeps its own size)
+        <label className={cn("flex shrink-0 items-center justify-center", big ? "" : "-mx-1.5 h-11 w-11 cursor-pointer")} onClick={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            aria-label={`${t("Select")} — ${r.name}`}
+            checked={tick.checked}
+            onChange={tick.toggle}
+            className={cn("shrink-0 accent-orange-600", big ? "h-6 w-6" : "h-6 w-6")}
+          />
+        </label>
       )}
       <div
         onPointerDown={onPointerDown}
@@ -162,17 +164,17 @@ export function CoolieRowCard({
             {r.name}
             {r.gender && <span className={cn("ml-2 font-medium text-zinc-500", big ? "text-base" : "text-xs")}>{t(r.gender)}</span>}
           </span>
-          {r.sub && <span className={cn("block break-words text-zinc-500", big ? "text-base" : "text-xs")}>{r.sub}</span>}
+          {r.sub && <span className={cn("block break-words text-zinc-500", big ? "text-base" : "text-[13px]")}>{r.sub}</span>}
           <TripLine r={r} big={big} />
         </span>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <div className={cn("flex flex-wrap items-center gap-2", big ? "shrink-0" : "w-full shrink-0 lg:w-auto")}>
         <span className="flex items-center gap-1.5">
           <StatusPill r={r} big={big} />
           {r.paid && <PaidPill paid={r.paid} big={big} />}
         </span>
         {(open && (actions.out || actions.in || actions.final)) || (actions.pay && !r.paid) ? (
-          <span className="mx-1 hidden h-6 w-px bg-zinc-800 sm:block" aria-hidden="true" />
+          <span className={cn("mx-1 hidden h-6 w-px bg-zinc-800", big ? "sm:block" : "lg:block")} aria-hidden="true" />
         ) : null}
         {open && actions.out && (
           <button type="button" onClick={(e) => { e.stopPropagation(); actions.out!.onClick(); }} className={cn(btn, "border border-violet-500/30 bg-violet-500/5 text-violet-700 hover:bg-violet-500/10")}>
@@ -197,7 +199,7 @@ export function CoolieRowCard({
         {extra}
       </div>
       {(note || r.paid?.remark) && (
-        <div className={cn("basis-full space-y-0.5 text-zinc-500", big ? "text-base" : "text-xs")}>
+        <div className={cn("basis-full space-y-0.5 text-zinc-500", big ? "text-base" : "text-[13px]")}>
           {note && (
             <p className="break-words">
               <span className="font-semibold">{t("Out")}:</span> {note}
@@ -288,7 +290,7 @@ export function CoolieActionForm({
                   onClick={() => setMode(m)}
                   className={cn(
                     "flex-1 whitespace-nowrap rounded-full px-4 font-semibold transition-colors",
-                    big ? "h-12 text-base" : "h-10 text-sm",
+                    big ? "h-12 text-base" : "h-11 text-[15px]",
                     mode === m ? GRADIENT : "text-zinc-500 hover:bg-white"
                   )}
                 >
@@ -360,7 +362,7 @@ export function CoolieBar({
 }) {
   const t = useT();
   if (picked.length === 0) return null;
-  const btn = cn("flex items-center justify-center gap-2 rounded-full font-semibold active:scale-[0.98]", big ? "h-14 text-lg" : "h-11 text-sm");
+  const btn = cn("flex items-center justify-center gap-2 rounded-full font-semibold active:scale-[0.98]", big ? "h-14 text-lg" : "h-12 text-[15px]");
   const any = (["out", "in", "final", "pay"] as CoolieKind[]).some((k) => on[k] && can[k]);
   const run = (k: CoolieKind): CoolieHandler => async (input) => {
     const err = await on[k]!(input);
@@ -380,7 +382,7 @@ export function CoolieBar({
             setForm(null);
             onClear();
           }}
-          className="inline-flex items-center gap-1 px-1 text-sm font-semibold text-zinc-500 hover:text-zinc-100"
+          className="inline-flex h-11 items-center gap-1 px-2 text-[15px] font-semibold text-zinc-500 hover:text-zinc-100"
         >
           <X className="h-4 w-4" aria-hidden="true" /> {t("Clear")}
         </button>

@@ -88,7 +88,7 @@ export function EstateHome({ name }: { name: string }) {
             type="button"
             onClick={() => setFresh(0)}
             aria-label={t("Close")}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-950 hover:text-zinc-200"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-950 hover:text-zinc-200"
           >
             <X className="h-5 w-5" />
           </button>
@@ -144,7 +144,7 @@ export function EstateHome({ name }: { name: string }) {
           );
         })}
       </ul>
-      <p className="px-1 text-xs text-zinc-500">{t("Counts show the last 60 days.")}</p>
+      <p className="px-1 text-[13px] text-zinc-500">{t("Counts show the last 60 days.")}</p>
     </div>
   );
 }

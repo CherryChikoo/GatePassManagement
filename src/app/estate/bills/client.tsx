@@ -61,7 +61,7 @@ export function BillsView({ role }: { role?: string }) {
         <RecordPopup registerKey={openRecord.key} id={openRecord.id} date={openRecord.date} estateRole={role} onClose={() => setOpenRecord(null)} />
       )}
       <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Bills")}</h1>
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search bills…")} />
         <ToolbarDate value={date} max={todayIst} allowAll onChange={(v) => { setDate(v); setPage(1); }} />
       </div>
@@ -122,14 +122,14 @@ export function BillsView({ role }: { role?: string }) {
                       <span className="break-words text-base font-semibold leading-snug text-zinc-100">{r.itemName ?? ""}</span>
                       <span
                         className={cn(
-                          "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                          "rounded-full px-2.5 py-0.5 text-[13px] font-semibold",
                           r.state === "PAID" ? "bg-emerald-500/10 text-emerald-700" : r.state === "UNPAID" ? "bg-sky-500/10 text-sky-700" : "bg-amber-500/15 text-amber-700"
                         )}
                       >
                         {r.state === "PAID" ? t("Paid") : r.state === "UNPAID" ? t("Attached, not paid") : t("No bill attached")}
                       </span>
                     </span>
-                    <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2.5 lg:grid-cols-4">
+                    <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
                       <Cell label={t("Supplier")} value={r.supplierName ?? ""} />
                       <Cell label={t("Book")} value={def ? t(def.title) : ""} />
                       <Cell label={t("Came on")} value={formatInstant(r.createdAt)} />
@@ -155,7 +155,7 @@ export function BillsView({ role }: { role?: string }) {
 
       {ok && <PagerBar page={ok.page} pageSize={ok.pageSize} total={ok.total} onPageChange={goPage} itemLabel={t("records")} />}
       </div>
-      <p className="px-1 text-xs text-zinc-500">{t("Bills show the last 120 days.")}</p>
+      <p className="px-1 text-[13px] text-zinc-500">{t("Bills show the last 120 days.")}</p>
     </div>
   );
 }
@@ -166,8 +166,8 @@ function Cell({ label, value }: { label: string; value: string }) {
   if (!value) return null;
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-medium text-zinc-500">{label}</dt>
-      <dd className="mt-0.5 break-words text-sm font-semibold text-zinc-100">{value}</dd>
+      <dt className="text-[13px] font-medium text-zinc-500">{label}</dt>
+      <dd className="mt-0.5 break-words text-[15px] font-semibold text-zinc-100">{value}</dd>
     </div>
   );
 }

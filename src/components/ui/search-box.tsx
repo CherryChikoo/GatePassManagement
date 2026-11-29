@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   const t = useT();
   return (
-    <div className="relative w-full lg:min-w-0 lg:flex-1">
+    <div className="relative w-full md:min-w-0 md:flex-1">
       <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden="true" />
       <input
         type="search"
@@ -19,14 +19,14 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="h-12 w-full rounded-full border border-zinc-800 bg-zinc-900 pl-11 pr-11 text-base sm:text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors focus:border-orange-500/50 focus:ring-4 focus:ring-orange-500/10 [&::-webkit-search-cancel-button]:hidden"
+        className="h-12 w-full rounded-full border border-zinc-800 bg-zinc-900 pl-11 pr-11 text-base text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors focus:border-orange-500/50 focus:ring-4 focus:ring-orange-500/10 [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
         <button
           type="button"
           onClick={() => onChange("")}
           aria-label={t("Clear")}
-          className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-zinc-500 hover:text-zinc-200"
+          className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-zinc-500 hover:text-zinc-200"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -39,7 +39,7 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
 export function ToolbarDate({ value, onChange, max, allowAll }: { value: string; onChange: (v: string) => void; max: string; allowAll?: boolean }) {
   const t = useT();
   return (
-    <div className="relative flex items-center lg:shrink-0">
+    <div className="relative flex items-center md:shrink-0">
       <DateField
         value={value}
         max={max}
@@ -51,7 +51,7 @@ export function ToolbarDate({ value, onChange, max, allowAll }: { value: string;
           if (!v && !allowAll) return;
           onChange(v);
         }}
-        className={cn("h-12 min-w-0 flex-1 rounded-full! border-zinc-800! bg-zinc-900! sm:h-12 lg:w-56 lg:flex-none", allowAll && value && "pr-20")}
+        className={cn("h-12 min-w-0 flex-1 rounded-full! border-zinc-800! bg-zinc-900! sm:h-12 md:w-56 md:flex-none", allowAll && value && "pr-24")}
       />
       {/* A day is chosen: a small ✕ inside the box goes back to all dates */}
       {allowAll && value && (
@@ -60,7 +60,7 @@ export function ToolbarDate({ value, onChange, max, allowAll }: { value: string;
           onClick={() => onChange("")}
           aria-label={t("All dates")}
           title={t("All dates")}
-          className="absolute right-11 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-zinc-950 text-zinc-400 transition-colors hover:bg-orange-500/10 hover:text-orange-600"
+          className="absolute right-11 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-orange-500/10 hover:text-orange-600"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

@@ -3266,7 +3266,7 @@ function VerificationCard({ entry, onVerify }: { entry: Entry; onVerify?: () => 
                 setBusy(false);
                 if (err) setError(err);
               }}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold disabled:opacity-60 bg-gradient-to-b from-[#34d399] to-[#059669] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(5,150,105,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold disabled:opacity-60 bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} {t("Verify")}
             </button>

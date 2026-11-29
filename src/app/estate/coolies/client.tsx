@@ -54,7 +54,7 @@ export function CoolieReminderCards({ onShowUnpaid }: { onShowUnpaid?: () => voi
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-xl font-semibold leading-none tabular-nums text-zinc-100">{n}</span>
-        <span className="mt-1 block truncate text-xs font-medium text-zinc-500">{label}</span>
+        <span className="mt-1 block text-[13px] font-medium text-zinc-500">{label}</span>
       </span>
       <ChevronRight className="h-5 w-5 shrink-0 text-amber-600 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
     </>
@@ -199,7 +199,7 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
       )}
       {/* Title, then one bar: the books as a segmented switch and the day picker on the right */}
       <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{t("Coolie payments")}</h1>
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search coolies…")} />
         <ToolbarDate allowAll value={date} max={today()} onChange={(v) => { setDate(v); setPage(1); setPicked(new Set()); }} />
         {/* Not on today (another day, or all dates after "Show"): one tap back to today's coolies */}
@@ -207,7 +207,7 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
           <button
             type="button"
             onClick={() => { setDate(today()); setState("ALL"); setPage(1); setPicked(new Set()); }}
-            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
+            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-5 text-[15px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(210,52,32,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
           >
             <CalendarDays className="h-4 w-4" aria-hidden="true" /> {t("Back to today")}
           </button>
@@ -217,7 +217,7 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
         onShowUnpaid={canPay ? () => { setDate(""); setState("UNPAID"); setBook("ALL"); setPage(1); setPicked(new Set()); } : undefined}
       />
       <div className="flex">
-      <div role="tablist" className="flex w-full gap-1 overflow-x-auto rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] scrollbar-none lg:w-auto">
+      <div role="tablist" className="flex w-full gap-1 overflow-x-auto rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)] scrollbar-none md:w-auto">
         {bookTabs.map((b) => {
           const on = b.key === book;
           return (
@@ -231,7 +231,7 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
                 setPage(1);
               }}
               className={cn(
-                "h-10 shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-[background-color,color,box-shadow]",
+                "h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold transition-[background-color,color,box-shadow]",
                 on
                   ? "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)]"
                   : "text-zinc-400 hover:bg-orange-500/5 hover:text-zinc-100"
@@ -269,7 +269,7 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
         <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>
       )}
       {ok?.cut && <p className="rounded-2xl bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-700">{t("This day has very many entries; only the first ones are shown.")}</p>}
-      {ok && !date && <p className="px-1 text-xs text-zinc-500">{t("All dates: the last 60 days, newest first (up to 300 entries).")}</p>}
+      {ok && !date && <p className="px-1 text-[13px] text-zinc-500">{t("All dates: the last 60 days, newest first (up to 300 entries).")}</p>}
 
       <div ref={listRef} className="relative scroll-mt-4 space-y-5 sm:space-y-6" aria-busy={kept.stale}>
       {/* Refreshing: a small floating sign (it never pushes the list down) */}
@@ -281,7 +281,7 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
       {ok && shown.length === 0 && <p className="glass-card rounded-3xl px-5 py-8 text-center text-base font-medium text-zinc-400">{t("No coolies here.")}</p>}
 
       {pageRows.length > 0 && (
-        <div className={cn("space-y-3 transition-opacity", kept.stale && "opacity-60")}>
+        <div className={cn("space-y-3 pb-28 transition-opacity", kept.stale && "opacity-60")}>
           {pageRows.map((r) => {
             const def = REGISTER_BY_KEY[r.book as RegisterKey];
             const info: CoolieRowInfo = {
@@ -310,7 +310,7 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
                   }}
                   extra={
                     <>
-                      {!date && <span className="inline-flex items-center gap-1 rounded-full bg-zinc-950 px-2.5 py-1 text-xs font-semibold tabular-nums text-zinc-300"><CalendarDays className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />{shortDay(r.date)}</span>}
+                      {!date && <span className="inline-flex items-center gap-1 rounded-full bg-zinc-950 px-2.5 py-1 text-[13px] font-semibold tabular-nums text-zinc-300"><CalendarDays className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />{shortDay(r.date)}</span>}
                       <ChevronRight className="h-4 w-4 text-orange-500" aria-hidden="true" />
                     </>
                   }
@@ -330,8 +330,8 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
       {notice && (
         <div role="status" className={cn("fixed inset-x-4 top-4 z-50 mx-auto flex max-w-md items-start gap-3 rounded-2xl border bg-white p-4 shadow-card", notice.tone === "ok" ? "border-emerald-500/40" : "border-amber-500/50")}>
           {notice.tone === "ok" ? <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" /> : <TriangleAlert className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />}
-          <p className="min-w-0 flex-1 break-words text-sm font-semibold text-zinc-100">{notice.text}</p>
-          <button type="button" aria-label={t("Clear")} onClick={() => setNotice(null)} className="shrink-0 text-zinc-400"><X className="h-4 w-4" aria-hidden="true" /></button>
+          <p className="min-w-0 flex-1 break-words text-[15px] font-semibold text-zinc-100">{notice.text}</p>
+          <button type="button" aria-label={t("Clear")} onClick={() => setNotice(null)} className="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-zinc-400"><X className="h-5 w-5" aria-hidden="true" /></button>
         </div>
       )}
 
@@ -342,32 +342,32 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
             type="button"
             disabled={shown.length === 0 || allShownPicked}
             onClick={() => setPicked((cur) => new Set([...cur, ...shown.map(rowKey)]))}
-            className="h-10 rounded-full border border-zinc-300 bg-white px-4 text-sm font-semibold text-zinc-200 disabled:opacity-50"
+            className="h-11 rounded-full border border-zinc-300 bg-white px-4 text-[15px] font-semibold text-zinc-200 disabled:opacity-50"
           >
             {t("Select all")}
           </button>
           <span className="flex-1" />
           {canOut && outable.length > 0 && (
-            <button type="button" onClick={() => openDialog("out", outable)} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-50 px-4 text-sm font-semibold text-sky-700 active:scale-[0.97]">
+            <button type="button" onClick={() => openDialog("out", outable)} className="inline-flex h-11 items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-50 px-4 text-[15px] font-semibold text-sky-700 active:scale-[0.97]">
               <LogOut className="h-4 w-4" aria-hidden="true" /> {t("Mark selected Out")}
             </button>
           )}
           {canOut && inable.length > 0 && (
-            <button type="button" onClick={() => openDialog("in", inable)} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-orange-500/40 bg-orange-50 px-4 text-sm font-semibold text-orange-700 active:scale-[0.97]">
+            <button type="button" onClick={() => openDialog("in", inable)} className="inline-flex h-11 items-center gap-1.5 rounded-full border border-orange-500/40 bg-orange-50 px-4 text-[15px] font-semibold text-orange-700 active:scale-[0.97]">
               <LogIn className="h-4 w-4" aria-hidden="true" /> {t("Mark selected In")}
             </button>
           )}
           {canOut && finalable.length > 0 && (
-            <button type="button" onClick={() => openDialog("final", finalable)} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-zinc-800 px-4 text-sm font-semibold text-white active:scale-[0.97]">
+            <button type="button" onClick={() => openDialog("final", finalable)} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-zinc-800 px-4 text-[15px] font-semibold text-white active:scale-[0.97]">
               <Power className="h-4 w-4" aria-hidden="true" /> {t("Final Out selected")}
             </button>
           )}
           {canPay && payable.length > 0 && (
-            <button type="button" onClick={() => openDialog("pay", payable)} className={cn("inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold active:scale-[0.97]", GRADIENT)}>
+            <button type="button" onClick={() => openDialog("pay", payable)} className={cn("inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-[15px] font-semibold active:scale-[0.97]", GRADIENT)}>
               <Wallet className="h-4 w-4" aria-hidden="true" /> {t("Mark selected paid")}
             </button>
           )}
-          <button type="button" onClick={() => setPicked(new Set())} className="inline-flex h-10 items-center gap-1 px-2 text-sm font-semibold text-zinc-500 hover:text-zinc-100">
+          <button type="button" onClick={() => setPicked(new Set())} className="inline-flex h-11 items-center gap-1 px-3 text-[15px] font-semibold text-zinc-500 hover:text-zinc-100">
             <X className="h-4 w-4" aria-hidden="true" /> {t("Clear")}
           </button>
         </div>
@@ -376,11 +376,12 @@ export function CooliePaymentsView({ canPay, role }: { canPay: boolean; role?: s
       <Modal
         open={!!dialog}
         onClose={() => !busy && setDialog(null)}
+        className="md:max-w-2xl"
         title={dialog ? t(dialog.kind === "pay" ? "Mark paid" : dialog.kind === "in" ? "Mark In" : dialog.kind === "final" ? "Final Out" : "Mark Out") : ""}
       >
         {dialog && (
           <div className="space-y-4">
-            <ul className="max-h-40 space-y-1 overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-3 text-sm font-semibold text-zinc-100">
+            <ul className="max-h-48 space-y-1 overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-3 text-[15px] font-semibold text-zinc-100">
               {dialog.rows.map((r) => (
                 <li key={rowKey(r)} className="break-words">{[r.no, r.name].filter(Boolean).join(" · ")}</li>
               ))}
