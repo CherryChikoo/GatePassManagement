@@ -732,8 +732,8 @@ export function RegisterPage({
           canVerify={estateActs}
           canAddDetails={viewer !== "SECURITY" && viewer !== "ESTATE_MANAGER"}
           canEstateEdit={estateActs}
-          canCoolieOut={(estateActs && estateRole !== "CIVIL_SUPERVISOR") || viewer === "ADMIN"}
-          canCooliePay={(estateActs && estateRole === "CIVIL_ENGINEER") || viewer === "ADMIN"}
+          canCoolieOut={estateActs || viewer === "ADMIN"}
+          canCooliePay={(estateActs && (estateRole === "CIVIL_ENGINEER" || estateRole === "CIVIL_SUPERVISOR")) || viewer === "ADMIN"}
           insideOnly={insideView}
         />
         )}
@@ -800,7 +800,7 @@ export function RecordPopup({
       canVerify={acts}
       canEstateEdit={acts}
       canCoolieOut={acts}
-      canCooliePay={acts && estateRole === "CIVIL_ENGINEER"}
+      canCooliePay={acts && (estateRole === "CIVIL_ENGINEER" || estateRole === "CIVIL_SUPERVISOR")}
       single={{ id, date, onClose }}
     />
   );

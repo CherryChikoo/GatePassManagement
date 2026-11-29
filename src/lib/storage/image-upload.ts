@@ -38,7 +38,7 @@ export async function uploadRegisterPhoto(
   base64Data: string,
   registerKey: string
 ): Promise<{ path: string | null; error: string | null }> {
-  await requireRole("SECURITY", "ADMIN", "ESTATE_MANAGER", "CIVIL_ENGINEER");
+  await requireRole("SECURITY", "ADMIN", "ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR");
   if (typeof base64Data !== "string" || typeof registerKey !== "string" || !/^[A-Z0-9_]{2,40}$/.test(registerKey)) {
     return { path: null, error: "Invalid input" };
   }
