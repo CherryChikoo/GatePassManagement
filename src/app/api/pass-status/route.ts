@@ -30,6 +30,7 @@ export async function GET(req: Request) {
     },
     select: {
       status: true,
+      mentorStatus: true,
       qr: { select: { usedForExit: true, usedForEntry: true, active: true } },
       _count: { select: { movements: true } },
     },

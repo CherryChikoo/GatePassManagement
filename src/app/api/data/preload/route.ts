@@ -11,6 +11,7 @@ import { getAdminMonitorCounts } from "@/lib/dashboard/admin-monitor";
 import { canScanReturn, OPEN_TRIP_WHERE } from "@/lib/passes/return-scan";
 import { closeAllSupersededTrips } from "@/lib/passes/close-trips";
 import { passSig } from "@/lib/passes/pass-sig";
+import { mentorStepFor } from "@/lib/permissions/mentor";
 import { SUPERVISOR_REQUEST_SELECT, supervisorRequestsScope } from "@/lib/passes/supervisor-requests";
 
 /**
@@ -130,6 +131,8 @@ async function preloadFacultyAdmin(profileId: string, light = false) {
     entriesToday,
     facultyPending,
     studentPending,
+    waitingMentor,
+    mentorPendingCount,
     allRequests,
     departmentFaculty,
     wardens,
@@ -165,8 +168,17 @@ async function preloadFacultyAdmin(profileId: string, light = false) {
     prisma.permission.count({
       where: { ...hodScope, status: "PENDING", facultyId: { not: null } },
     }),
+    // Student passes the HOD can decide now (not the ones still with the mentor)
     prisma.permission.count({
-      where: { ...hodScope, status: "PENDING", studentId: { not: null } },
+      where: { ...hodScope, AND: [...hodScope.AND, { OR: [{ mentorStatus: null }, { mentorStatus: { not: "WAITING" } }] }], status: "PENDING", studentId: { not: null } },
+    }),
+    // Still with the mentor (the HOD sees them, cannot decide yet)
+    prisma.permission.count({
+      where: { ...hodScope, status: "PENDING", mentorStatus: "WAITING" },
+    }),
+    // Waiting for this HOD as a mentor (nav badge; uses the mentor_id + status index)
+    prisma.permission.count({
+      where: { mentorId: faculty.id, mentorStatus: "WAITING", status: "PENDING" },
     }),
     // Requests tab = today's work only (resets every IST day). Older requests are
     // in the Activity tab. Still-pending ones stay until decided or expired.
@@ -208,6 +220,8 @@ async function preloadFacultyAdmin(profileId: string, light = false) {
           },
         },
         qr: { select: { usedForExit: true, usedForEntry: true, expiresAt: true } },
+        // Mentor step (PassMentorFields): the mentor's name; the other fields are columns
+        mentor: { select: { profile: { select: { name: true } } } },
       },
     }),
     // Department students are not sent here: the Students screen loads one page
@@ -251,9 +265,11 @@ async function preloadFacultyAdmin(profileId: string, light = false) {
         entriesToday,
         facultyPending,
         studentPending,
+        waitingMentor,
       },
       recentActivity,
     },
+    mentorPendingCount,
     // Sent once (the screens read allRequests; "requests" was the same list again)
     allRequests,
     allUsers: departmentFaculty,
@@ -284,6 +300,7 @@ async function preloadFaculty(profileId: string, light = false) {
     recentApprovals,
     wardens,
     myPasses,
+    mentorPendingCount,
   ] = await Promise.all([
     prisma.student.count({ where: { facultyId: faculty.id } }),
     // Faculty do not approve passes (HOD / warden do); these are read-only
@@ -363,6 +380,10 @@ async function preloadFaculty(profileId: string, light = false) {
         movements: { include: { gate: true } }
       }
     }),
+    // Student passes waiting for this faculty member as a mentor (nav badge)
+    prisma.permission.count({
+      where: { mentorId: faculty.id, mentorStatus: "WAITING", status: "PENDING" },
+    }),
   ]);
 
   return {
@@ -371,6 +392,7 @@ async function preloadFaculty(profileId: string, light = false) {
       stats: { totalStudents, approvedToday, rejectedToday, exitsToday, entriesToday },
       recentActivity: recentApprovals,
     },
+    mentorPendingCount,
     wardens,
     myPasses,
   };
@@ -467,7 +489,7 @@ async function preloadStudent(profileId: string) {
     select: {
       id: true, studentRoll: true, department: true, year: true, semester: true,
       section: true, studentType: true, hostelType: true, status: true,
-      roomNumber: true, hostelBlock: true, wardenId: true,
+      roomNumber: true, hostelBlock: true, wardenId: true, course: true,
     },
   });
 
@@ -485,6 +507,9 @@ async function preloadStudent(profileId: string) {
     contactNumber: true, remarks: true, rejectionReason: true,
     approverType: true, approverId: true, createdAt: true, rejectedAt: true,
     passKind: true,
+    // Mentor step (1st-3rd years): who, and where it stands
+    mentorId: true, mentorStatus: true, mentorApprovedAt: true, parentsInformedAt: true, shortNotice: true,
+    mentor: { select: { profile: { select: { name: true } } } },
     // The stored QR token is never sent to the browser; the pass screen
     // fetches rotating 60-second tokens instead.
     qr: { select: QR_PUBLIC_SELECT },
@@ -547,7 +572,8 @@ async function preloadStudent(profileId: string) {
   // - the name of whoever the latest request was routed to
   // - QR on screen: its first code comes with this data, so the QR shows the
   //   moment the screen opens (no second request before it appears)
-  const [hostelPassApprover, approverName, firstQr] = await Promise.all([
+  // - the mentors to choose from (only the request form needs them)
+  const [hostelPassApprover, approverName, firstQr, mentorStep] = await Promise.all([
     isHosteller
       ? resolveStudentApprover({ ...student, studentType: "DAY_SCHOLAR" }).then((hod): typeof assignedApprover =>
           hod.ok
@@ -567,14 +593,19 @@ async function preloadStudent(profileId: string) {
           .findUnique({ where: { id: latestPermission.approverId }, select: { profile: { select: { name: true } } } })
           .then((f) => f?.profile.name ?? null),
     state === "QR_CODE" && latestPermission ? generateLiveQrToken(latestPermission.id).catch(() => null) : Promise.resolve(null),
+    state === "FORM" ? mentorStepFor(student) : Promise.resolve(null),
   ]);
   const liveQr =
     firstQr && "token" in firstQr && firstQr.token ? { permissionId: latestPermission!.id, token: firstQr.token } : null;
 
   // Serialize dates for JSON
+  const { mentor: mentorRow, ...permissionFields } = latestPermission ?? ({} as NonNullable<typeof latestPermission>);
   const serializedPermission = latestPermission
     ? {
-        ...latestPermission,
+        ...permissionFields,
+        mentorName: mentorRow?.profile.name ?? null,
+        mentorApprovedAt: latestPermission.mentorApprovedAt?.toISOString() ?? null,
+        parentsInformedAt: latestPermission.parentsInformedAt?.toISOString() ?? null,
         exitDate: latestPermission.exitDate?.toISOString?.() ?? latestPermission.exitDate,
         expectedExit: latestPermission.expectedExit?.toISOString?.() ?? latestPermission.expectedExit,
         expectedReturn: latestPermission.expectedReturn?.toISOString?.() ?? latestPermission.expectedReturn,
@@ -592,7 +623,7 @@ async function preloadStudent(profileId: string) {
       }
     : null;
 
-  const { wardenId: _wardenId, ...studentPublic } = student;
+  const { wardenId: _wardenId, course: _course, ...studentPublic } = student;
 
   return {
     dashboard: {
@@ -600,6 +631,9 @@ async function preloadStudent(profileId: string) {
       isHosteller,
       assignedApprover,
       hostelPassApprover,
+      // 1st-3rd years: day passes and the hostel pass go to a mentor first (the form's "Your mentor")
+      mentorNeeded: mentorStep?.needed ?? false,
+      mentors: mentorStep?.mentors ?? [],
       state,
       latestPermission: serializedPermission,
       liveQr,

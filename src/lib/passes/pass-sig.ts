@@ -9,9 +9,11 @@
 export function passSig(
   p: {
     status: string;
+    /** Mentor step (null | WAITING | APPROVED | NO_MENTOR): the student's screen refreshes when the mentor acts */
+    mentorStatus?: string | null;
     qr?: { usedForExit?: boolean | null; usedForEntry?: boolean | null; active?: boolean | null } | null;
   },
   movementCount: number
 ): string {
-  return [p.status, p.qr?.usedForExit ? 1 : 0, p.qr?.usedForEntry ? 1 : 0, p.qr?.active ? 1 : 0, movementCount].join("|");
+  return [p.status, p.qr?.usedForExit ? 1 : 0, p.qr?.usedForEntry ? 1 : 0, p.qr?.active ? 1 : 0, movementCount, p.mentorStatus ?? ""].join("|");
 }

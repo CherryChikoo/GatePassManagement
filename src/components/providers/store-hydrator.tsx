@@ -21,7 +21,7 @@ import {
  *    - page restored by Back/swipe from the browser cache → re-validated on the server
  */
 /** Roles with requests to approve: their list reloads the moment a request arrives */
-const APPROVER_ROLES = ["FACULTY_ADMIN", "DEAN", "WARDEN"];
+const APPROVER_ROLES = ["FACULTY_ADMIN", "DEAN", "WARDEN", "FACULTY"];
 /**
  * A request for this approver changed: the dashboard data (counts, and the HOD /
  * Dean request lists) and every paged request list on screen (the warden's
