@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { CalendarDays, History } from "lucide-react";
+import { Collapse } from "@/components/ui/collapse";
 import { useT } from "@/components/providers/language-provider";
 
 /** "2026-11-27" → "27 Nov 2026" */
@@ -15,10 +17,15 @@ function dayLabel(d: string) {
  */
 export function ViewingDay({ date, today, onToday }: { date: string; today: string; onToday: () => void }) {
   const t = useT();
-  // On today nothing is shown: the strip appears only when looking at earlier records
-  if (date === today) return null;
-  const text = date ? dayLabel(date) : t("All dates");
+  // On today nothing is shown: the strip slides in only when looking at earlier records
+  // (and slides out again, still showing what it said, on Back to today)
+  const open = date !== today;
+  const [last, setLast] = useState(date);
+  if (open && date !== last) setLast(date);
+  const shown = open ? date : last;
+  const text = shown ? dayLabel(shown) : t("All dates");
   return (
+    <Collapse open={open} standalone>
     <div
       role="status"
       data-keep
@@ -43,5 +50,6 @@ export function ViewingDay({ date, today, onToday }: { date: string; today: stri
         </button>
       )}
     </div>
+    </Collapse>
   );
 }

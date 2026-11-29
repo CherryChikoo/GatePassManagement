@@ -6,22 +6,39 @@ import { cn } from "@/lib/utils";
 /**
  * Opens and closes its content with one smooth slide (height + fade), both
  * ways. The content stays on screen while it closes, then leaves.
+ *
+ * `standalone`: for a piece that appears on its own in a spaced page (e.g. a
+ * notice strip) — it also slides in when it first shows, and once closed it
+ * leaves the page entirely (no empty gap left in the spacing).
  */
-export function Collapse({ open, children, className }: { open: boolean; children: React.ReactNode; className?: string }) {
+export function Collapse({ open, children, className, standalone = false }: { open: boolean; children: React.ReactNode; className?: string; standalone?: boolean }) {
   const [shown, setShown] = useState(open);
   // Opening: put the content in at once (it slides open)
   if (open && !shown) setShown(true);
+  // Standalone: first drawn closed, then opened on the next frame, so it slides in
+  const [entered, setEntered] = useState(!standalone);
+  useEffect(() => {
+    if (!standalone) return;
+    if (!open) {
+      setEntered(false);
+      return;
+    }
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setEntered(true)));
+    return () => cancelAnimationFrame(id);
+  }, [open, standalone]);
   // With reduced motion no transition ends: leave after the slide time anyway
   useEffect(() => {
     if (open || !shown) return;
     const id = setTimeout(() => setShown(false), 350);
     return () => clearTimeout(id);
   }, [open, shown]);
+  const expanded = open && entered;
+  if (standalone && !shown) return null;
   return (
     <div
       className={cn(
         "grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-        open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
         className
       )}
       onTransitionEnd={(e) => {
