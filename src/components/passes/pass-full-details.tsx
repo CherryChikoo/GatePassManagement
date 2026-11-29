@@ -219,6 +219,28 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
 
       {/* Approval */}
       <Section title={t("Approval")} icon={<BadgeCheck />}>
+        {p.mentor && (p.mentor.status === "APPROVED" || p.mentor.status === "NO_MENTOR" || p.status === "PENDING") && (
+          <p className={`mb-2 flex items-start gap-2.5 text-sm ${p.mentor.status === "APPROVED" ? "text-zinc-200" : "text-zinc-400"}`}>
+            {p.mentor.status === "APPROVED" ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+            ) : (
+              <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+            )}
+            <span>
+              {p.mentor.status === "APPROVED"
+                ? `${t("Mentor approved")}${p.mentor.name ? ` — ${p.mentor.name}` : ""}`
+                : p.mentor.status === "WAITING"
+                ? `${t("Waiting for the mentor")}${p.mentor.name ? ` — ${p.mentor.name}` : ""}`
+                : t("No mentor assigned")}
+              {p.mentor.status === "APPROVED" && p.mentor.parentsInformedAt && (
+                <span className="block text-xs text-zinc-500">{t("Parents informed")} · {dt(p.mentor.parentsInformedAt)}</span>
+              )}
+            </span>
+          </p>
+        )}
+        {p.shortNotice && (
+          <p className="mb-2 inline-block rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-400">{t("Short notice")}</p>
+        )}
         {p.approvedBy.length > 0 ? (
           <ul className="space-y-2">
             {p.approvedBy.map((a, i) => (

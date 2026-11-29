@@ -55,6 +55,7 @@ export async function getPassFullDetails(permissionId: string) {
           warden: { select: { profile: { select: { name: true } } } },
         },
       },
+      mentor: { select: { profile: { select: { name: true } } } },
       qr: { select: { active: true, usedForExit: true, usedForEntry: true, expiresAt: true } },
       movements: {
         orderBy: { createdAt: "asc" },
@@ -94,6 +95,9 @@ export async function getPassFullDetails(permissionId: string) {
       ? Promise.resolve(null)
       : p.approverType === "WARDEN"
       ? prisma.warden.findUnique({ where: { id: p.approverId }, select: { profile: { select: { name: true } } } }).then((w) => (w ? { name: w.profile.name, designation: null } : null))
+      : p.approverType === "FACULTY_ADMIN"
+      ? // An HOD's approverId is their Profile id (not a Faculty id)
+        prisma.profile.findUnique({ where: { id: p.approverId }, select: { name: true } }).then((x) => (x ? { name: x.name, designation: null } : null))
       : prisma.faculty.findUnique({ where: { id: p.approverId }, select: { designation: true, profile: { select: { name: true } } } }).then((f) => (f ? { name: f.profile.name, designation: f.designation } : null)),
   ]);
   if (!allowed) return { error: "You are not allowed to view this pass" };
@@ -152,6 +156,16 @@ export async function getPassFullDetails(permissionId: string) {
       expectedExit: iso(p.expectedExit),
       expectedReturn: iso(p.expectedReturn),
       approvalMode: p.approvalMode,
+      // Mentor step (1st-3rd years): null when the pass had none
+      mentor: p.mentorStatus
+        ? {
+            status: p.mentorStatus,
+            name: p.mentor?.profile.name ?? null,
+            approvedAt: iso(p.mentorApprovedAt),
+            parentsInformedAt: iso(p.parentsInformedAt),
+          }
+        : null,
+      shortNotice: p.shortNotice,
       approvedAt: iso(p.approvedAt),
       rejectedAt: iso(p.rejectedAt),
       cancelledAt: iso(p.cancelledAt),

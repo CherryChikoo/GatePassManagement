@@ -22,7 +22,7 @@ async function wardenId(user: AuthUser): Promise<string | null> {
 
 const passSelect = {
   id: true, status: true, purpose: true, expectedExit: true, approvedAt: true, passKind: true, createdAt: true,
-  wardenScannedAt: true,
+  wardenScannedAt: true, mentorStatus: true,
   qr: { select: { id: true, active: true, expiresAt: true } },
   approval: { select: { faculty: { select: { profile: { select: { name: true } } } } } },
   student: {
@@ -72,7 +72,7 @@ export async function verifyHostelPass(input: string) {
   if (pass.status === "COMPLETED" || pass.wardenScannedAt) return { valid: false, error: "Already scanned in at the hostel." };
   if (pass.status !== "APPROVED") {
     const reasons: Record<string, string> = {
-      PENDING: "This pass is still waiting for the HOD's approval.",
+      PENDING: pass.mentorStatus === "WAITING" ? "This pass is still waiting for the student's mentor." : "This pass is still waiting for the HOD's approval.",
       REJECTED: "This pass was rejected by the HOD.",
       CANCELLED: "This pass was cancelled.",
       EXPIRED: "This pass has expired.",
