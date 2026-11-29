@@ -286,6 +286,14 @@ export function DashboardLayout({
       duration: 500,
       easing: "cubic-bezier(0.22, 0.61, 0.36, 1)",
     });
+    // The page content takes its new width in one step (cards / grids re-arrange): a quick soft
+    // fade during the slide hides that jump. Opacity only, on the graphics card; the frosted top
+    // bar is not faded (fading it is what stuttered before).
+    const content = contentRef.current;
+    if (content) {
+      for (const a of content.getAnimations()) a.cancel();
+      content.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 420, easing: "cubic-bezier(0.22, 0.61, 0.36, 1)" });
+    }
   }, [desktopCollapsed]);
   // The page the person is on (its name and icon in the top bar)
   const activeItem = navItems.find((i) => isActivePath(i.href));
