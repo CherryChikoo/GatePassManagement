@@ -4,10 +4,11 @@ import { useRef, useState } from "react";
 import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
 import { RecordPopup } from "@/components/registers/register-pages";
-import { Loader2, BadgeCheck, Wallet, ChevronRight, FileX, Paperclip, Receipt, CalendarClock } from "lucide-react";
+import { Loader2, BadgeCheck, Wallet, ChevronRight, FileX, Paperclip, Receipt, CalendarClock, Store, Clock, IndianRupee } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { StatCard } from "@/components/ui/primitives";
 import { ReminderTile } from "@/components/ui/reminder-tile";
+import { ViewingDay } from "@/components/ui/viewing-day";
 import { useEstateReminders } from "@/lib/estate-reminders";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { formatFieldValue, formatInstant } from "@/components/registers/format";
@@ -36,8 +37,8 @@ export function BillsView({ role }: { role?: string }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const q = useDebounced(search, 300).slice(0, 100);
-  // "" = all dates (default)
-  const [date, setDate] = useState("");
+  // Today by default (earlier days are one tap away: the reminder tiles or the date box)
+  const [date, setDate] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
   const todayIst = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const { data, error } = useGateData<BillsPage>(`estate-bills|${state}|${page}|${q}|${date}`, () => callGate("listEstateBills", [state, page, q, date], 15_000) as Promise<BillsPage>, LIVE);
   // Keeps the live connection open on this screen (the lists refresh by themselves)
@@ -73,6 +74,8 @@ export function BillsView({ role }: { role?: string }) {
         <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("Search bills…")} />
         <ToolbarDate value={date} max={todayIst} allowAll onChange={(v) => { setDate(v); setPage(1); }} />
       </div>
+      {/* Which days are shown, and the way back to today */}
+      <ViewingDay date={date} today={todayIst} onToday={() => { setDate(todayIst); setPage(1); }} />
 
       {reminders && (reminders.bills.noneEarlier > 0 || reminders.bills.unpaidEarlier > 0) && (
         <div role="status" className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -131,40 +134,42 @@ export function BillsView({ role }: { role?: string }) {
                 <button
                   type="button"
                   onClick={() => setOpenRecord({ key: r.register, id: r.id, date: r.day })}
-                  className="glass-card group flex w-full items-center gap-3 rounded-3xl p-4 text-left transition-transform duration-200 active:scale-[0.99] sm:gap-4 sm:p-5"
+                  className="glass-card group block w-full rounded-3xl p-4 text-left transition-transform duration-200 active:scale-[0.99] sm:p-5"
                 >
-                  <span className="icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
-                    <Receipt className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="break-words text-base font-semibold leading-snug text-zinc-100">{r.itemName ?? ""}</span>
+                  {/* Top: what came, from which book, and where it stands */}
+                  <span className="flex items-start gap-3 sm:gap-4">
+                    <span className="icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
+                      <Receipt className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-[17px] font-semibold leading-snug text-zinc-100">{r.itemName ?? "—"}</span>
+                      {def && <span className="mt-0.5 block break-words text-[13px] font-medium text-zinc-500">{t(def.title)}</span>}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5">
                       <span
                         className={cn(
-                          "rounded-full px-2.5 py-0.5 text-[13px] font-semibold",
-                          r.state === "PAID" ? "bg-emerald-500/10 text-emerald-700" : r.state === "UNPAID" ? "bg-sky-500/10 text-sky-700" : "bg-amber-500/15 text-amber-700"
+                          "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold",
+                          r.state === "PAID" ? "bg-orange-500/10 text-orange-700" : r.state === "UNPAID" ? "bg-sky-500/10 text-sky-700" : "bg-amber-500/15 text-amber-800"
                         )}
                       >
+                        {r.state === "PAID" ? <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" /> : r.state === "UNPAID" ? <Paperclip className="h-3.5 w-3.5" aria-hidden="true" /> : <FileX className="h-3.5 w-3.5" aria-hidden="true" />}
                         {r.state === "PAID" ? t("Paid") : r.state === "UNPAID" ? t("Attached, not paid") : t("No bill attached")}
                       </span>
+                      <ChevronRight className="h-5 w-5 text-orange-500 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
                     </span>
-                    <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
-                      <Cell label={t("Supplier")} value={r.supplierName ?? ""} />
-                      <Cell label={t("Book")} value={def ? t(def.title) : ""} />
-                      <Cell label={t("Came on")} value={formatInstant(r.createdAt)} />
-                      <Cell
-                        label={r.state === "PAID" ? t("Paid") : r.state === "UNPAID" ? t("Bill attached") : t("Amount")}
-                        value={
-                          r.state === "PAID"
-                            ? [amount, r.paidBy, r.paidAt ? formatInstant(r.paidAt) : null].filter(Boolean).join(" · ")
-                            : r.state === "UNPAID"
-                            ? [r.attachedBy, r.attachedAt ? formatInstant(r.attachedAt) : null].filter(Boolean).join(" · ")
-                            : amount ?? t("Not added")
-                        }
-                      />
-                    </dl>
                   </span>
-                  <ChevronRight className="h-5 w-5 shrink-0 text-orange-500 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
+                  {/* The facts, each in its own labelled box */}
+                  <dl className={cn("mt-4 grid grid-cols-2 gap-2 sm:gap-3", r.state === "NONE" ? "md:grid-cols-3" : "md:grid-cols-4")}>
+                    <Cell icon={<Store />} label={t("Supplier")} value={r.supplierName ?? "—"} />
+                    <Cell icon={<Clock />} label={t("Came on")} value={formatInstant(r.createdAt)} />
+                    <Cell icon={<IndianRupee />} label={t("Amount")} value={amount ?? t("Not added")} muted={!amount} />
+                    {r.state === "UNPAID" && (
+                      <Cell icon={<Paperclip />} label={t("Bill attached")} value={[r.attachedBy, r.attachedAt ? formatInstant(r.attachedAt) : null].filter(Boolean).join(" · ") || "—"} />
+                    )}
+                    {r.state === "PAID" && (
+                      <Cell icon={<BadgeCheck />} label={t("Paid")} value={[r.paidBy, r.paidAt ? formatInstant(r.paidAt) : null].filter(Boolean).join(" · ") || "—"} />
+                    )}
+                  </dl>
                 </button>
               </li>
             );
@@ -179,14 +184,15 @@ export function BillsView({ role }: { role?: string }) {
   );
 }
 
-/** One labelled value of a bill row */
-function Cell({ label, value }: { label: string; value: string }) {
-  // An empty value leaves the column out
-  if (!value) return null;
+/** One labelled fact of a bill row, in its own soft box */
+function Cell({ icon, label, value, muted }: { icon: React.ReactNode; label: string; value: string; muted?: boolean }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-[13px] font-medium text-zinc-500">{label}</dt>
-      <dd className="mt-0.5 break-words text-[15px] font-semibold text-zinc-100">{value}</dd>
+    <div className="min-w-0 rounded-2xl bg-zinc-950 px-3 py-2.5 sm:px-4">
+      <dt className="flex items-center gap-1.5 text-[13px] font-medium text-zinc-500 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 [&>svg]:text-orange-500">
+        {icon}
+        {label}
+      </dt>
+      <dd className={cn("mt-1 break-words text-[15px] font-semibold leading-snug", muted ? "text-zinc-400" : "text-zinc-100")}>{value}</dd>
     </div>
   );
 }

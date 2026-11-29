@@ -38,9 +38,9 @@ export function EstateHome({ name, role }: { name: string; role?: string }) {
   useEffect(() => {
     if (!hasSections) return;
     const warm = () => {
-      prefetchGateData("estate-bills|NONE|1||", () => callGate("listEstateBills", ["NONE", 1], 15_000), [...BILL_BOOKS.map((k) => `reg:${k}`), "estate"]);
-      prefetchGateData("estate-vehicles|1|||", () => callGate("getVehicleBoard", [1, "", "", false], 15_000), [`reg:${VEHICLE_BOOK}`]);
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+      prefetchGateData(`estate-bills|NONE|1||${today}`, () => callGate("listEstateBills", ["NONE", 1, "", today], 15_000), [...BILL_BOOKS.map((k) => `reg:${k}`), "estate"]);
+      prefetchGateData("estate-vehicles|1|||", () => callGate("getVehicleBoard", [1, "", "", false], 15_000), [`reg:${VEHICLE_BOOK}`]);
       prefetchGateData(`estate-coolies|${today}`, () => callGate("getCoolieDay", [today], 15_000), COOLIE_BOOKS.map((k) => `reg:${k}`));
     };
     const id = setTimeout(warm, 600);
