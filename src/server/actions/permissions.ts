@@ -8,6 +8,7 @@ import { notifyApprovers, notifyLive, notifyPassHolder } from "@/lib/realtime/no
 import { closeAllSupersededTrips } from "@/lib/passes/close-trips";
 import { resolveStudentActivePass } from "@/lib/permissions/auto-expire";
 import { resolveStudentApprover } from "@/lib/permissions/approver";
+import { isShortNotice, mentorStepFor, pickMentor } from "@/lib/permissions/mentor";
 import { generateQrToken, generateCompactLiveQr } from "@/lib/qr/token";
 import { canScanReturn, OPEN_TRIP_WHERE, RETURN_QR_TTL_MS } from "@/lib/passes/return-scan";
 import { getStaffScope, studentWhereForScope } from "@/lib/auth/scope";
@@ -121,7 +122,7 @@ async function createStudentRequest(formData: FormData, type: "EXIT" | "ENTRY") 
 
   const student = await prisma.student.findUnique({
     where: { profileId: user.profileId },
-    select: { id: true, studentType: true, department: true, wardenId: true },
+    select: { id: true, studentType: true, department: true, wardenId: true, course: true, year: true },
   });
   if (!student) {
     return { error: "Student record not found. Contact admin." };
@@ -135,6 +136,14 @@ async function createStudentRequest(formData: FormData, type: "EXIT" | "ENTRY") 
   const resolution = await resolveStudentApprover(student);
   if (!resolution.ok) return { error: resolution.error };
   const { approverType, approverId } = resolution.approver;
+
+  // 1st-3rd years: passes the HOD approves go to the student's chosen mentor first
+  let mentorFields: { mentorId: string | null; mentorStatus: "WAITING" | "NO_MENTOR" | null } = { mentorId: null, mentorStatus: null };
+  if (approverType === "FACULTY_ADMIN") {
+    const picked = pickMentor(await mentorStepFor(student), (formData.get("mentorId") as string) || null);
+    if ("error" in picked) return { error: picked.error, field: "mentorId" };
+    mentorFields = { mentorId: picked.mentorId, mentorStatus: picked.mentorStatus as "WAITING" | "NO_MENTOR" | null };
+  }
 
   // Dates/times are IST wall-clock values.
   const today = istStartOfDay();
@@ -170,9 +179,9 @@ async function createStudentRequest(formData: FormData, type: "EXIT" | "ENTRY") 
   }
   const outingData = outing && !("error" in outing) ? outing.data : {};
 
-  // Coming in (day scholars, routed to the HOD): no approval — the QR is ready at once and the
-  // HOD is alerted. Anything routed to a warden keeps the warden's approval exactly as before.
-  const autoApprove = type === "ENTRY" && approverType !== "WARDEN";
+  // Coming in now needs approval too (mentor, then HOD; final years: HOD only).
+  // Asking less than an hour before arriving is allowed but tagged for them to see.
+  const shortNotice = type === "ENTRY" && isShortNotice(expectedExit);
 
   // Expire anything stale first so the student is not falsely blocked.
   await resolveStudentActivePass(student.id);
@@ -208,20 +217,12 @@ async function createStudentRequest(formData: FormData, type: "EXIT" | "ENTRY") 
           contactNumber: input.contactNumber || null,
           remarks: input.remarks || null,
           ...outingData,
-          status: autoApprove ? "APPROVED" : "PENDING",
-          ...(autoApprove ? { approvedAt: new Date() } : {}),
+          status: "PENDING",
+          shortNotice,
+          ...mentorFields,
         },
         select: { id: true },
       });
-      if (autoApprove) {
-        await tx.permissionApproval.create({
-          data: { permissionId: created.id, approverType, approved: true, reason: "Coming in: no approval needed (scanned at the gate)" },
-        });
-        // The QR works until the end of the chosen day
-        const until = new Date(exitDate.getTime() + DAY_MS);
-        const { token } = await generateQrToken(created.id, student.id, until);
-        await tx.qrCredential.create({ data: { permissionId: created.id, token, expiresAt: until } });
-      }
       return created;
     });
 
@@ -231,9 +232,8 @@ async function createStudentRequest(formData: FormData, type: "EXIT" | "ENTRY") 
     revalidatePath("/warden");
     revalidatePath("/warden/requests");
 
+    revalidatePath("/faculty/requests");
     notifyApprovers(permission.id);
-    // Coming in: the student's QR is ready (their screen updates at once)
-    if (autoApprove) notifyPassHolder(permission.id);
     return { success: true, permissionId: permission.id };
   } catch (err: any) {
     if (err?.message === "PENDING_EXISTS") {
@@ -484,7 +484,7 @@ export async function createHostelVisitRequest(formData: FormData) {
 
   const student = await prisma.student.findUnique({
     where: { profileId: user.profileId },
-    select: { id: true, studentType: true, department: true, wardenId: true },
+    select: { id: true, studentType: true, department: true, wardenId: true, course: true, year: true },
   });
   if (!student) return { error: "Student record not found. Contact admin." };
   if (student.studentType !== "HOSTELLER") return { error: "Hostel passes are only for hostel students." };
@@ -492,6 +492,9 @@ export async function createHostelVisitRequest(formData: FormData) {
   // The department HOD approves (same as a day scholar's pass)
   const resolution = await resolveStudentApprover({ ...student, studentType: "DAY_SCHOLAR" });
   if (!resolution.ok) return { error: resolution.error };
+
+  const picked = pickMentor(await mentorStepFor(student), (formData.get("mentorId") as string) || null);
+  if ("error" in picked) return { error: picked.error, field: "mentorId" };
 
   const expectedExit = istDateTime(input.exitDate, input.expectedExit);
   if (!expectedExit) return { error: "Invalid time", field: "expectedExit" };
@@ -529,6 +532,8 @@ export async function createHostelVisitRequest(formData: FormData) {
           contactNumber: input.contactNumber || null,
           remarks: input.remarks || null,
           status: "PENDING",
+          mentorId: picked.mentorId,
+          mentorStatus: picked.mentorStatus,
         },
         select: { id: true },
       });
@@ -537,6 +542,7 @@ export async function createHostelVisitRequest(formData: FormData) {
     revalidatePath("/student");
     revalidatePath("/faculty-admin");
     revalidatePath("/faculty-admin/requests");
+    revalidatePath("/faculty/requests");
     notifyApprovers(permission.id);
     return { success: true, permissionId: permission.id };
   } catch (err: any) {
