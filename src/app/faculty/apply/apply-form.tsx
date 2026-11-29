@@ -1,0 +1,286 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { Briefcase, Building2, CalendarDays, ClipboardList, LogIn, LogOut, Send, UserCheck } from "lucide-react";
+import { useT } from "@/components/providers/language-provider";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { DateField } from "@/components/ui/date-field";
+import { Textarea } from "@/components/ui/primitives";
+import { ThemedSelect } from "@/components/ui/themed-select";
+import { createFacultyPermissionRequest } from "@/server/actions/faculty-permissions";
+import { FACULTY_REQUEST_TYPES, facultyRequestDays } from "@/lib/registers/definitions";
+import { istDateString } from "@/lib/time/ist";
+import { useAppStore } from "@/stores/app-store";
+import { cn } from "@/lib/utils";
+import { Cell, type FacultyApproverOptions } from "./parts";
+
+const LABEL = "mb-1.5 block text-[13px] font-medium text-zinc-500";
+const INPUT = "h-12 sm:h-12 w-full rounded-2xl! text-[15px] font-semibold text-zinc-100";
+
+function SectionTitle({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <h2 className="flex items-center gap-2.5 text-base font-semibold text-zinc-100">
+      <span className="icon-tile flex h-8 w-8 shrink-0 items-center justify-center rounded-xl [&>svg]:h-4 [&>svg]:w-4">{icon}</span>
+      {children}
+    </h2>
+  );
+}
+
+/**
+ * Faculty choose who approves their pass: their department HOD, the Dean, or
+ * Both (both must approve). An HOD's own pass always goes to the Dean.
+ */
+function ApproverChoice({ options }: { options: FacultyApproverOptions | undefined }) {
+  const t = useT();
+  const choices = options?.canChoose
+    ? [
+        { value: "HOD", label: t("HOD"), detail: options.hod?.name ?? t("Not available"), available: !!options.hod },
+        { value: "DEAN", label: t("Dean"), detail: options.dean?.name ?? t("Not available"), available: !!options.dean },
+        {
+          value: "BOTH",
+          label: t("Both"),
+          detail: [options.hod?.name, options.dean?.name].filter(Boolean).join(" · ") || t("Not available"),
+          available: !!options.hod && !!options.dean,
+        },
+      ]
+    : [];
+  const firstAvailable = choices.find((c) => c.available)?.value ?? "";
+  const [choice, setChoice] = useState<string>(firstAvailable);
+
+  useEffect(() => {
+    if (!choices.some((c) => c.value === choice && c.available)) setChoice(firstAvailable);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstAvailable]);
+
+  if (!options) return null;
+
+  if (!options.canChoose) {
+    return (
+      <div className="flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-zinc-950 px-4 py-3">
+        <span className="min-w-0 truncate text-[15px] font-semibold text-zinc-100">{options.dean?.name ?? t("No Dean available")}</span>
+        <span className="shrink-0 rounded-full bg-orange-500/10 px-3 py-1 text-[13px] font-semibold text-orange-700">{t("Dean")}</span>
+      </div>
+    );
+  }
+
+  return (
+    <fieldset className="min-w-0">
+      <legend className="sr-only">{t("Request approval from")}</legend>
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+        {choices.map((c) => (
+          <label
+            key={c.value}
+            className={cn(
+              "flex min-h-16 min-w-0 flex-col justify-center gap-0.5 rounded-2xl border bg-white px-4 py-3 transition-[border-color,box-shadow]",
+              !c.available
+                ? "cursor-not-allowed border-zinc-800 opacity-50"
+                : choice === c.value
+                ? "cursor-pointer border-orange-500/70 shadow-[0_0_0_3px_rgba(255,99,74,0.16),0_10px_22px_-16px_rgba(207,62,37,0.6)]"
+                : "cursor-pointer border-orange-500/15 hover:border-orange-500/40"
+            )}
+          >
+            <span className="flex items-center gap-2.5">
+              <input
+                type="radio"
+                name="approverChoice"
+                value={c.value}
+                checked={choice === c.value}
+                disabled={!c.available}
+                onChange={() => setChoice(c.value)}
+                required
+                className="h-4 w-4 shrink-0 accent-[#f2492f]"
+              />
+              <span className="text-[15px] font-semibold text-zinc-100">{c.label}</span>
+            </span>
+            <span className="truncate pl-[26px] text-[14px] font-medium text-zinc-500">{c.detail}</span>
+          </label>
+        ))}
+      </div>
+      {!firstAvailable && <p className="mt-2 text-sm font-medium text-red-600">{t("No HOD or Dean is available. Contact the administrator.")}</p>}
+    </fieldset>
+  );
+}
+
+/** The request form: Exit / Entry switch, request type, dates, approver, reason, note. Calls onSubmitted after the server accepts it. */
+export function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
+  const t = useT();
+  const approverOptions = useAppStore((s) => s.data.approverOptions) as FacultyApproverOptions | undefined;
+  const userName = useAppStore((s) => s.user?.name) ?? "";
+  const facultyInfo = useAppStore((s) => (s.data.dashboard as any)?.faculty) as { designation?: string | null; department?: string | null } | undefined;
+
+  const [type, setType] = useState<"EXIT" | "ENTRY">("EXIT");
+  const [requestType, setRequestType] = useState<string>("ONE_HOUR");
+  const [startDate, setStartDate] = useState<string>(() => istDateString());
+  const [endDate, setEndDate] = useState<string>("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Campus date (IST): the same on server and client
+  const [today, setToday] = useState(() => istDateString());
+  useEffect(() => {
+    const interval = setInterval(() => setToday(istDateString()), 60000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const isMultiDay = requestType === "MULTI_DAY_CL" || requestType === "OD";
+  const days = facultyRequestDays(requestType, startDate, isMultiDay ? endDate || startDate : startDate);
+
+  async function handleSubmit(formData: FormData) {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await createFacultyPermissionRequest(formData, type);
+      if (result?.error) {
+        setError(result.error);
+      } else if (result?.success) {
+        // Refresh the store so the new pass is loaded into myPasses
+        useAppStore.getState().refresh(true);
+        onSubmitted();
+      }
+    } catch {
+      setError("Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <form
+      // Not a form action: React resets action forms after submit, which would
+      // wipe what was typed when the request is refused.
+      onSubmit={(e) => {
+        e.preventDefault();
+        void handleSubmit(new FormData(e.currentTarget));
+      }}
+      className="grid gap-4 sm:gap-5 lg:grid-cols-5"
+    >
+      {error && (
+        <div className="lg:col-span-5">
+          <Banner tone="error" onClose={() => setError(null)}>
+            {t(error)}
+          </Banner>
+        </div>
+      )}
+
+      {/* Who is asking (from the profile) */}
+      <section className="glass-card rounded-3xl p-4 sm:p-6 lg:col-span-2">
+        <SectionTitle icon={<Briefcase />}>{t("Faculty")}</SectionTitle>
+        <div className="mt-4 flex items-center gap-3.5">
+          <span className="icon-tile flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-xl font-semibold">{(userName || "F").charAt(0).toUpperCase()}</span>
+          <p className="min-w-0 break-words text-xl font-semibold leading-snug text-zinc-100">{userName || "—"}</p>
+        </div>
+        <dl className="mt-4 grid grid-cols-2 gap-2 sm:gap-3">
+          <Cell icon={<UserCheck />} label={t("Designation")} value={facultyInfo?.designation ?? ""} />
+          <Cell icon={<Building2 />} label={t("Department")} value={facultyInfo?.department ?? ""} />
+        </dl>
+      </section>
+
+      {/* The request itself */}
+      <section className="glass-card space-y-5 rounded-3xl p-4 sm:p-6 lg:col-span-3 lg:row-span-2">
+        <SectionTitle icon={<ClipboardList />}>{t("Request details")}</SectionTitle>
+
+        {/* Exit / Entry: the coral pill slides under the chosen side */}
+        <div role="group" aria-label={t("Pass type")} className="relative isolate grid grid-cols-2 gap-1.5 rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)]">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-1.5 left-1.5 top-1.5 -z-10 w-[calc((100%-18px)/2)] rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+            style={{ transform: type === "EXIT" ? "translateX(0)" : "translateX(calc(100% + 6px))" }}
+          />
+          {(
+            [
+              ["EXIT", t("Exit"), <LogOut key="o" className="h-4 w-4" />],
+              ["ENTRY", t("Entry"), <LogIn key="i" className="h-4 w-4" />],
+            ] as const
+          ).map(([key, label, icon]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={type === key}
+              onClick={() => setType(key)}
+              className={cn("flex h-11 items-center justify-center gap-2 rounded-full text-[15px] font-semibold transition-colors", type === key ? "text-white" : "text-zinc-400 hover:text-zinc-100")}
+            >
+              {icon}
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div>
+          <label htmlFor="requestType" className={LABEL}>
+            {t("Request Type")} *
+          </label>
+          <ThemedSelect id="requestType" name="requestType" value={requestType} onChange={(e) => setRequestType(e.target.value)} required className="h-12 rounded-2xl! px-4 text-[15px] font-semibold">
+            {FACULTY_REQUEST_TYPES.map((o) => (
+              <option key={o.value} value={o.value}>
+                {t(o.label)}
+              </option>
+            ))}
+          </ThemedSelect>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="min-w-0">
+            <label htmlFor="startDate" className={LABEL}>
+              {t("Start Date")} *
+            </label>
+            <DateField id="startDate" name="startDate" value={startDate} min={today} onChange={(e) => setStartDate(e.target.value)} required className={INPUT} />
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="endDate" className={LABEL}>
+              {t("End Date")} {isMultiDay ? "*" : ""}
+            </label>
+            <DateField
+              id="endDate"
+              name="endDate"
+              value={isMultiDay ? endDate : startDate}
+              min={startDate || today}
+              onChange={(e) => setEndDate(e.target.value)}
+              readOnly={!isMultiDay}
+              required={isMultiDay}
+              className={cn(INPUT, !isMultiDay && "text-zinc-500")}
+            />
+          </div>
+          <div className="min-w-0">
+            <p className={LABEL}>{t("Number of Days")}</p>
+            <div className="flex h-12 items-center gap-2 rounded-2xl bg-zinc-950 px-4 text-[15px] font-semibold text-zinc-100">
+              <CalendarDays className="h-4 w-4 shrink-0 text-orange-500" aria-hidden="true" />
+              {days === null ? "—" : requestType === "ONE_HOUR" ? t("1 hour") : days}
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="reason" className={LABEL}>
+            {t("Reason")} *
+          </label>
+          <Textarea id="reason" name="reason" rows={2} required maxLength={500} className="min-h-24 rounded-2xl px-4 py-3 text-[15px] font-medium" />
+        </div>
+
+        <div>
+          <label htmlFor="note" className={LABEL}>
+            {t("Note")}
+          </label>
+          <Textarea id="note" name="note" rows={2} maxLength={500} className="min-h-24 rounded-2xl px-4 py-3 text-[15px] font-medium" />
+        </div>
+      </section>
+
+      {/* Who approves */}
+      <section className="glass-card space-y-4 rounded-3xl p-4 sm:p-6 lg:col-span-2">
+        <SectionTitle icon={<UserCheck />}>{t("Approver")}</SectionTitle>
+        <ApproverChoice options={approverOptions} />
+      </section>
+
+      <div className="lg:col-span-5 lg:flex lg:justify-end">
+        <Button type="submit" size="lg" disabled={loading} className="h-14 w-full text-base font-semibold lg:w-auto lg:min-w-[340px]">
+          {loading ? (
+            t("Submitting…")
+          ) : (
+            <>
+              {type === "EXIT" ? t("Submit exit request") : t("Submit entry request")} <Send className="h-4 w-4" aria-hidden="true" />
+            </>
+          )}
+        </Button>
+      </div>
+    </form>
+  );
+}

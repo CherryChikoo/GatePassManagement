@@ -14,8 +14,8 @@ export default async function FacultyActivityPage({
   searchParams: Promise<{ page?: string; date?: string; q?: string; tab?: string; view?: string }>;
 }) {
   const resolvedParams = await searchParams;
-  // Activity is for the students' passes; an old link to "my passes" goes to My Passes
-  if (resolvedParams.view === "mine") redirect("/faculty/apply?tab=mine");
+  // Activity is for the students' passes; an old link to "my passes" goes to Pass history
+  if (resolvedParams.view === "mine") redirect("/faculty/apply?tab=history");
   const page = parsePageParam(resolvedParams.page);
   const pageSize = 25;
   // Search and the Entries / Exits tab are applied on the server, so they cover every page

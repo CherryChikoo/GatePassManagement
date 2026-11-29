@@ -329,42 +329,45 @@ export async function getFacultyPassHistory(profileIdOrFacultyId: string) {
 const MY_PASS_TABS = {
   APPROVED: ["APPROVED", "EXITED", "COMPLETED"],
   PENDING: ["PENDING"],
-  REJECTED: ["REJECTED", "CANCELLED", "EXPIRED"],
+  REJECTED: ["REJECTED"],
+  EXPIRED: ["EXPIRED"],
+  CANCELLED: ["CANCELLED"],
 } as const;
 
 /**
- * One page of the signed-in faculty member's own passes (My passes screen):
- * every pass, today and earlier, newest first. `tab` filters by outcome, `date`
- * ("YYYY-MM-DD", IST) keeps the passes requested, scheduled or running on that
- * day; empty = all dates. The counts follow the date filter. The screen reloads
- * it on the live "requests" ping and when its own pass data changes.
+ * One page of the signed-in faculty member's own passes (Pass history screen):
+ * every pass, today and earlier, newest first. Filters: `tab` (outcome), `kind`
+ * (EXIT = going out / ENTRY = coming in), `date` ("YYYY-MM-DD", IST: passes
+ * requested, scheduled or running that day; empty = all dates) and `q` (purpose
+ * or destination). The counts follow every filter except the outcome itself.
+ * The screen reloads it on the live "requests" ping and when its own pass data
+ * changes.
  */
-export async function getMyFacultyPasses(params?: { tab?: string; date?: string; page?: number; pageSize?: number }) {
+export async function getMyFacultyPasses(params?: { tab?: string; kind?: string; q?: string; date?: string; page?: number; pageSize?: number }) {
   const user = await requireRole("FACULTY");
 
-  const tab = params?.tab === "APPROVED" || params?.tab === "PENDING" || params?.tab === "REJECTED" ? params.tab : "ALL";
+  const tab = params?.tab && params.tab in MY_PASS_TABS ? (params.tab as keyof typeof MY_PASS_TABS) : "ALL";
+  const kind = params?.kind === "EXIT" || params?.kind === "ENTRY" ? params.kind : null;
+  const q = typeof params?.q === "string" ? params.q.trim().slice(0, 100) : "";
   const pageSize = Math.min(50, Math.max(1, Math.floor(Number(params?.pageSize) || 10)));
   const page = Math.min(500, Math.max(1, Math.floor(Number(params?.page) || 1)));
   const day = parseDateParam(params?.date);
 
-  const mine: Prisma.PermissionWhereInput = { faculty: { profileId: user.profileId } };
-  let base: Prisma.PermissionWhereInput = mine;
+  const and: Prisma.PermissionWhereInput[] = [{ faculty: { profileId: user.profileId } }];
+  if (kind) and.push({ type: kind });
+  if (q) and.push({ OR: [{ purpose: { contains: q, mode: "insensitive" } }, { destination: { contains: q, mode: "insensitive" } }] });
   if (day) {
     const start = istDateToInstant(day);
     const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-    base = {
-      AND: [
-        mine,
-        {
-          OR: [
-            { createdAt: { gte: start, lt: end } },
-            { exitDate: { gte: start, lt: end } },
-            { exitDate: { lt: start }, endDate: { gte: start } },
-          ],
-        },
+    and.push({
+      OR: [
+        { createdAt: { gte: start, lt: end } },
+        { exitDate: { gte: start, lt: end } },
+        { exitDate: { lt: start }, endDate: { gte: start } },
       ],
-    };
+    });
   }
+  const base: Prisma.PermissionWhereInput = { AND: and };
   const where: Prisma.PermissionWhereInput = tab === "ALL" ? base : { AND: [base, { status: { in: [...MY_PASS_TABS[tab]] } }] };
 
   const groups = await prisma.permission.groupBy({ by: ["status"], where: base, _count: { _all: true } });
@@ -374,6 +377,8 @@ export async function getMyFacultyPasses(params?: { tab?: string; date?: string;
     APPROVED: n(MY_PASS_TABS.APPROVED),
     PENDING: n(MY_PASS_TABS.PENDING),
     REJECTED: n(MY_PASS_TABS.REJECTED),
+    EXPIRED: n(MY_PASS_TABS.EXPIRED),
+    CANCELLED: n(MY_PASS_TABS.CANCELLED),
   };
   const total = counts[tab];
   const current = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
