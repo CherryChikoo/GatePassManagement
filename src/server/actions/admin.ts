@@ -31,6 +31,7 @@ import { deanTitle } from "@/lib/auth/titles";
 import { getDepartmentVariants, listedDepartmentCode } from "@/lib/constants";
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { notifyApprovers } from "@/lib/realtime/notify";
 import { studyProblem } from "@/server/actions/promotion";
 import { fillMovementPeople } from "@/lib/people";
 import { PARENT_FIELDS, PARENT_SELECT, cleanParentDetails, parentDetailsProblem } from "@/lib/students/parents";
@@ -51,12 +52,16 @@ function mentorIdsSent(list: unknown, single: unknown): string[] | undefined {
   return undefined;
 }
 
-/** Every mentor must exist; an HOD may add only faculty of their own department (ones already assigned may stay). */
+/** Every mentor must exist and be an active faculty / HOD login; an HOD may add only faculty of their own department (ones already assigned may stay). */
 async function mentorsProblem(ids: string[], scope: Awaited<ReturnType<typeof getStaffScope>>, currentIds: string[]): Promise<string | null> {
   if (ids.length > MAX_MENTORS) return `A student can have at most ${MAX_MENTORS} mentors`;
   if (ids.length === 0) return null;
-  const found = await prisma.faculty.findMany({ where: { id: { in: ids } }, select: { id: true, department: true } });
+  const found = await prisma.faculty.findMany({ where: { id: { in: ids } }, select: { id: true, department: true, profile: { select: { role: true, active: true } } } });
   if (found.length !== ids.length) return "Selected faculty does not exist";
+  for (const f of found) {
+    if (f.profile.role !== "FACULTY" && f.profile.role !== "FACULTY_ADMIN") return "A mentor must be a faculty member or an HOD";
+    if (!f.profile.active && !currentIds.includes(f.id)) return "A mentor must be an active account";
+  }
   if (scope.kind === "FACULTY_ADMIN") {
     for (const f of found) {
       if (currentIds.includes(f.id)) continue;
@@ -342,7 +347,7 @@ export async function toggleUserActive(profileId: string) {
 
   const profile = await prisma.profile.findUnique({
     where: { id: profileId },
-    select: { active: true, role: true, userId: true },
+    select: { active: true, role: true, userId: true, faculty: { select: { id: true } } },
   });
 
   if (!profile) return { error: "User not found" };
@@ -367,6 +372,16 @@ export async function toggleUserActive(profileId: string) {
     where: { id: profileId },
     data: { active: nextActive },
   });
+
+  // A mentor switched off: their waiting passes can now be decided by the HOD (tell the HOD)
+  if (!nextActive && profile.faculty) {
+    const waiting = await prisma.permission.findMany({
+      where: { mentorId: profile.faculty.id, mentorStatus: "WAITING", status: "PENDING" },
+      select: { id: true },
+      take: 200,
+    });
+    notifyApprovers(...waiting.map((w) => w.id));
+  }
 
   invalidateProfileCache(profile.userId);
   clearAdminCaches();
@@ -416,11 +431,24 @@ export async function deleteUser(profileId: string) {
     };
   }
 
+  // Passes still waiting for this mentor go straight to the HOD
+  let orphaned: string[] = [];
   try {
     // Database first, so a failure never leaves a profile without an auth account.
     await prisma.$transaction(async (tx) => {
       if (profile.faculty) {
         await tx.student.updateMany({ where: { facultyId: profile.faculty.id }, data: { facultyId: null } });
+        orphaned = (
+          await tx.permission.findMany({
+            where: { mentorId: profile.faculty.id, mentorStatus: "WAITING", status: "PENDING" },
+            select: { id: true },
+            take: 500,
+          })
+        ).map((p) => p.id);
+        await tx.permission.updateMany({
+          where: { mentorId: profile.faculty.id, mentorStatus: "WAITING", status: "PENDING" },
+          data: { mentorStatus: "NO_MENTOR", mentorId: null },
+        });
       }
       if (profile.warden) {
         await tx.student.updateMany({ where: { wardenId: profile.warden.id }, data: { wardenId: null } });
@@ -432,6 +460,7 @@ export async function deleteUser(profileId: string) {
     return { error: "Failed to delete user record" };
   }
 
+  notifyApprovers(...orphaned);
   const { error: authError } = await getAdminSupabase().auth.admin.deleteUser(profile.userId);
   invalidateProfileCache(profile.userId);
   clearAdminCaches();
