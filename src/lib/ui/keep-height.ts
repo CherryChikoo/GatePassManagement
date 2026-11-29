@@ -9,13 +9,15 @@ import { useEffect, type RefObject } from "react";
  * search box, tab), the list can get shorter; the browser then pulls the view
  * up, and pushes it down again when the list grows back. Right at the change —
  * before the list re-renders — the content keeps its current height as a
- * minimum, so the view stays where it is. Released shortly after (the list is
- * in place by then), or when the reader scrolls back to the top or opens another
- * page (`resetKey`) — never left behind as empty space at the bottom.
+ * minimum, so the view stays where it is. Released only when the reader scrolls
+ * again themselves (wheel, touch, keys) — any adjustment then blends into their
+ * own scrolling instead of a sudden jump a moment later — or when they scroll
+ * back to the top or open another page (`resetKey`).
  *
  * Typing a note (textarea) or picking a file is not a filter: no hold.
  */
-const HOLD_MS = 1500;
+/** Safety: a hold never outlives this (the reader left the page idle) */
+const HOLD_MAX_MS = 60_000;
 export function useKeepHeightOnFilter(
   scrollRef: RefObject<HTMLElement | null>,
   contentRef: RefObject<HTMLElement | null>,
@@ -40,7 +42,14 @@ export function useKeepHeightOnFilter(
       if (e.type === "click" && !el?.closest('[role="tab"], [role="radio"], [aria-pressed]')) return;
       content.style.minHeight = `${content.offsetHeight}px`;
       if (releaseTimer) clearTimeout(releaseTimer);
-      releaseTimer = setTimeout(release, HOLD_MS);
+      releaseTimer = setTimeout(release, HOLD_MAX_MS);
+    };
+    // The reader scrolls again: let go now (it reads as part of their own scroll)
+    const onUserScroll = () => {
+      if (content.style.minHeight) release();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "].includes(e.key) && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) onUserScroll();
     };
     const onScroll = () => {
       if (scroller.scrollTop <= 0 && content.style.minHeight) release();
@@ -50,7 +59,13 @@ export function useKeepHeightOnFilter(
     scroller.addEventListener("input", hold, true);
     scroller.addEventListener("click", hold, true);
     scroller.addEventListener("scroll", onScroll, { passive: true });
+    scroller.addEventListener("wheel", onUserScroll, { passive: true });
+    scroller.addEventListener("touchmove", onUserScroll, { passive: true });
+    window.addEventListener("keydown", onKey);
     return () => {
+      scroller.removeEventListener("wheel", onUserScroll);
+      scroller.removeEventListener("touchmove", onUserScroll);
+      window.removeEventListener("keydown", onKey);
       scroller.removeEventListener("change", hold, true);
       scroller.removeEventListener("input", hold, true);
       scroller.removeEventListener("click", hold, true);
