@@ -26,12 +26,15 @@ import { useAppStore } from "@/stores/app-store";
 import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
 import { useStoreReady } from "@/components/providers/store-hydrator";
 import { GreetingHero, HeroBadge } from "@/components/dashboard/greeting-hero";
+import { useWarmMentorRequests } from "@/components/requests/mentor-request-card";
 
 interface Props {
   user?: { name: string; email: string; role: string; profileId: string };
 }
 
 export function FacultyAdminDashboardClient({ user }: Props) {
+  // Requests opens instantly (the "Your mentees" list is loaded quietly here)
+  useWarmMentorRequests();
   const [selectedActivity, setSelectedActivity] = useState<any | null>(null);
   const [activeTab, setActiveTab] = useState<
     "ALL" | "FACULTY" | "STUDENTS" | "PENDING" | "APPROVED" | "REJECTED"

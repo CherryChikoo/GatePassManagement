@@ -10,11 +10,25 @@ import { Modal, Textarea, EmptyState } from "@/components/ui/primitives";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { dt } from "@/components/ui/data-table";
 import { callList } from "@/lib/gate-call";
+import { prefetchGateData } from "@/lib/gate-cache";
 import { usePagedList } from "@/hooks/use-paged-list";
 import { useAppStore } from "@/stores/app-store";
 import { handleMentorDecision } from "@/server/actions/approvals";
 import { formatDate, formatDateTime, formatTime, cn } from "@/lib/utils";
 import type { MentorRequestItem } from "@/lib/permissions/mentor-types";
+
+/**
+ * Loads the mentor's "To approve" list quietly in the background (from the home
+ * screen), so opening Requests shows it at once. Same key as the list itself.
+ */
+export function useWarmMentorRequests() {
+  useEffect(() => {
+    const id = setTimeout(() => {
+      prefetchGateData(`mentor-requests|${JSON.stringify({ tab: "PENDING", page: 1 })}`, () => callList("getMentorRequests", ["PENDING", 1], 20_000), ["requests"]);
+    }, 800);
+    return () => clearTimeout(id);
+  }, []);
+}
 
 /** What each kind of request is called, with its icon */
 export const MENTOR_KIND: Record<MentorRequestItem["kind"], { label: string; Icon: typeof LogOut }> = {

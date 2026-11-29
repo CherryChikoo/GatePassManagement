@@ -745,32 +745,25 @@ const MENTOR_DONE_DAYS = 30;
  */
 export async function getMentorRequests(tab: "PENDING" | "DONE", page: number): Promise<MentorRequestsPage> {
   const user = await requireRole("FACULTY", "FACULTY_ADMIN");
-  const me = await prisma.faculty.findUnique({ where: { profileId: user.profileId }, select: { id: true } });
-  if (!me) return { error: "Mentor record not found" };
+  // "Me" through the mentor relation (no separate lookup first: the counts and the page load together)
+  const mine: Prisma.PermissionWhereInput = { mentor: { profileId: user.profileId } };
 
   const isDone = tab === "DONE";
   const pageNo = Math.min(500, Math.max(1, Math.floor(Number(page) || 1)));
-  const waitingWhere: Prisma.PermissionWhereInput = { mentorId: me.id, mentorStatus: "WAITING", status: "PENDING" };
+  const waitingWhere: Prisma.PermissionWhereInput = { ...mine, mentorStatus: "WAITING", status: "PENDING" };
   const doneWhere: Prisma.PermissionWhereInput = {
-    mentorId: me.id,
+    ...mine,
     createdAt: { gte: new Date(Date.now() - MENTOR_DONE_DAYS * 24 * 60 * 60 * 1000) },
     // Approved by me, or rejected by me
     OR: [{ mentorStatus: "APPROVED" }, { mentorStatus: "REJECTED" }],
   };
   const where = isDone ? doneWhere : waitingWhere;
 
-  const [pending, doneTotal] = await Promise.all([
-    prisma.permission.count({ where: waitingWhere }),
-    isDone ? prisma.permission.count({ where: doneWhere }) : Promise.resolve(null),
-  ]);
-  const count = doneTotal ?? pending;
-  const current = Math.min(pageNo, Math.max(1, Math.ceil(count / MENTOR_PAGE_SIZE)));
-
-  const rows = count
-    ? await prisma.permission.findMany({
+  const pageOf = (p: number) =>
+    prisma.permission.findMany({
         where,
         orderBy: isDone ? [{ createdAt: "desc" }, { id: "desc" }] : [{ createdAt: "asc" }, { id: "asc" }],
-        skip: (current - 1) * MENTOR_PAGE_SIZE,
+        skip: (p - 1) * MENTOR_PAGE_SIZE,
         take: MENTOR_PAGE_SIZE,
         select: {
           id: true, type: true, passKind: true, status: true, mentorStatus: true, purpose: true, destination: true,
@@ -786,8 +779,16 @@ export async function getMentorRequests(tab: "PENDING" | "DONE", page: number): 
             },
           },
         },
-      })
-    : [];
+      });
+  const [pending, doneTotal, firstTry] = await Promise.all([
+    prisma.permission.count({ where: waitingWhere }),
+    isDone ? prisma.permission.count({ where: doneWhere }) : Promise.resolve(null),
+    pageOf(pageNo),
+  ]);
+  const count = doneTotal ?? pending;
+  const current = Math.min(pageNo, Math.max(1, Math.ceil(count / MENTOR_PAGE_SIZE)));
+  // Asked for a page past the end (a list that just got shorter): the last page instead
+  const rows = current === pageNo || !count ? firstTry : await pageOf(current);
 
   // The HOD who decides after the mentor: approverId is the HOD's Profile id
   const hodIds = [...new Set(rows.map((r) => r.approverId).filter((x): x is string => !!x))];

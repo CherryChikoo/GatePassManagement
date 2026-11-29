@@ -13,12 +13,15 @@ import { useAppStore } from "@/stores/app-store";
 import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
 import { useStoreReady } from "@/components/providers/store-hydrator";
 import { GreetingHero } from "@/components/dashboard/greeting-hero";
+import { useWarmMentorRequests } from "@/components/requests/mentor-request-card";
 
 interface Props {
   user: { name: string; email: string; role: string; profileId: string };
 }
 
 export function FacultyDashboardClient({ user }: Props) {
+  // Requests opens instantly: its list is loaded quietly while this screen shows
+  useWarmMentorRequests();
   const [selectedActivity, setSelectedActivity] = useState<any | null>(null);
   const [activeTab, setActiveTab] = useState<"ALL" | "PENDING" | "ACCEPTED" | "REJECTED">("ALL");
   
