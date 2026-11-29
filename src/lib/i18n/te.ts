@@ -2068,4 +2068,5 @@ export const te: Record<string, string> = {
   "Verified by Civil Supervisor": "సివిల్ సూపర్‌వైజర్ ధృవీకరించారు",
   "Never started": "ఎప్పుడూ ప్రారంభించలేదు",
   "Work never started": "పని ఎప్పుడూ ప్రారంభించలేదు",
+  "Choose a day": "రోజు ఎంచుకోండి",
 };
