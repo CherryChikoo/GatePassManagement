@@ -343,7 +343,7 @@ const MY_PASS_TABS = {
  * The screen reloads it on the live "requests" ping and when its own pass data
  * changes.
  */
-export async function getMyFacultyPasses(params?: { tab?: string; kind?: string; q?: string; date?: string; page?: number; pageSize?: number }) {
+export async function getMyFacultyPasses(params?: { tab?: string; kind?: string; q?: string; date?: string; page?: number; pageSize?: number; excludeId?: string }) {
   const user = await requireRole("FACULTY");
 
   const tab = params?.tab && params.tab in MY_PASS_TABS ? (params.tab as keyof typeof MY_PASS_TABS) : "ALL";
@@ -355,6 +355,8 @@ export async function getMyFacultyPasses(params?: { tab?: string; kind?: string;
 
   const and: Prisma.PermissionWhereInput[] = [{ faculty: { profileId: user.profileId } }];
   if (kind) and.push({ type: kind });
+  // The pass shown pinned above the list is left out here (counts and paging stay right)
+  if (typeof params?.excludeId === "string" && /^[0-9a-f-]{36}$/i.test(params.excludeId)) and.push({ id: { not: params.excludeId } });
   if (q) and.push({ OR: [{ purpose: { contains: q, mode: "insensitive" } }, { destination: { contains: q, mode: "insensitive" } }] });
   if (day) {
     const start = istDateToInstant(day);

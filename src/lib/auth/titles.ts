@@ -82,6 +82,8 @@ export const getRoleLine = cache(async (profileId: string, role: string): Promis
 
 /** After a designation / department / Head Security change, show the new line at once. */
 export function clearRoleLine(profileId?: string) {
+  // The by-user cache is keyed by user id (the profile id is not known there): cleared whole
+  myLineCache.clear();
   if (profileId) roleLineCache.delete(profileId);
   else roleLineCache.clear();
 }

@@ -35,7 +35,15 @@ export function PassHistory({ pinnedId, onOpen }: { pinnedId: string | null; onO
   const t = useT();
   const options = useAppStore((s) => s.data.approverOptions) as FacultyApproverOptions | undefined;
   const myPasses = useAppStore((s) => s.data.myPasses) as any[] | undefined;
-  const [today] = useState(() => istDateString());
+  // "Today" follows the clock: recomputed when the screen comes back (e.g. left open past midnight)
+  const [today, setToday] = useState(() => istDateString());
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") setToday(istDateString());
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
   const [tab, setTab] = useState<Tab>("ALL");
   const [kind, setKind] = useState<Kind>("");
   // "" = all dates (default)
@@ -45,7 +53,7 @@ export function PassHistory({ pinnedId, onOpen }: { pinnedId: string | null; onO
   const [page, setPage] = useState(1);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const params = { tab, kind, q, date, page, pageSize: PAGE_SIZE };
+  const params = { tab, kind, q, date, page, pageSize: PAGE_SIZE, excludeId: pinnedId ?? undefined };
   const list = usePagedList<PassesPage>("faculty-pass-history", params, () => callList("getMyFacultyPasses", [params], 20_000) as Promise<PassesPage>, ["requests"]);
 
   // My own pass data changed (live ping, store refresh): the list follows
@@ -61,7 +69,7 @@ export function PassHistory({ pinnedId, onOpen }: { pinnedId: string | null; onO
   }, [sig]);
 
   const counts = list.data?.counts ?? NO_COUNTS;
-  const rows = (list.data?.rows ?? NO_ROWS).filter((r: any) => r.id !== pinnedId);
+  const rows = list.data?.rows ?? NO_ROWS;
   const loading = !list.data && !list.error;
   const filtered = !!(date || q || kind || tab !== "ALL");
 
