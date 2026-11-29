@@ -6,7 +6,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { getDepartmentVariants } from "@/lib/constants";
 import { istDateString, istDateTime, istDayRange } from "@/lib/time/ist";
-import { checkerBooks } from "@/lib/registers/definitions";
+import { estateActBooks } from "@/lib/registers/definitions";
 import { effectiveData } from "@/lib/registers/validate";
 import { getEntryRegister } from "@/lib/registers/catalog";
 import { GRACE_MIN, VEHICLE_BOOK, vehicleEventsOf, vehicleState } from "@/lib/registers/work-vehicle";
@@ -310,7 +310,7 @@ async function estateToVerify(now: Date, today: string): Promise<NoteInput[]> {
   // Same count as the Estate Manager's home (getEstateCounts)
   const n = await prisma.registerEntry.count({
     where: {
-      register: { in: [...checkerBooks("ESTATE_MANAGER")] },
+      register: { in: estateActBooks("ESTATE_MANAGER") },
       kind: "ORIGINAL",
       entryDate: { gte: new Date(now.getTime() - VERIFY_DAYS * DAY) },
       supplements: { none: { kind: "VERIFICATION" } },
@@ -322,9 +322,8 @@ async function estateToVerify(now: Date, today: string): Promise<NoteInput[]> {
 
 /**
  * g. Work vehicles: an hour of work is complete and its photo is not taken yet.
- * At the hour's end: Civil Engineer (Estate Manager when there is none); a reminder
- * `GRACE_MIN` minutes later (end of the grace window); 2 x GRACE_MIN later the Estate Manager.
- * One alert of each kind per hour.
+ * At the hour's end: Civil Engineer only (no active engineer: no alert); a reminder
+ * `GRACE_MIN` minutes later (end of the grace window). One alert of each kind per hour.
  */
 async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
   const def = await getEntryRegister(VEHICLE_BOOK);
@@ -354,8 +353,9 @@ async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
   }
   if (!due.length) return [];
   const engineers = await prisma.profile.findMany({ where: { role: "CIVIL_ENGINEER", active: true }, select: personSel, take: 20 });
-  const managers = await prisma.profile.findMany({ where: { role: "ESTATE_MANAGER", active: true }, select: personSel, take: 20 });
-  const people = engineers.length ? engineers : managers;
+  // Civil Engineer only: the Estate Manager only views Work vehicles
+  const people = engineers;
+  if (!people.length) return [];
   const note = (p: (typeof people)[number], title: string, body: string, key: string) => ({
     profileId: p.id,
     userId: p.userId,
@@ -369,10 +369,6 @@ async function vehicleHourDue(now: Date): Promise<NoteInput[]> {
   return due.flatMap((d) => [
     ...people.map((p) => note(p, "Vehicle hour complete", `${d.number} · hour ${d.block} done · take the photo`, `vehicle:${d.id}:${d.block}`)),
     ...(d.ageMin >= GRACE_MIN ? people.map((p) => note(p, "Vehicle photo reminder", `${d.number} · hour ${d.block} photo is overdue`, `vehicle:${d.id}:${d.block}:r`)) : []),
-    // The Estate Manager hears about it when still missing after twice the grace window (not when they already got the first alerts)
-    ...(d.ageMin >= GRACE_MIN * 2 && engineers.length
-      ? managers.map((p) => note(p, "Vehicle photo still missing", `${d.number} · hour ${d.block} photo not taken after ${d.ageMin} min`, `vehicle:${d.id}:${d.block}:em`))
-      : []),
   ]);
 }
 

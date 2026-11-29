@@ -40,7 +40,7 @@ import {
 } from "lucide-react";
 import { BackButton } from "@/components/ui/back-button";
 import { GoBackButton } from "@/components/ui/go-back-button";
-import { REGISTERS, REGISTER_BY_KEY, SECURITY_EDITABLE_REGISTERS, isEntryRegister, type RegisterDef, type RegisterKey } from "@/lib/registers/definitions";
+import { REGISTERS, REGISTER_BY_KEY, SECURITY_EDITABLE_REGISTERS, canEstateAct, isEntryRegister, type RegisterDef, type RegisterKey } from "@/lib/registers/definitions";
 import { slugForKey } from "@/lib/registers/custom";
 import { useGateData } from "@/lib/gate-cache";
 import { REGISTER_COUNTS_QUERY } from "@/lib/gate-queries";
@@ -643,6 +643,8 @@ export function RegisterPage({
   register?: RegisterDef;
 }) {
   const t = useT();
+  // Estate logins act only on their own books (the Estate Manager only views Work vehicles and the Siros books)
+  const estateActs = viewer === "ESTATE_MANAGER" && canEstateAct(estateRole ?? "", registerKey);
   // Display copy in the reader's language (saved values and validation stay on the original)
   const def = useMemo(
     () => localizeRegister(register ?? REGISTER_BY_KEY[registerKey as RegisterKey], t),
@@ -727,11 +729,11 @@ export function RegisterPage({
           canCreate={canCreate}
           canAdminEdit={viewer === "ADMIN"}
           canEdit={isSecurity && SECURITY_EDITABLE_REGISTERS.includes(def.key)}
-          canVerify={viewer === "ESTATE_MANAGER"}
+          canVerify={estateActs}
           canAddDetails={viewer !== "SECURITY" && viewer !== "ESTATE_MANAGER"}
-          canEstateEdit={viewer === "ESTATE_MANAGER"}
-          canCoolieOut={(viewer === "ESTATE_MANAGER" && estateRole !== "CIVIL_SUPERVISOR") || viewer === "ADMIN"}
-          canCooliePay={estateRole === "CIVIL_ENGINEER" || viewer === "ADMIN"}
+          canEstateEdit={estateActs}
+          canCoolieOut={(estateActs && estateRole !== "CIVIL_SUPERVISOR") || viewer === "ADMIN"}
+          canCooliePay={(estateActs && estateRole === "CIVIL_ENGINEER") || viewer === "ADMIN"}
           insideOnly={insideView}
         />
         )}
@@ -788,15 +790,17 @@ export function RecordPopup({
 }) {
   const def = REGISTER_BY_KEY[registerKey as RegisterKey];
   if (!def || !isEntryRegister(def)) return null;
+  // View-only for books the login does not act on (Estate Manager: Work vehicles, Siros books)
+  const acts = canEstateAct(estateRole ?? "", registerKey);
   return (
     <EntryRegisterView
       key={id}
       def={def}
       canCreate={false}
-      canVerify
-      canEstateEdit
-      canCoolieOut={estateRole !== "CIVIL_SUPERVISOR"}
-      canCooliePay={estateRole === "CIVIL_ENGINEER"}
+      canVerify={acts}
+      canEstateEdit={acts}
+      canCoolieOut={acts}
+      canCooliePay={acts && estateRole === "CIVIL_ENGINEER"}
       single={{ id, date, onClose }}
     />
   );

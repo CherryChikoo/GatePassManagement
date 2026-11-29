@@ -20,6 +20,8 @@ import {
   ESTATE_BOOKS,
   ADD_LATER_ROLES,
   checkerBooks,
+  canEstateAct,
+  estateActBooks,
   isChecker,
   detailEditFields,
   estateEditFields,
@@ -1403,6 +1405,7 @@ export async function saveEstateDetails(entryId: string, changes: Record<string,
         select: { id: true, register: true, entryDate: true, createdAt: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
       });
       if (!original || !checkerBooks(user.role).includes(original.register)) return { error: "Record not found" };
+      if (!canEstateAct(user.role, original.register)) return { error: CE_ONLY_ERROR };
       const def = await getEntryRegister(original.register, tx);
       if (!def) return { error: "Unknown register" };
       if (!access.canView(def.key)) return { error: "You do not have access to this register" };
@@ -1484,6 +1487,7 @@ export async function attachBill(entryId: string, photos: unknown, remark: strin
         select: { id: true, register: true, entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
       });
       if (!original || !BILL_BOOKS.includes(original.register) || !checkerBooks(user.role).includes(original.register)) return { error: "Record not found" };
+      if (!canEstateAct(user.role, original.register)) return { error: CE_ONLY_ERROR };
       const def = await getEntryRegister(original.register, tx);
       const field = def?.fields.find((f) => f.key === "billPhoto");
       if (!def || !field) return { error: "Unknown register" };
@@ -1546,6 +1550,7 @@ export async function markBillPaid(entryId: string, input: { amount: unknown; da
         select: { id: true, register: true, entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
       });
       if (!original || !BILL_BOOKS.includes(original.register) || !checkerBooks(user.role).includes(original.register)) return { error: "Record not found" };
+      if (!canEstateAct(user.role, original.register)) return { error: CE_ONLY_ERROR };
       const def = await getEntryRegister(original.register, tx);
       if (!def) return { error: "Unknown register" };
       const current = effectiveData(def, original.data as RegisterData, original.supplements);
@@ -1591,6 +1596,7 @@ export async function markBillPaid(entryId: string, input: { amount: unknown; da
 // Work Vehicles Book: the hourly work timer (Civil Engineer / Estate Manager)
 // ──────────────────────────────────────────────────────────────
 
+const CE_ONLY_ERROR = "Only the Civil Engineer handles this book";
 const VEHICLE_ROLES = ["ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN"] as const;
 const PHOTO_PATH_RE = /^registers\/[A-Za-z0-9_\-./]+$/;
 const VEHICLE_LOOKBACK_DAYS = 60;
@@ -1623,6 +1629,7 @@ async function saveVehicleEvent(
   clientToken: string,
   build: (state: VehicleState) => { error: string } | { skip: true } | VehicleStep,
 ) {
+  if (!canEstateAct(user.role, VEHICLE_BOOK)) return { error: CE_ONLY_ERROR };
   if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
   if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
   if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
@@ -1783,7 +1790,7 @@ export type VehicleBoard =
  * and the finished ones (last 60 days) one page at a time. The browser works out
  * the live timers from the times and events (no polling).
  */
-export async function getVehicleBoard(pageParam?: number, q?: string, dateParam?: string): Promise<VehicleBoard> {
+export async function getVehicleBoard(pageParam?: number, q?: string, dateParam?: string, unpaidOnly?: boolean): Promise<VehicleBoard> {
   // Optional day (YYYY-MM-DD) for the Finished list; the working board is never filtered
   const day = typeof dateParam === "string" && /^d{4}-d{2}-d{2}$/.test(dateParam) ? dateParam : "";
   const needle = (typeof q === "string" ? q.trim().slice(0, 100) : "").toLowerCase();
@@ -1818,7 +1825,7 @@ export async function getVehicleBoard(pageParam?: number, q?: string, dateParam?
       counts.working++;
       if (state.missing.length) counts.photoDue++;
     } else {
-      if (hit && (!day || src.entryDay === day)) done.push(row);
+      if (hit && (!day || src.entryDay === day) && (unpaidOnly !== true || !state.paid)) done.push(row);
       if (!state.paid) counts.unpaid++;
     }
   }
@@ -2327,6 +2334,7 @@ export async function verifyRegisterEntry(entryId: string) {
   });
   // Siros stock: Civil Engineer / Supervisor; the other books: Estate Manager
   if (!entry || !checkerBooks(user.role).includes(entry.register)) return { error: "Record not found" };
+  if (!canEstateAct(user.role, entry.register)) return { error: CE_ONLY_ERROR };
   try {
     await prisma.registerEntry.create({
       data: {
@@ -2353,14 +2361,15 @@ export async function verifyRegisterEntry(entryId: string) {
 }
 
 /** Estate Manager home: entries not verified yet in each of the 7 books (last 60 days). */
-export async function getEstateCounts(): Promise<{ success: true; counts: Record<string, number>; books: string[] } | { error: string }> {
+export async function getEstateCounts(): Promise<{ success: true; counts: Record<string, number>; books: string[]; /** Books this login only views (no "to verify") */ viewOnly: string[] } | { error: string }> {
   const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR", "ADMIN");
   const books = [...checkerBooks(user.role)];
+  const verifyBooks = estateActBooks(user.role);
   const since = new Date(Date.now() - VERIFY_DAYS * 86_400_000);
   const grouped = await prisma.registerEntry.groupBy({
     by: ["register"],
     where: {
-      register: { in: books },
+      register: { in: verifyBooks },
       kind: "ORIGINAL",
       // By the record's own date, like the books' lists
       entryDate: { gte: since },
@@ -2370,7 +2379,7 @@ export async function getEstateCounts(): Promise<{ success: true; counts: Record
   });
   const counts: Record<string, number> = {};
   for (const g of grouped) counts[g.register] = g._count._all;
-  return { success: true, counts, books };
+  return { success: true, counts, books, viewOnly: books.filter((k) => !verifyBooks.includes(k)) };
 }
 
 export async function getVehicleOptions(registerKey: string): Promise<VehicleOptions | { error: string }> {
@@ -2462,6 +2471,7 @@ export async function markCoolieOut(entryId: string, indexes: unknown, remark: u
         select: { id: true, register: true, data: true, entryDate: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
       });
       if (!original || !(await coolieAccess(user, original.register))) return { error: "Record not found" };
+      if (user.role !== "SECURITY" && !canEstateAct(user.role, original.register)) return { error: CE_ONLY_ERROR };
       const def = await getEntryRegister(original.register, tx);
       if (!def) return { error: "Unknown register" };
       const current = effectiveData(def, original.data as RegisterData, original.supplements);
@@ -2529,6 +2539,7 @@ export async function markCoolieIn(entryId: string, indexes: unknown, remark: un
         select: { id: true, register: true, data: true, entryDate: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
       });
       if (!original || !(await coolieAccess(user, original.register))) return { error: "Record not found" };
+      if (user.role !== "SECURITY" && !canEstateAct(user.role, original.register)) return { error: CE_ONLY_ERROR };
       const def = await getEntryRegister(original.register, tx);
       if (!def) return { error: "Unknown register" };
       const current = effectiveData(def, original.data as RegisterData, original.supplements);
@@ -2606,6 +2617,7 @@ export async function closeCoolieEntry(entryId: string, remark?: unknown) {
         select: { id: true, register: true, data: true, entryDate: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
       });
       if (!original || !(await coolieAccess(user, original.register))) return { error: "Record not found" };
+      if (user.role !== "SECURITY" && !canEstateAct(user.role, original.register)) return { error: CE_ONLY_ERROR };
       const def = await getEntryRegister(original.register, tx);
       if (!def) return { error: "Unknown register" };
       const current = effectiveData(def, original.data as RegisterData, original.supplements);
@@ -2660,6 +2672,7 @@ export async function markCooliesPaid(entryId: string, indexes: unknown, input: 
         select: { id: true, register: true, data: true, entryDate: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
       });
       if (!original || !COOLIE_BOOKS.includes(original.register) || !checkerBooks(user.role).includes(original.register)) return { error: "Record not found" };
+      if (!canEstateAct(user.role, original.register)) return { error: CE_ONLY_ERROR };
       const def = await getEntryRegister(original.register, tx);
       if (!def) return { error: "Unknown register" };
       const current = effectiveData(def, original.data as RegisterData, original.supplements);
@@ -2809,7 +2822,7 @@ export type CoolieReminders = { success: true; unpaid: number; unverified: numbe
  */
 export async function getCoolieReminders(): Promise<CoolieReminders> {
   const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
-  const books = COOLIE_BOOKS.filter((k) => checkerBooks(user.role).includes(k));
+  const books = COOLIE_BOOKS.filter((k) => estateActBooks(user.role).includes(k));
   const today = istDateToInstant(istDateString());
   const since = new Date(today.getTime() - (COOLIE_ALL_DAYS - 1) * 86_400_000);
   const earlier = { register: { in: books }, kind: "ORIGINAL", entryDate: { gte: since, lt: today } };
@@ -2832,4 +2845,97 @@ export async function getCoolieReminders(): Promise<CoolieReminders> {
   }
   const top = [...unverified].sort((a, b) => b._count._all - a._count._all)[0];
   return { success: true, unpaid, unverified: unverified.reduce((n, g) => n + g._count._all, 0), unverifiedBook: top?.register ?? null };
+}
+
+export type EstateReminders =
+  | {
+      success: true;
+      bills: { none: number; unpaid: number; noneEarlier: number; unpaidEarlier: number };
+      vehicles: { photoDue: number; overdueNow: number; unpaid: number; unpaidEarlier: number };
+      coolies: { unpaidEarlier: number; unpaidToday: number };
+    }
+  | { error: string };
+
+/**
+ * Reminder counts for the estate tiles and the sidebar badges, in one call (three
+ * cheap reads at once). Role-aware: only the books this login acts on are counted
+ * (the Estate Manager gets nothing from the Civil Engineer's books).
+ */
+export async function getEstateReminders(): Promise<EstateReminders> {
+  const user = await requireRole("ESTATE_MANAGER", "CIVIL_ENGINEER", "ADMIN");
+  const acts = estateActBooks(user.role);
+  const todayStr = istDateString();
+  const dayOf = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const bills = { none: 0, unpaid: 0, noneEarlier: 0, unpaidEarlier: 0 };
+  const vehicles = { photoDue: 0, overdueNow: 0, unpaid: 0, unpaidEarlier: 0 };
+  const coolies = { unpaidEarlier: 0, unpaidToday: 0 };
+
+  const billBooks = BILL_BOOKS.filter((k) => acts.includes(k));
+  const canVehicles = acts.includes(VEHICLE_BOOK);
+  const coolieBooks = user.role === "ESTATE_MANAGER" ? [] : COOLIE_BOOKS.filter((k) => acts.includes(k));
+  const today = istDateToInstant(todayStr);
+  const [billRows, vehicleDef, vehicleRows, coolieRows] = await Promise.all([
+    billBooks.length
+      ? prisma.registerEntry.findMany({
+          where: { register: { in: billBooks }, kind: "ORIGINAL", createdAt: { gte: new Date(Date.now() - BILL_LOOKBACK_DAYS * 86_400_000) } },
+          orderBy: { createdAt: "desc" },
+          take: BILL_SCAN_CAP,
+          select: { entryDate: true, data: true, supplements: { where: { kind: "CORRECTION" }, orderBy: { createdAt: "desc" }, take: 1, select: { data: true } } },
+        })
+      : [],
+    canVehicles ? getEntryRegister(VEHICLE_BOOK) : null,
+    canVehicles
+      ? prisma.registerEntry.findMany({
+          where: { register: VEHICLE_BOOK, kind: "ORIGINAL", createdAt: { gte: new Date(Date.now() - VEHICLE_LOOKBACK_DAYS * 86_400_000) } },
+          orderBy: { createdAt: "desc" },
+          take: VEHICLE_SCAN_CAP,
+          select: { entryDate: true, data: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+        })
+      : [],
+    coolieBooks.length
+      ? prisma.registerEntry.findMany({
+          where: { register: { in: coolieBooks }, kind: "ORIGINAL", entryDate: { gte: new Date(today.getTime() - (COOLIE_ALL_DAYS - 1) * 86_400_000) } },
+          take: COOLIE_DAY_ENTRIES,
+          orderBy: { entryDate: "desc" },
+          select: { entryDate: true, data: true, _count: { select: { supplements: { where: { kind: PAYMENT_KIND } } } } },
+        })
+      : [],
+  ]);
+
+  for (const r of billRows) {
+    const cur = ((r.supplements[0]?.data ?? r.data) ?? {}) as Record<string, unknown>;
+    const st = billStateOf(cur);
+    if (st === "PAID" || (st === "NONE" && cur.noBill !== true)) continue;
+    const earlier = dayOf(r.entryDate) < todayStr;
+    if (st === "NONE") {
+      bills.none++;
+      if (earlier) bills.noneEarlier++;
+    } else {
+      bills.unpaid++;
+      if (earlier) bills.unpaidEarlier++;
+    }
+  }
+  if (vehicleDef) {
+    const now = Date.now();
+    for (const r of vehicleRows) {
+      const current = effectiveData(vehicleDef, r.data as RegisterData, r.supplements);
+      const src = vehicleSourceOf(r.entryDate, current, r.supplements);
+      const state = vehicleState(src, vehicleEventsOf(r.supplements), now);
+      if (!state) continue;
+      if (state.endAt === null) {
+        if (state.missing.length) vehicles.photoDue++;
+        if (state.missingInfo.some((m) => m.overdue)) vehicles.overdueNow++;
+      } else if (!state.paid) {
+        vehicles.unpaid++;
+        if (src.entryDay < todayStr) vehicles.unpaidEarlier++;
+      }
+    }
+  }
+  for (const e of coolieRows) {
+    const w = (e.data as Record<string, unknown> | null)?.workers;
+    const n = Math.max(0, (Array.isArray(w) ? w.length : 0) - e._count.supplements);
+    if (dayOf(e.entryDate) < todayStr) coolies.unpaidEarlier += n;
+    else coolies.unpaidToday += n;
+  }
+  return { success: true, bills, vehicles, coolies };
 }

@@ -304,6 +304,21 @@ export function checkerBooks(role: string): readonly string[] {
   return [];
 }
 
+/** Books only the Civil Engineer (and Admin) acts on; the Estate Manager sees them but cannot change them */
+export const CE_ONLY_BOOKS: readonly string[] = ["WORK_VEHICLES", "SIROS_STOCK", "SIROS_DAILY_LABOUR", "SIROS_LABOUR_CONTRACT"];
+
+/** Whether an estate login may act (verify, fill, bill, pay, vehicle and coolie actions) on a book */
+export function canEstateAct(role: string, bookKey: string): boolean {
+  if (role === "CIVIL_ENGINEER" || role === "ADMIN") return checkerBooks(role).includes(bookKey);
+  if (role === "ESTATE_MANAGER") return checkerBooks(role).includes(bookKey) && !CE_ONLY_BOOKS.includes(bookKey);
+  return false;
+}
+
+/** The books a login may act on (what its "to verify" counts and reminders cover) */
+export function estateActBooks(role: string): string[] {
+  return checkerBooks(role).filter((k) => canEstateAct(role, k));
+}
+
 /** Estate books with a bill (the two stock books): their bills are attached later and marked paid */
 export const BILL_BOOKS: readonly string[] = ["SIROS_STOCK", "COLLEGE_STOCK"];
 
