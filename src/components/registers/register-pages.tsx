@@ -376,7 +376,7 @@ export function RegistersHub({
           if (bothHostels && r.key === "BOYS_HOSTEL_OUTING") {
             const total = (counts.BOYS_HOSTEL_OUTING ?? 0) + (counts.LADIES_HOSTEL_OUTING ?? 0);
             return (
-              <li key="HOSTEL" data-register-row="HOSTEL" className="relative min-w-0 rounded-3xl transition-colors duration-700 [contain:layout_paint]">
+              <li key="HOSTEL" data-register-row="HOSTEL" className="relative min-w-0 rounded-3xl transition-colors duration-700 [contain:layout]">
                 <button
                   type="button"
                   onPointerDown={() => {
