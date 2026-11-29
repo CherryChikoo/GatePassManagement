@@ -42,7 +42,7 @@ function initials(name: string) {
 export function MentorTag({ req }: { req: any }) {
   if (req.facultyId || !req.mentorStatus) return null;
   const name: string = req.mentor?.profile?.name || "mentor";
-  const base = "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset";
+  const base = "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset";
   if (req.mentorStatus === "WAITING" && !req.mentorUnavailable)
     return (
       <span className={cn(base, "bg-slate-50 text-slate-700 ring-slate-300/80")}>
@@ -57,13 +57,20 @@ export function MentorTag({ req }: { req: any }) {
     );
   if (req.mentorStatus === "APPROVED")
     return (
-      <span className={cn(base, "bg-orange-50 text-[#b4412c] ring-orange-300/70")}>
-        <UserCheck className="h-3.5 w-3.5" aria-hidden="true" /> Mentor ✓{req.parentsInformedAt ? " · parents informed" : ""}
-      </span>
+      <>
+        <span className={cn(base, "bg-emerald-600 text-white ring-emerald-700/30 shadow-[0_2px_6px_-2px_rgba(5,150,105,0.6)]")}>
+          <UserCheck className="h-3.5 w-3.5" aria-hidden="true" /> Mentor approved
+        </span>
+        {req.parentsInformedAt && (
+          <span className={cn(base, "bg-emerald-50 text-emerald-800 ring-emerald-400/70")}>
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Parents informed
+          </span>
+        )}
+      </>
     );
   if (req.mentorStatus === "REJECTED")
     return (
-      <span className={cn(base, "bg-red-50 text-red-700 ring-red-300/70")}>
+      <span className={cn(base, "bg-red-600 text-white ring-red-700/30")}>
         <UserX className="h-3.5 w-3.5" aria-hidden="true" /> Rejected by mentor
       </span>
     );
@@ -157,9 +164,9 @@ export function RequestRow({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-zinc-100">
             {a.name}
-            {a.id && <span className="font-normal text-zinc-500"> · {a.id}</span>}
+            {a.id && <span className="font-medium text-zinc-400"> · {a.id}</span>}
           </span>
-          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-zinc-500">
+          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs font-medium text-zinc-300">
             <span className="min-w-0 truncate">
               {req.purpose || "—"}
               {req.destination && <span className="hidden sm:inline"> · {req.destination}</span>}
@@ -182,7 +189,7 @@ export function RequestRow({
           ) : (
             <StatusBadge status={req.status} pass={req} />
           )}
-          <span className="flex items-center gap-1 text-[11px] tabular-nums text-zinc-500">
+          <span className="flex items-center gap-1 text-[11px] font-medium tabular-nums text-zinc-400">
             {entry ? <LogIn className="h-3 w-3" aria-hidden="true" /> : <LogOut className="h-3 w-3" aria-hidden="true" />}
             {stamp(req.exitDate, req.expectedExit)}
           </span>
@@ -209,9 +216,9 @@ export function ScanRow({ scan, onOpen }: { scan: any; onOpen: (scan: any) => vo
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-zinc-100">
             {name}
-            {id && <span className="font-normal text-zinc-500"> · {id}</span>}
+            {id && <span className="font-medium text-zinc-400"> · {id}</span>}
           </span>
-          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-zinc-500">
+          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs font-medium text-zinc-300">
             <DoorOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate">{scan.gate?.name || t("Gate")}</span>
           </span>
@@ -221,7 +228,7 @@ export function ScanRow({ scan, onOpen }: { scan: any; onOpen: (scan: any) => vo
             {entry ? <LogIn className="h-3.5 w-3.5" aria-hidden="true" /> : <LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
             {entry ? t("Entry") : t("Exit")}
           </span>
-          <span className="text-[11px] tabular-nums text-zinc-500">{formatDateTime(scan.createdAt)}</span>
+          <span className="text-[11px] font-medium tabular-nums text-zinc-400">{formatDateTime(scan.createdAt)}</span>
         </span>
       </button>
     </li>
@@ -336,7 +343,7 @@ function PopupBody({ req, decide: decideProp, mentor, note, withExpiry = true }:
           )}
 
           {decide && !rejecting && (
-            <div className="sticky bottom-0 -mx-1 space-y-3 border-t border-zinc-800 bg-inherit px-1 pt-4">
+            <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 space-y-3 rounded-b-3xl border-t border-zinc-800 bg-zinc-900 px-4 pb-4 pt-4 shadow-[0_-12px_24px_-14px_rgba(16,24,40,0.25)] sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
               {mentor && (
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">

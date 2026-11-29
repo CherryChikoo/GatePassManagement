@@ -386,12 +386,18 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
           onClick={toggleAll}
           aria-pressed={selected.size > 0}
           className={`inline-flex h-11 items-center gap-2.5 rounded-full border py-1 pl-1 pr-4 text-sm font-semibold shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-colors ${
-            selected.size > 0 ? "border-orange-500/50 bg-orange-50 text-[#b4412c]" : "border-orange-500/20 bg-white text-zinc-200 hover:border-orange-500/45"
+            selected.size > 0 ? "border-orange-500/50 bg-orange-50 text-[#b4412c]" : "border-zinc-700 bg-white text-zinc-100 hover:border-orange-500/45"
           }`}
         >
-          <span className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${selected.size > 0 ? "icon-tile" : "bg-orange-500/10 text-orange-600"}`}>
-            <Check className="h-4 w-4" aria-hidden="true" />
-          </span>
+          {selected.size > 0 ? (
+            <span className="icon-tile flex h-9 w-9 items-center justify-center rounded-full">
+              <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
+            </span>
+          ) : (
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-950">
+              <span className="h-[18px] w-[18px] rounded-[6px] bg-white ring-[1.5px] ring-inset ring-zinc-600" />
+            </span>
+          )}
           {selected.size > 0 ? (
             <>
               {t("{n} selected", { n: selected.size })}
@@ -400,7 +406,7 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
           ) : (
             <>
               {t("Select")}
-              <span className="rounded-full bg-orange-500/10 px-2 py-0.5 text-xs font-semibold text-orange-700">{t("up to 5")}</span>
+              <span className="rounded-full bg-zinc-950 px-2 py-0.5 text-xs font-semibold text-zinc-300">{t("up to 5")}</span>
             </>
           )}
         </button>
