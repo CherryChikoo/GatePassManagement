@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { CLIENT_BUILD_VERSION, isStaleDeploymentError, offerRefresh, reloadForNewDeployment } from "@/lib/deployment";
+import { CLIENT_BUILD_VERSION, isStaleDeploymentError, isUpdatePending, offerRefresh, reloadForNewDeployment } from "@/lib/deployment";
 import { isPassScreenHeld } from "@/lib/signed-out";
 
 /** Away from the tab at least this long: a new version may load by itself (when nothing is in progress) */
@@ -24,8 +24,8 @@ function hasUnsavedInput(): boolean {
  * Keeps open tabs on the current deployment:
  * - compares its build version with /api/version when the tab becomes visible again (and every
  *   15 minutes). A newer one loads by itself only when the tab was away 10 minutes or more AND
- *   nothing is in progress (no typed form, no pass waiting / showing its QR); otherwise a small
- *   notice offers "Refresh" once;
+ *   nothing is in progress (no typed form, no pass waiting / showing its QR); otherwise nothing
+ *   is shown: the next tap on a link in the portal opens that page fresh, on the new version;
  * - if a server action still fails with "not found on the server" (an old build), reloads — or,
  *   on the pass screen, offers the same notice.
  */
@@ -74,6 +74,19 @@ export function VersionWatcher() {
       if (isStaleDeploymentError(e.reason)) reloadForNewDeployment();
     };
 
+    // A new version is waiting: the next link tap loads that page fully (one normal page load,
+    // no message, never over a pass screen)
+    const onClick = (e: MouseEvent) => {
+      if (!isUpdatePending() || isPassScreenHeld() || e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin || url.protocol.startsWith("tel") || url.hash && url.pathname === window.location.pathname) return;
+      e.preventDefault();
+      window.location.assign(url.href);
+    };
+    document.addEventListener("click", onClick, true);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onFocus);
     window.addEventListener("unhandledrejection", onRejection);
@@ -82,6 +95,7 @@ export function VersionWatcher() {
     void check();
 
     return () => {
+      document.removeEventListener("click", onClick, true);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("unhandledrejection", onRejection);

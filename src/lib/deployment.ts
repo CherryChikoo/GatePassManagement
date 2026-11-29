@@ -4,7 +4,6 @@
  */
 
 import { isPassScreenHeld } from "@/lib/signed-out";
-import { showToast } from "@/lib/toast";
 
 export const CLIENT_BUILD_VERSION = process.env.NEXT_PUBLIC_BUILD_VERSION || "dev";
 
@@ -29,14 +28,16 @@ export function actionErrorMessage(err: unknown, fallback: string): string {
 
 const RELOAD_GUARD_KEY = "gatepass:stale-reload-at";
 
-/** "A new version is ready — Refresh": the person decides when (never while they are in the middle of something) */
+/**
+ * A new version is waiting. Nothing is shown: the next tap on a link in the
+ * portal opens that page fresh (on the new version) — see VersionWatcher.
+ */
+let updatePending = false;
 export function offerRefresh() {
-  showToast({
-    id: "new-version",
-    message: "A new version is ready",
-    actionLabel: "Refresh",
-    onAction: () => window.location.reload(),
-  });
+  updatePending = true;
+}
+export function isUpdatePending(): boolean {
+  return updatePending;
 }
 
 /**
