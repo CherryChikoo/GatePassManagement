@@ -47,6 +47,7 @@ import {
   Receipt,
   Truck,
 } from "lucide-react";
+import { useEstateReminders } from "@/lib/estate-reminders";
 import { securityTabFor } from "@/lib/security-tab";
 
 /** Used when a layout doesn't pass the person's own title */
@@ -210,6 +211,8 @@ export function DashboardLayout({
     }
   };
 
+  // Estate logins: counts on Bills, Work vehicles and Coolie payments (live topics + opening a page, no polling)
+  const estateReminders = useEstateReminders(role === "ESTATE_MANAGER" || role === "CIVIL_ENGINEER");
   let navItems: NavItem[] = [];
   if (role === "ADMIN") navItems = adminNavItems;
   else if (role === "FACULTY") navItems = facultyNavItems;
@@ -219,7 +222,17 @@ export function DashboardLayout({
   else if (role === "DIRECTOR") navItems = directorNavItems;
   else if (role === "DEAN") navItems = deanNavItems;
   else if (role === "SECURITY_SUPERVISOR") navItems = supervisorNavItems;
-  else if (role === "ESTATE_MANAGER" || role === "CIVIL_ENGINEER" || role === "CIVIL_SUPERVISOR") navItems = estateNavItems;
+  else if (role === "ESTATE_MANAGER" || role === "CIVIL_ENGINEER" || role === "CIVIL_SUPERVISOR") {
+    const b = estateReminders;
+    const badges: Record<string, number> = b
+      ? {
+          "/estate/bills": b.bills.none + b.bills.unpaid,
+          "/estate/vehicles": b.vehicles.photoDue + b.vehicles.unpaid,
+          "/estate/coolies": b.coolies.unpaidEarlier + b.coolies.unpaidToday,
+        }
+      : {};
+    navItems = estateNavItems.map((i) => (badges[i.href] ? { ...i, badge: badges[i.href] } : i));
+  }
 
   const handleNavigation = () => {
     setSidebarOpen(false);
@@ -370,11 +383,17 @@ export function DashboardLayout({
                 >
                   <span
                     className={cn(
-                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors [&>svg]:h-[18px] [&>svg]:w-[18px]",
+                      "relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors [&>svg]:h-[18px] [&>svg]:w-[18px]",
                       isActive ? "icon-tile" : "text-zinc-500 group-hover:text-zinc-300"
                     )}
                   >
                     {item.icon}
+                    {/* Collapsed sidebar: the count sits on the icon */}
+                    {desktopCollapsed && item.badge !== undefined && item.badge > 0 && (
+                      <span className="absolute right-1.5 top-1 hidden h-4 min-w-4 items-center justify-center rounded-full bg-[#ff634a] px-1 text-[9px] font-semibold text-white lg:flex">
+                        {item.badge > 99 ? "99+" : item.badge}
+                      </span>
+                    )}
                   </span>
                   <span
                     className={cn(
@@ -384,8 +403,8 @@ export function DashboardLayout({
                   >
                     <span className="truncate">{t(item.label)}</span>
                     {item.badge !== undefined && item.badge > 0 && (
-                      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-600 text-[10px] font-semibold text-white px-1.5 shrink-0">
-                        {item.badge}
+                      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ff634a] text-[10px] font-semibold text-white px-1.5 shrink-0">
+                        {item.badge > 99 ? "99+" : item.badge}
                       </span>
                     )}
                   </span>
@@ -624,8 +643,8 @@ export function DashboardLayout({
                 </span>
                 <span className="nav-label text-[10px] font-medium tracking-tight truncate max-w-full text-center">{t(item.label)}</span>
                 {item.badge !== undefined && item.badge > 0 && (
-                  <span className="absolute top-1 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-600 text-[9px] font-semibold text-white px-1">
-                    {item.badge}
+                  <span className="absolute top-1 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#ff634a] text-[9px] font-semibold text-white px-1">
+                    {item.badge > 99 ? "99+" : item.badge}
                   </span>
                 )}
               </Link>
