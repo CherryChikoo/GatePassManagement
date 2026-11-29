@@ -307,9 +307,9 @@ export type StudentParents = {
  */
 export async function searchStudentParents(query: string): Promise<StudentParents[] | { error: string }> {
   const user = await requireRole("SECURITY", "ADMIN");
-  const q = typeof query === "string" ? query.trim().replace(/\s+/g, " ").slice(0, 50) : "";
-  // 2 characters at least, so one letter cannot list every family's mobile number
-  if (q.length < 2) return [];
+  const q = typeof query === "string" ? query.trim().replace(/[%_]/g, "").replace(/\s+/g, " ").trim().slice(0, 50) : "";
+  // 3 characters for a name (2 only for a roll fragment with a digit), so a letter or two cannot list every family's mobile number
+  if (q.length < (/\d/.test(q) ? 2 : 3)) return [];
   // Fast typing at the gate stays below this (the browser also keeps earlier
   // answers); it stops anyone collecting all parents' details
   const limit = checkRateLimit(`parent-search:${user.profileId}`, { maxAttempts: 300, windowMs: 10 * 60_000, blockDurationMs: 10 * 60_000 });
@@ -330,7 +330,8 @@ export async function searchStudentParents(query: string): Promise<StudentParent
       ...PARENT_SELECT,
     },
     orderBy: { studentRoll: "asc" },
-    take: 60,
+    // Wide enough that exact / prefix roll matches are never cut off before ranking
+    take: 300,
   });
   const upper = compact.toUpperCase();
   const lowerQ = q.toLowerCase();
