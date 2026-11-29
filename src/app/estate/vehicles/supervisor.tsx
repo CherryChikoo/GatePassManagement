@@ -208,64 +208,66 @@ export function SupervisorVehiclesView() {
         </div>
       )}
       {ok && tab === "finished" && (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {ok.finished.length === 0 && <Empty text={day ? t("No finished vehicles on this day.") : t("No finished vehicles yet.")} />}
-          {ok.finished.map((row, i) => {
-            const st = vehicleState(row.src, row.events, now);
-            if (!st) return null;
-            const newDay = i === 0 || ok.finished[i - 1].src.entryDay !== row.src.entryDay;
-            return (
-              <div key={row.id} className="space-y-4">
-              {/* A heading for each day (all dates) */}
-              {!day && newDay && (
-                <h2 className="flex items-center gap-2 px-1 pt-1 text-lg font-semibold text-zinc-100">
+          {groupByDay(ok.finished).map((g) => (
+            // One panel per day: a heading band, then that day's vehicles
+            <section key={g.day} className="space-y-2.5 rounded-[28px] bg-zinc-800/60 p-2.5 sm:p-3">
+              <h2 className="flex items-center justify-between gap-2 px-2 pt-1 text-lg font-semibold text-zinc-100">
+                <span className="flex items-center gap-2">
                   <CalendarDays className="h-5 w-5 text-orange-500" aria-hidden="true" />
-                  {row.src.entryDay === todayStr ? t("Today") : longDay(row.src.entryDay)}
-                </h2>
-              )}
-              <article className="overflow-hidden rounded-3xl border border-zinc-800 bg-white shadow-card">
-                <div role="button" tabIndex={0} onClick={() => setOpenRecord(row)} onKeyDown={(e) => openOnKey(e, () => setOpenRecord(row))} className="flex w-full cursor-pointer items-center gap-3 p-4 text-left sm:p-5">
-                  <VehicleThumb photo={row.photo} small />
-                  {/* One line: the vehicle with its tags, and the worked time on the right */}
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-xl font-semibold leading-snug text-zinc-100">{name(row)}</span>
-                    <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <PayChip st={st} />
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block text-2xl font-semibold tabular-nums leading-tight text-zinc-100">{st.started ? dur(t, st.workMs) : "—"}</span>
-                    <span className="mt-0.5 block text-base font-medium tabular-nums text-zinc-500">{st.started ? `${clock(st.startedAt)} – ${clock(st.endAt ?? st.startedAt)}` : t("Not started")}</span>
-                  </span>
-                  <ChevronRight className="h-6 w-6 shrink-0 text-orange-500" aria-hidden="true" />
-                </div>
-                {(st.missing.length > 0 || !row.src.timeOut || (!st.paid && st.started)) && (
-                <div className="px-4 pb-4 sm:px-5 sm:pb-5">
-                  {(st.missing.length > 0 || !row.src.timeOut || (!st.paid && st.started)) && (
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {st.missing.length > 0 && (
-                        <Big tone="main" wide onClick={() => setDialog({ kind: "hour", row, state: st })} icon={<Camera />}>
-                          {t("Photo for hour {n}", { n: st.missing[0] })}
-                        </Big>
-                      )}
-                      {!row.src.timeOut && (
-                        <Big tone="out" wide={!!st.paid || !st.started || st.missing.length > 0} disabled={busyId === row.id} onClick={() => setConfirmOut(row)} icon={<LogOut />}>
-                          {t("Mark Out")}
-                        </Big>
-                      )}
-                      {!st.paid && st.started && st.missing.length === 0 && (
-                        <Big tone="main" wide={!!row.src.timeOut} onClick={() => setDialog({ kind: "paid", row, state: st })} icon={<Wallet />}>
-                          {t("Mark paid")}
-                        </Big>
-                      )}
+                  {g.day === todayStr ? t("Today") : longDay(g.day)}
+                </span>
+                <span className="rounded-full bg-white px-3 py-0.5 text-base font-semibold tabular-nums text-zinc-400">{g.rows.length}</span>
+              </h2>
+              {g.rows.map((row) => {
+                const st = vehicleState(row.src, row.events, now);
+                if (!st) return null;
+                const needsOut = !row.src.timeOut;
+                const needsPay = !st.paid && st.started && st.missing.length === 0;
+                const hasActions = st.missing.length > 0 || needsOut || needsPay;
+                return (
+                  <article key={row.id} className="overflow-hidden rounded-3xl border border-zinc-800 bg-white shadow-card">
+                    {/* The vehicle, its tag, and the worked time on the right */}
+                    <div role="button" tabIndex={0} onClick={() => setOpenRecord(row)} onKeyDown={(e) => openOnKey(e, () => setOpenRecord(row))} className="flex w-full cursor-pointer items-center gap-3 p-4 text-left sm:px-5">
+                      <VehicleThumb photo={row.photo} small />
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words text-xl font-semibold leading-snug text-zinc-100">{name(row)}</span>
+                        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <PayChip st={st} />
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="block text-2xl font-semibold tabular-nums leading-tight text-zinc-100">{st.started ? dur(t, st.workMs) : "—"}</span>
+                        <span className="mt-0.5 block text-base font-medium tabular-nums text-zinc-500">{st.started ? `${clock(st.startedAt)} – ${clock(st.endAt ?? st.startedAt)}` : t("Not started")}</span>
+                      </span>
+                      <ChevronRight className="h-6 w-6 shrink-0 text-orange-500" aria-hidden="true" />
                     </div>
-                  )}
-                </div>
-                )}
-              </article>
-              </div>
-            );
-          })}
+                    {/* What is left to do, set apart below a line */}
+                    {hasActions && (
+                      <div className="grid grid-cols-2 gap-2.5 border-t border-zinc-800 bg-zinc-950/70 px-4 py-3 sm:px-5">
+                        {st.missing.length > 0 && (
+                          <Big tone="main" wide onClick={() => setDialog({ kind: "hour", row, state: st })} icon={<Camera />}>
+                            {t("Photo for hour {n}", { n: st.missing[0] })}
+                          </Big>
+                        )}
+                        {needsOut && (
+                          <Big tone="out" wide={!needsPay} disabled={busyId === row.id} onClick={() => setConfirmOut(row)} icon={<LogOut />}>
+                            {t("Mark Out")}
+                          </Big>
+                        )}
+                        {needsPay && (
+                          <Big tone="main" wide={!needsOut} onClick={() => setDialog({ kind: "paid", row, state: st })} icon={<Wallet />}>
+                            {t("Mark paid")}
+                          </Big>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </section>
+          ))}
           <PagerBar page={ok.page} pageSize={ok.pageSize} total={ok.total} onPageChange={setPage} itemLabel={t("records")} />
         </div>
       )}
@@ -303,6 +305,17 @@ function openOnKey(e: React.KeyboardEvent, open: () => void) {
     e.preventDefault();
     open();
   }
+}
+
+/** Finished vehicles under their day (the list comes newest first) */
+function groupByDay(rows: VehicleRow[]): { day: string; rows: VehicleRow[] }[] {
+  const out: { day: string; rows: VehicleRow[] }[] = [];
+  for (const r of rows) {
+    const last = out[out.length - 1];
+    if (last && last.day === r.src.entryDay) last.rows.push(r);
+    else out.push({ day: r.src.entryDay, rows: [r] });
+  }
+  return out;
 }
 
 /** "2026-11-29" → "Saturday, 29 Nov" */
