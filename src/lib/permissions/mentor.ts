@@ -26,7 +26,10 @@ export const MENTOR_NOTICE_MIN = 60;
 
 export type MentorOption = { id: string; name: string; designation: string | null };
 
-/** Final year of the course (unknown course / year → not final: the mentor step applies) */
+/** A student with no course set (or a course not in the list) is taken as a 4-year B.Tech */
+export const DEFAULT_COURSE_YEARS = 4;
+
+/** Final year of the course (unknown year → not final: the mentor step applies) */
 export function isFinalYear(year: number | null | undefined, courseYears: number | null | undefined): boolean {
   return typeof year === "number" && typeof courseYears === "number" && courseYears > 0 && year >= courseYears;
 }
@@ -41,7 +44,7 @@ export async function mentorStepFor(student: { id: string; course: string | null
       select: { faculty: { select: { id: true, designation: true, profile: { select: { name: true } } } } },
     }),
   ]);
-  const needed = !isFinalYear(student.year, course?.years ?? null);
+  const needed = !isFinalYear(student.year, course?.years ?? DEFAULT_COURSE_YEARS);
   const mentors = rows.map((r) => ({ id: r.faculty.id, name: r.faculty.profile.name, designation: r.faculty.designation }));
   return { needed, mentors };
 }
