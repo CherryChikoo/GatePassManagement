@@ -1,4 +1,5 @@
 "use client";
+import { Banner } from "@/components/ui/banner";
 import { actionErrorMessage } from "@/lib/deployment";
 
 import React, { useState, useEffect, useTransition } from "react";
@@ -562,36 +563,27 @@ export function UserManagementClient({
         <AccountSyncPanel />
 
         {success && (
-          <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300 animate-fade-in">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span className="min-w-0 flex-1">{success}</span>
-            <button type="button" onClick={() => setSuccess(null)} aria-label="Dismiss" className="shrink-0 rounded-full p-1 hover:bg-emerald-500/10">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+          <Banner tone="success" onClose={() => setSuccess(null)}>{success}</Banner>
         )}
         {pageError && (
-          <div role="alert" className="flex items-center gap-2.5 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400 animate-fade-in">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span className="min-w-0 flex-1">{pageError}</span>
-            <button type="button" onClick={() => setPageError(null)} aria-label="Dismiss" className="shrink-0 rounded-full p-1 hover:bg-red-500/10">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+          <Banner tone="error" onClose={() => setPageError(null)}>{pageError}</Banner>
         )}
 
         {list.error && (
-          <div role="alert" className="flex items-center gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-500">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span className="min-w-0 flex-1 font-medium">Could not load this list.</span>
-            <button
-              type="button"
-              onClick={() => void list.reload()}
-              className="inline-flex h-9 shrink-0 items-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-4 text-xs font-semibold text-white"
-            >
-              Try again
-            </button>
-          </div>
+          <Banner
+            tone="error"
+            action={
+              <button
+                type="button"
+                onClick={() => void list.reload()}
+                className="inline-flex h-9 shrink-0 items-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-4 text-xs font-semibold text-white"
+              >
+                Try again
+              </button>
+            }
+          >
+            Could not load this list.
+          </Banner>
         )}
 
         {/* Role tabs & search */}

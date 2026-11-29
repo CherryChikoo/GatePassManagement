@@ -1,4 +1,5 @@
 "use client";
+import { Banner } from "@/components/ui/banner";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { DateField } from "@/components/ui/date-field";
 import { ResetPasswordButton } from "@/components/users/reset-password-button";
@@ -304,15 +305,10 @@ export function UserDetailClient({
 
         {/* Success Alert */}
         {success && (
-          <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300 animate-scale-in">
-            <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
-            <span>{success}</span>
-          </div>
+          <Banner tone="success" onClose={() => setSuccess(null)}>{success}</Banner>
         )}
         {toggleError && (
-          <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400 animate-scale-in">
-            {toggleError}
-          </div>
+          <Banner tone="error" onClose={() => setToggleError(null)}>{toggleError}</Banner>
         )}
 
         {/* Profile header */}

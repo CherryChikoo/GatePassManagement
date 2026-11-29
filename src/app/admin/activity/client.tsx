@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui/banner";
 import { PassFullDetails, prefetchPassDetails } from "@/components/passes/pass-full-details";
 import { DateField } from "@/components/ui/date-field";
 import { LoadingPill } from "@/components/ui/loading-pill";
@@ -489,10 +490,9 @@ export function ActivityClient({ user }: Props) {
 
         {/* Main Content Area with Loading State */}
         {day.error && (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-            <span>{day.error}</span>
-            <Button variant="outline" size="sm" onClick={() => day.reload()}>Try again</Button>
-          </div>
+          <Banner tone="error" action={<Button variant="outline" size="sm" onClick={() => day.reload()}>Try again</Button>}>
+            {day.error}
+          </Banner>
         )}
         <LoadingPill active={loading} />
         <div className={`space-y-6 lg:space-y-8 transition-opacity duration-200 ${loading ? "opacity-50 pointer-events-none grayscale-[0.2]" : "opacity-100"}`}>
@@ -716,9 +716,7 @@ export function ActivityClient({ user }: Props) {
             {activeTab === "outsiders" && (
               <div className="space-y-4">
                 {actionError && !showAddModal && (
-                  <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
-                    {actionError}
-                  </div>
+                  <Banner tone="error" onClose={() => setActionError(null)}>{actionError}</Banner>
                 )}
                 <Card className="overflow-hidden">
                   {/* Toolbar */}

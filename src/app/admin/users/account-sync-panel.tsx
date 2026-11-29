@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui/banner";
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
 import { getAccountSyncStatus, fixAccountSync, removeLoginWithoutPortal } from "@/server/actions/admin";
@@ -82,15 +83,19 @@ export function AccountSyncPanel() {
 
   if (error && !report) {
     return (
-      <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300 flex flex-wrap items-center justify-between gap-2">
-        <span className="min-w-0">{error}</span>
-        <button
-          onClick={() => load()}
-          className="inline-flex h-9 items-center rounded-full px-3 text-xs font-medium text-red-400 hover:bg-red-500/10 transition-colors"
-        >
-          Retry
-        </button>
-      </div>
+      <Banner
+        tone="error"
+        action={
+          <button
+            onClick={() => load()}
+            className="inline-flex h-9 items-center rounded-full px-3 text-xs font-medium text-red-400 hover:bg-red-500/10 transition-colors"
+          >
+            Retry
+          </button>
+        }
+      >
+        {error}
+      </Banner>
     );
   }
 

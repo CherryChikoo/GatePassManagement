@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui/banner";
 import { useState, useEffect } from "react";
 
 import { Card, CardContent } from "@/components/ui/card";
@@ -88,12 +89,7 @@ export function GatesClient({ user, gates }: Props) {
     <>
       <div className="mx-auto max-w-7xl space-y-6 lg:space-y-8">
         {listError && (
-          <div role="alert" className="flex items-center gap-2.5 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-            <span className="min-w-0 flex-1">{listError}</span>
-            <button type="button" onClick={() => setListError(null)} className="shrink-0 px-2 text-xs font-semibold hover:underline">
-              OK
-            </button>
-          </div>
+          <Banner tone="error" onClose={() => setListError(null)}>{listError}</Banner>
         )}
         <div className="space-y-3">
           <BackButton href="/admin" label="Back to Dashboard" className="-ml-2" />

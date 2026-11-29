@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui/banner";
 import { useRef, useState, useEffect } from "react";
 import { SearchBox, ToolbarDate, useKeepPrevious, scrollListIntoView } from "@/components/ui/search-box";
 import { useDebounced } from "@/hooks/use-paged-list";
@@ -233,7 +234,7 @@ export function VehiclesView({ canPay }: { canPay: boolean }) {
       {(loadError && !kept.shown) || (kept.shown && "error" in kept.shown && !kept.stale) ? (
         <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-600">{t("Could not load. Please try again.")}</p>
       ) : null}
-      {error && <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-medium text-red-600">{registerMessage(t, error)}</p>}
+      {error && <Banner tone="error" onClose={() => setError(null)}>{registerMessage(t, error)}</Banner>}
 
       <div ref={listRef} className="relative scroll-mt-4 space-y-3" aria-busy={kept.stale}>
       {kept.stale && (
