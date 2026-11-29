@@ -163,6 +163,8 @@ export async function queryRegisterEntries(user: AuthUser, params: RegisterListP
 
 const RECORDER = {
   recordedByName: true, recordedByRole: true, recordedByEmployeeId: true, recordedAtGate: true, createdAt: true,
+  // Who saved it can be called (the history shows their phone number)
+  recordedBy: { select: { phone: true } },
 } as const;
 
 /** What a register list sends for each record */
@@ -180,7 +182,7 @@ function entrySelect(def: EntryRegister) {
   } satisfies Prisma.RegisterEntrySelect;
 }
 
-type Recorded = { recordedByName: string; recordedByRole: string; recordedByEmployeeId: string | null; recordedAtGate: string | null; createdAt: Date };
+type Recorded = { recordedByName: string; recordedByRole: string; recordedByEmployeeId: string | null; recordedAtGate: string | null; createdAt: Date; recordedBy?: { phone: string | null } | null };
 type ListRow = Recorded & {
   id: string;
   data: Prisma.JsonValue;
@@ -200,6 +202,7 @@ function toListEntry(def: EntryRegister, r: ListRow) {
     recordedByRole: r.recordedByRole,
     recordedByEmployeeId: r.recordedByEmployeeId,
     recordedAtGate: r.recordedAtGate,
+    recordedByPhone: r.recordedBy?.phone ?? null,
     original: r.data as RegisterData,
     visit: v
       ? { hostName: v.hostName, open: v.status !== "EXITED", met: v.status === "MET", locked: v.attempts >= MAX_CODE_TRIES, exitMethod: v.exitMethod, overrideReason: v.overrideReason, exitedByName: v.exitedByName }
@@ -215,6 +218,7 @@ function toListEntry(def: EntryRegister, r: ListRow) {
       recordedByRole: s.recordedByRole,
       recordedByEmployeeId: s.recordedByEmployeeId,
       recordedAtGate: s.recordedAtGate,
+      recordedByPhone: s.recordedBy?.phone ?? null,
     })),
   };
 }
