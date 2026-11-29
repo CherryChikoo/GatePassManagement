@@ -39,7 +39,7 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
 export function ToolbarDate({ value, onChange, max, allowAll }: { value: string; onChange: (v: string) => void; max: string; allowAll?: boolean }) {
   const t = useT();
   return (
-    <div className="relative flex items-center md:shrink-0">
+    <div className="relative flex w-full items-center md:w-fit md:shrink-0">
       <span className="icon-tile pointer-events-none absolute left-1.5 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full" aria-hidden="true">
         <CalendarDays className="h-4 w-4" />
       </span>
