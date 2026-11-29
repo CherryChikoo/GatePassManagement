@@ -55,25 +55,23 @@ function TripLine({ r, big }: { r: CoolieRowInfo; big: boolean }) {
     { i: r.inTime, o: r.outTime },
   ].filter((x) => x.i || x.o);
   if (parts.length === 0) return null;
+  // Each trip as one clear box: "In" over its time, a hairline, "Out" over its time
+  const cell = (label: string, time: string | null, tone: string) => (
+    <span className={cn("flex flex-col justify-center leading-none", big ? "px-3.5 py-2" : "px-3 py-1.5")}>
+      <span className={cn("font-semibold uppercase tracking-wide", tone, big ? "text-xs" : "text-[11px]")}>{label}</span>
+      <span className={cn("mt-1 font-bold tabular-nums", time ? "text-zinc-100" : "text-zinc-400", big ? "text-lg" : "text-[15px]")}>{time ? clock12(time) : "—"}</span>
+    </span>
+  );
   return (
-    <p className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums", big ? "text-base" : "text-[13px]")}>
+    <span className="flex flex-wrap items-center gap-2">
       {parts.map((p, k) => (
-        <span key={k} className="inline-flex items-center gap-1.5">
-          {k > 0 && <span className="text-zinc-300" aria-hidden="true">·</span>}
-          {p.i && (
-            <span className="rounded-md bg-sky-500/10 px-1.5 py-0.5 font-semibold text-sky-700">
-              {t("In")} {clock12(p.i)}
-            </span>
-          )}
-          {p.i && p.o && <span className="text-zinc-400" aria-hidden="true">→</span>}
-          {p.o && (
-            <span className="rounded-md bg-violet-500/10 px-1.5 py-0.5 font-semibold text-violet-700">
-              {t("Out")} {clock12(p.o)}
-            </span>
-          )}
+        <span key={k} className="inline-flex items-stretch overflow-hidden rounded-xl border border-zinc-800 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
+          {cell(t("In"), p.i, "text-sky-700")}
+          <span className="w-px bg-zinc-800" aria-hidden="true" />
+          {cell(t("Out"), p.o, "text-violet-700")}
         </span>
       ))}
-    </p>
+    </span>
   );
 }
 
