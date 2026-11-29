@@ -1,4 +1,5 @@
 "use client";
+import { Banner } from "@/components/ui/banner";
 import { DepartmentSelect } from "@/components/ui/department-select";
 import { actionErrorMessage } from "@/lib/deployment";
 
@@ -333,19 +334,20 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
 
         {/* Success alert */}
         {success && (
-          <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 flex items-center gap-3 text-emerald-300 text-sm animate-scale-in">
-            <CheckCircle2 className="h-5 w-5 flex-shrink-0" />
-            <span>{success}</span>
-          </div>
+          <Banner tone="success" onClose={() => setSuccess(null)}>{success}</Banner>
         )}
 
         {list.error && (
-          <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 flex items-center justify-between gap-3 text-red-300 text-sm">
-            <span>{list.error}</span>
-            <Button size="sm" variant="outline" onClick={() => void list.reload()}>
-              Try again
-            </Button>
-          </div>
+          <Banner
+            tone="error"
+            action={
+              <Button size="sm" variant="outline" onClick={() => void list.reload()}>
+                Try again
+              </Button>
+            }
+          >
+            {list.error}
+          </Banner>
         )}
 
         {/* Students list (dimmed while the next page loads) */}

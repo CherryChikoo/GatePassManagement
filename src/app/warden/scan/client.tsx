@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui/banner";
 import { scrollPageToTop } from "@/lib/ui/scroll-top";
 import { useCallback, useEffect, useState } from "react";
 import { QrScanner } from "@/components/scan/qr-scanner";
@@ -107,14 +108,10 @@ export function WardenScanClient({ autoStart = false }: { autoStart?: boolean })
       </div>
 
       {notice && (
-        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300 flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 shrink-0" /> {notice}
-        </div>
+        <Banner tone="success" onClose={() => setNotice(null)}>{notice}</Banner>
       )}
       {error && (
-        <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300 flex items-center gap-2">
-          <XCircle className="h-4 w-4 shrink-0" /> {error}
-        </div>
+        <Banner tone="error" onClose={() => setError(null)}>{error}</Banner>
       )}
 
       <div className="rounded-3xl border border-zinc-800/80 bg-zinc-900 shadow-card p-5 sm:p-6 space-y-5">

@@ -7,6 +7,7 @@
  * Students list; tap a row for the full details. Updates live when a visitor
  * arrives or leaves.
  */
+import { Banner } from "@/components/ui/banner";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, Clock, KeyRound, Loader2, Phone, ShieldAlert, UserRound } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -192,9 +193,7 @@ export function MyVisitorsClient() {
       </div>
 
       {error && (
-        <p role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-500">
-          {error}
-        </p>
+        <Banner tone="error" onClose={() => setError(null)}>{error}</Banner>
       )}
 
       <div className="flex flex-wrap items-center gap-3">

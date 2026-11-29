@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui/banner";
 import { callGate } from "@/lib/gate-call";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { useCallback, useEffect, useState } from "react";
@@ -281,8 +282,8 @@ export function RegisterManager({ base }: { base: string }) {
         </Button>
       </div>
 
-      {notice && <div role="status" className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">{notice}</div>}
-      {error && <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>}
+      {notice && <Banner tone="success" onClose={() => setNotice(null)}>{notice}</Banner>}
+      {error && <Banner tone="error" onClose={() => setError(null)}>{error}</Banner>}
 
       <div className="overflow-hidden rounded-3xl border border-zinc-800/80 bg-zinc-900 shadow-card">
         {rows === null ? (
