@@ -28,25 +28,25 @@ export const dt = {
   table: "w-full min-w-[640px] border-separate border-spacing-0 text-sm",
   /** Header band; the transparent bottom border leaves a small gap before the first row */
   /** Header band: a soft coral tint with coral-red labels (the portal accent) */
-  th: "bg-gradient-to-b from-[#fff6f3] to-[#ffefe9] bg-clip-padding border-b-[6px] border-b-transparent px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#b4412c] whitespace-nowrap first:rounded-l-2xl last:rounded-r-2xl text-left first:pl-5 last:pr-5",
+  th: "bg-gradient-to-b from-[#fff6f3] to-[#ffefe9] bg-clip-padding border-b-[6px] border-b-transparent px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#b4412c] whitespace-nowrap first:rounded-l-2xl last:rounded-r-2xl text-left first:pl-5 last:pr-5",
   thRight:
-    "bg-gradient-to-b from-[#fff6f3] to-[#ffefe9] bg-clip-padding border-b-[6px] border-b-transparent px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#b4412c] whitespace-nowrap first:rounded-l-2xl last:rounded-r-2xl text-right first:pl-5 last:pr-5",
+    "bg-gradient-to-b from-[#fff6f3] to-[#ffefe9] bg-clip-padding border-b-[6px] border-b-transparent px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#b4412c] whitespace-nowrap first:rounded-l-2xl last:rounded-r-2xl text-right first:pl-5 last:pr-5",
   tr: "group transition-colors",
   trClickable: "group cursor-pointer transition-colors",
   /** Cells carry the row hover (rounded ends) and the hairline between rows */
   /** White rows, hairline between them, a faint coral wash on hover */
-  td: "px-4 py-4 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-zinc-300",
+  td: "px-4 py-3 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-zinc-300",
   tdMuted:
-    "px-4 py-4 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-zinc-300 text-sm font-medium",
+    "px-4 py-3 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-zinc-300 text-[13px]",
   tdActions:
-    "px-4 py-4 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-right whitespace-nowrap",
+    "px-4 py-3 align-middle border-b border-zinc-800/80 group-last:border-b-0 transition-colors group-hover:bg-[#fff8f6] first:rounded-l-2xl last:rounded-r-2xl first:pl-5 last:pr-5 text-right whitespace-nowrap",
   /** Small neutral chip, e.g. roll number / employee ID / department code */
   /** Roll number / employee ID: coral, bold, easy to spot */
-  chip: "inline-flex items-center rounded-lg border border-orange-500/25 bg-orange-500/[0.07] px-2.5 py-1 font-mono text-[13px] font-semibold tracking-wide text-[#b4412c]",
+  chip: "inline-flex items-center rounded-md border border-orange-500/25 bg-orange-500/[0.07] px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wide text-[#b4412c]",
   /** Mobile stacked rows (same data, below the table breakpoint) */
   // Lines between rows; on Security each row is its own card on a grey tray (.dt-cards in globals.css)
   mobileList: "dt-cards divide-y divide-zinc-800/70",
-  mobileRow: "flex items-start gap-3 px-4 py-4 hover:bg-[#fff8f6] transition-colors",
+  mobileRow: "flex items-start gap-3 px-4 py-3 hover:bg-[#fff8f6] transition-colors",
 };
 
 /** Avatar initials + name + optional chip + secondary line. */
@@ -71,15 +71,15 @@ export function PersonCell({
       .join("") || "?";
   return (
     <div className={cn("flex items-center gap-3 min-w-0", className)}>
-      <span className="icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[13px] font-semibold tracking-wide">
+      <span className="icon-tile flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-semibold tracking-wide">
         {initials}
       </span>
       <div className="min-w-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="truncate text-[15px] font-semibold text-zinc-100">{name}</span>
+          <span className="truncate text-sm font-semibold text-zinc-100">{name}</span>
           {chip}
         </div>
-        {sub && <div className="mt-0.5 truncate text-sm font-medium text-zinc-400">{sub}</div>}
+        {sub && <div className="mt-0.5 truncate text-xs font-medium text-zinc-400">{sub}</div>}
       </div>
     </div>
   );
@@ -126,7 +126,7 @@ export function IconAction({
   className?: string;
 }) {
   const cls = cn(
-    "inline-flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-800 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-colors [&>svg]:h-[18px] [&>svg]:w-[18px]",
+    "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-colors [&>svg]:h-4 [&>svg]:w-4",
     TONES[tone],
     active && "border-orange-500/40 bg-orange-500/[0.06] text-orange-600",
     disabled && "pointer-events-none opacity-40",
