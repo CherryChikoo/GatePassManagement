@@ -125,7 +125,7 @@ export function SupervisorVehiclesView() {
             return (
               <article key={row.id} className="overflow-hidden rounded-3xl border border-zinc-800 bg-white shadow-card">
                 {/* Which vehicle (tap: the full record) */}
-                <button type="button" onClick={() => setOpenRecord(row)} className="flex w-full items-center gap-3 p-4 text-left sm:p-5">
+                <div role="button" tabIndex={0} onClick={() => setOpenRecord(row)} onKeyDown={(e) => openOnKey(e, () => setOpenRecord(row))} className="flex w-full cursor-pointer items-center gap-3 p-4 text-left sm:p-5">
                   <VehicleThumb photo={row.photo} small />
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-xl font-semibold leading-snug text-zinc-100">{name(row)}</span>
@@ -135,7 +135,7 @@ export function SupervisorVehiclesView() {
                     </span>
                   </span>
                   <ChevronRight className="h-6 w-6 shrink-0 text-orange-500" aria-hidden="true" />
-                </button>
+                </div>
 
                 <div className="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
                   {/* The clock */}
@@ -204,7 +204,7 @@ export function SupervisorVehiclesView() {
             if (!st) return null;
             return (
               <article key={row.id} className="overflow-hidden rounded-3xl border border-zinc-800 bg-white shadow-card">
-                <button type="button" onClick={() => setOpenRecord(row)} className="flex w-full items-center gap-3 p-4 text-left sm:p-5">
+                <div role="button" tabIndex={0} onClick={() => setOpenRecord(row)} onKeyDown={(e) => openOnKey(e, () => setOpenRecord(row))} className="flex w-full cursor-pointer items-center gap-3 p-4 text-left sm:p-5">
                   <VehicleThumb photo={row.photo} small />
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-xl font-semibold leading-snug text-zinc-100">{name(row)}</span>
@@ -214,7 +214,7 @@ export function SupervisorVehiclesView() {
                     </span>
                   </span>
                   <ChevronRight className="h-6 w-6 shrink-0 text-orange-500" aria-hidden="true" />
-                </button>
+                </div>
                 <div className="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
                   {/* Worked time, big */}
                   <div className="rounded-2xl bg-zinc-950 px-4 py-3">
@@ -279,6 +279,14 @@ export function SupervisorVehiclesView() {
       )}
     </div>
   );
+}
+
+/** Enter / Space on a tappable card header (it is not a <button>: the vehicle photo inside is one) */
+function openOnKey(e: React.KeyboardEvent, open: () => void) {
+  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    open();
+  }
 }
 
 /** "2026-11-29" → "29 Nov" */
