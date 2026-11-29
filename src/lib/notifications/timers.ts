@@ -3,6 +3,7 @@
  * Every alert has a dedupe key, so running twice (or every 5 minutes) never
  * sends the same one again. All days and times are IST. Server only.
  */
+import { isMentorUnavailable } from "@/lib/permissions/mentor";
 import { prisma } from "@/lib/db/prisma";
 import { getDepartmentVariants } from "@/lib/constants";
 import { istDateString, istDateTime, istDayRange } from "@/lib/time/ist";
@@ -226,7 +227,8 @@ async function approverReminders(now: Date): Promise<NoteInput[]> {
       approverType: true,
       approverId: true,
       mentorStatus: true,
-      mentor: { select: { profile: { select: personSel } } },
+      mentorId: true,
+      mentor: { select: { profile: { select: { ...personSel, active: true } } } },
       faculty: { select: { department: true, profile: { select: { id: true } } } },
       student: { select: { department: true } },
     },
@@ -268,7 +270,7 @@ async function approverReminders(now: Date): Promise<NoteInput[]> {
   for (const r of pending) {
     const people = new Map<string, Person>();
     // With the mentor first: only the mentor is reminded, not the HOD
-    if (r.mentorStatus === "WAITING" && r.mentor) {
+    if (r.mentorStatus === "WAITING" && r.mentor && !isMentorUnavailable({ mentorId: r.mentorId, mentor: r.mentor })) {
       const c = counts.get(r.mentor.profile.id) ?? { p: r.mentor.profile, n: 0 };
       c.n++;
       counts.set(r.mentor.profile.id, c);

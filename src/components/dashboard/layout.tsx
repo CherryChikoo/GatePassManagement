@@ -220,7 +220,7 @@ export function DashboardLayout({
   const hodWaiting = useAppStore((s) => {
     if (role !== "FACULTY_ADMIN") return 0;
     const st = s.data?.dashboard?.stats;
-    return Math.max(0, (Number(st?.facultyPending) || 0) + (Number(st?.studentPending) || 0) - (Number(st?.waitingMentor) || 0));
+    return Math.max(0, (Number(st?.facultyPending) || 0) + (Number(st?.studentPending) || 0));
   });
   let navItems: NavItem[] = [];
   if (role === "ADMIN") navItems = adminNavItems;

@@ -44,7 +44,7 @@ function restoreRequests(snap: { allRequests: any; requests: any }) {
 }
 
 /** A student pass still with the mentor: the HOD cannot decide yet */
-const isWaitingMentor = (r: any) => !r.facultyId && r.status === "PENDING" && r.mentorStatus === "WAITING";
+const isWaitingMentor = (r: any) => !r.facultyId && r.status === "PENDING" && r.mentorStatus === "WAITING" && !r.mentorUnavailable;
 
 export function FacultyAdminRequestsClient() {
   const isReady = useStoreReady();
@@ -720,10 +720,22 @@ export function FacultyAdminRequestsClient() {
 
                         {!isFacultyPass && req.mentorStatus && (
                           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            {req.mentorStatus === "WAITING" && (
+                            {req.mentorStatus === "WAITING" && !req.mentorUnavailable && (
                               <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-bold text-zinc-300">
                                 <Hourglass className="h-3.5 w-3.5" aria-hidden="true" />
                                 Waiting for mentor — {mentorName}
+                              </span>
+                            )}
+                            {req.mentorStatus === "WAITING" && req.mentorUnavailable && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-bold text-amber-400">
+                                <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                                Mentor unavailable — you can decide
+                              </span>
+                            )}
+                            {req.mentorStatus === "REJECTED" && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-bold text-red-400">
+                                <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                                Rejected by mentor — {mentorName}
                               </span>
                             )}
                             {req.mentorStatus === "APPROVED" && (

@@ -28,6 +28,7 @@ import { after } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { getDepartmentVariants } from "@/lib/constants";
 import { LIVE_CHANNEL, LIVE_EVENT, personalTopic } from "./topics";
+import { isMentorUnavailable } from "@/lib/permissions/mentor";
 import { passLinkFor, requestsLinkFor, saveNotifications, settleNotifications, type NoteInput } from "@/lib/notifications/send";
 
 type Message = { topic: string; topics: string[] };
@@ -177,12 +178,12 @@ export function notifyApprovers(...permissionIds: string[]) {
           approverType: true,
           approverId: true,
           mentorStatus: true,
-          mentor: { select: { profile: { select: profileSel } } },
+          mentorId: true,
+          mentor: { select: { profile: { select: { ...profileSel, active: true } } } },
           faculty: { select: { department: true, profile: { select: { id: true, name: true } } } },
           student: { select: { department: true, studentRoll: true, profile: { select: { name: true } } } },
           type: true,
           expectedExit: true,
-          approval: { select: { reason: true } },
         },
       });
 
@@ -224,7 +225,8 @@ export function notifyApprovers(...permissionIds: string[]) {
         for (const [u, p] of people) if (p.profileId === own) people.delete(u);
 
         const mentor = r.mentor?.profile ?? null;
-        const waiting = r.status === "PENDING" && r.mentorStatus === "WAITING" && !!mentor;
+        // A mentor who cannot act (login off, wrong role) does not hold the pass: it goes to the HOD
+        const waiting = r.status === "PENDING" && r.mentorStatus === "WAITING" && !!mentor && !isMentorUnavailable({ mentorId: r.mentorId, mentor: { profile: { active: mentor.active, role: mentor.role } } });
         if (waiting && mentor) {
           // With the mentor first: only they hear about it (the HOD is told once the mentor approves)
           for (const u of [...people.keys()]) people.delete(u);
@@ -238,7 +240,7 @@ export function notifyApprovers(...permissionIds: string[]) {
             level: "IMPORTANT",
             title: "New pass request — needs your approval",
             body: r.purpose ? `${who} · ${r.purpose}` : who,
-            link: "/faculty/requests",
+            link: requestsLinkFor(mentor.role),
             dedupeKey: `mreq:${r.id}`,
           });
           continue;
@@ -266,26 +268,6 @@ export function notifyApprovers(...permissionIds: string[]) {
           }
         } else {
           settled.push(key);
-          // A student coming in (no approval needed): the HOD is told who is coming and when
-          if (r.type === "ENTRY" && r.status === "APPROVED" && r.approval?.reason?.startsWith("Coming in")) {
-            const name = r.student?.profile.name ?? "A student";
-            const who = r.student?.studentRoll ? `${name} (${r.student.studentRoll})` : name;
-            const at = r.expectedExit
-              ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).format(r.expectedExit)
-              : "";
-            for (const p of people.values()) {
-              notes.push({
-                profileId: p.profileId,
-                userId: p.userId,
-                kind: "request",
-                level: "IMPORTANT",
-                title: "Student coming in",
-                body: [who, r.purpose, at].filter(Boolean).join(" · "),
-                link: requestsLinkFor(p.role),
-                dedupeKey: `in:${r.id}`,
-              });
-            }
-          }
         }
       }
       await sendMessages([...pings].map((u) => ({ topic: personalTopic(u), topics: ["requests"] })));

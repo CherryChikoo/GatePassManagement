@@ -11,7 +11,7 @@ import { getAdminMonitorCounts } from "@/lib/dashboard/admin-monitor";
 import { canScanReturn, OPEN_TRIP_WHERE } from "@/lib/passes/return-scan";
 import { closeAllSupersededTrips } from "@/lib/passes/close-trips";
 import { passSig } from "@/lib/passes/pass-sig";
-import { mentorStepFor } from "@/lib/permissions/mentor";
+import { isMentorUnavailable, MENTOR_UNAVAILABLE_WHERE, mentorStepFor } from "@/lib/permissions/mentor";
 import { SUPERVISOR_REQUEST_SELECT, supervisorRequestsScope } from "@/lib/passes/supervisor-requests";
 
 /**
@@ -133,7 +133,7 @@ async function preloadFacultyAdmin(profileId: string, light = false) {
     studentPending,
     waitingMentor,
     mentorPendingCount,
-    allRequests,
+    allRequestRows,
     departmentFaculty,
     wardens,
   ] = await Promise.all([
@@ -170,11 +170,11 @@ async function preloadFacultyAdmin(profileId: string, light = false) {
     }),
     // Student passes the HOD can decide now (not the ones still with the mentor)
     prisma.permission.count({
-      where: { ...hodScope, AND: [...hodScope.AND, { OR: [{ mentorStatus: null }, { mentorStatus: { not: "WAITING" } }] }], status: "PENDING", studentId: { not: null } },
+      where: { ...hodScope, AND: [...hodScope.AND, { OR: [{ mentorStatus: null }, { mentorStatus: { not: "WAITING" } }, { AND: [{ mentorStatus: "WAITING" }, MENTOR_UNAVAILABLE_WHERE] }] }], status: "PENDING", studentId: { not: null } },
     }),
     // Still with the mentor (the HOD sees them, cannot decide yet)
     prisma.permission.count({
-      where: { ...hodScope, status: "PENDING", mentorStatus: "WAITING" },
+      where: { ...hodScope, status: "PENDING", mentorStatus: "WAITING", NOT: MENTOR_UNAVAILABLE_WHERE },
     }),
     // Waiting for this HOD as a mentor (nav badge; uses the mentor_id + status index)
     prisma.permission.count({
@@ -221,7 +221,7 @@ async function preloadFacultyAdmin(profileId: string, light = false) {
         },
         qr: { select: { usedForExit: true, usedForEntry: true, expiresAt: true } },
         // Mentor step (PassMentorFields): the mentor's name; the other fields are columns
-        mentor: { select: { profile: { select: { name: true } } } },
+        mentor: { select: { profile: { select: { name: true, active: true, role: true } } } },
       },
     }),
     // Department students are not sent here: the Students screen loads one page
@@ -252,6 +252,12 @@ async function preloadFacultyAdmin(profileId: string, light = false) {
     }),
   ]);
 
+  // Still with a mentor who cannot act: the HOD may decide (mentorUnavailable); the mentor's login details stay on the server
+  const allRequests = allRequestRows.map(({ mentor, ...r }) => ({
+    ...r,
+    mentor: mentor ? { profile: { name: mentor.profile.name } } : null,
+    mentorUnavailable: r.mentorStatus === "WAITING" && isMentorUnavailable({ mentorId: r.mentorId, mentor }),
+  }));
   const recentActivity = allRequests.slice(0, 10);
 
   return {

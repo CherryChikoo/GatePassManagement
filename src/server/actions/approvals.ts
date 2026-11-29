@@ -10,7 +10,7 @@ import { revalidatePath } from "next/cache";
 import { getDepartmentVariants } from "@/lib/constants";
 import { APPROVAL_EXPIRY_MINUTES, batchApprovalSchema } from "@/lib/validation/schemas";
 import { istDayRange, istStartOfDay } from "@/lib/time/ist";
-import { hodCanDecide } from "@/lib/permissions/mentor";
+import { hodCanDecide, isMentorUnavailable, MENTOR_AVAILABILITY_SELECT, MENTOR_UNAVAILABLE_WHERE } from "@/lib/permissions/mentor";
 import type { MentorRequestItem, MentorRequestsPage } from "@/lib/permissions/mentor-types";
 
 // No in-memory copies of these lists: several server instances run at once,
@@ -124,17 +124,22 @@ export async function handleApproval(
       facultyId: true,
       exitDate: true,
       expectedExit: true,
+      type: true,
+      passKind: true,
       approvalMode: true,
       hodApprovedAt: true,
       deanApprovedAt: true,
       mentorStatus: true,
+      ...MENTOR_AVAILABILITY_SELECT,
     },
   });
 
   if (!permission) {
     return { error: "Permission request not found or already processed" };
   }
-  if (!hodCanDecide(permission)) return { error: MENTOR_WAITING_ERROR };
+  if (!hodCanDecide({ mentorStatus: permission.mentorStatus, mentorUnavailable: isMentorUnavailable(permission) })) {
+    return { error: MENTOR_WAITING_ERROR };
+  }
 
   const approvalRecord = {
     approverType: user.role as ApproverType,
@@ -175,13 +180,18 @@ export async function handleApproval(
   // 5:00–5:15 pm). Never past the end of the exit day. (exitQrExpiresAt)
   const now = new Date();
   const exitDay = istDayRange(permission.exitDate);
-  const expiresAt = exitQrExpiresAt({
-    exitDayStart: exitDay.start,
-    exitDayEnd: exitDay.end,
-    expectedExit: permission.expectedExit,
-    chosenMinutes: clampExpiryMinutes(expiryMinutes ?? APPROVAL_EXPIRY_MINUTES.DEFAULT),
-    now,
-  });
+  // Coming in and the hostel pass are scanned when the student arrives, at a time nobody can
+  // plan to the minute (the mentor step also delays approval): valid until the end of the day.
+  const expiresAt =
+    permission.type === "ENTRY" || permission.passKind === "HOSTEL"
+      ? exitDay.end
+      : exitQrExpiresAt({
+          exitDayStart: exitDay.start,
+          exitDayEnd: exitDay.end,
+          expectedExit: permission.expectedExit,
+          chosenMinutes: clampExpiryMinutes(expiryMinutes ?? APPROVAL_EXPIRY_MINUTES.DEFAULT),
+          now,
+        });
 
   const qrTargetId = permission.studentId || permission.facultyId;
   if (!qrTargetId) return { error: "No student or faculty attached to permission" };
@@ -266,7 +276,14 @@ const ALREADY_APPROVED_BY_YOU = "ALREADY_APPROVED_BY_YOU";
 
 const MENTOR_WAITING_ERROR = "Waiting for the mentor's approval";
 /** Writes that decide a pass only match when no mentor step is open (null does not match `not`) */
-const MENTOR_DONE = { OR: [{ mentorStatus: null }, { mentorStatus: { not: "WAITING" } }] } satisfies Prisma.PermissionWhereInput;
+const MENTOR_DONE = {
+  OR: [
+    { mentorStatus: null },
+    { mentorStatus: { not: "WAITING" } },
+    // Still with a mentor who cannot act: the HOD may decide (same rule as isMentorUnavailable)
+    { AND: [{ mentorStatus: "WAITING" }, MENTOR_UNAVAILABLE_WHERE] },
+  ],
+} satisfies Prisma.PermissionWhereInput;
 
 const ALREADY_PROCESSED = "ALREADY_PROCESSED";
 
@@ -692,7 +709,7 @@ export async function handleMentorDecision(
       } else {
         const done = await tx.permission.updateMany({
           where,
-          data: { status: "REJECTED", rejectedAt: now, rejectionReason: reason },
+          data: { status: "REJECTED", mentorStatus: "REJECTED", rejectedAt: now, rejectionReason: reason },
         });
         if (done.count !== 1) throw new Error(ALREADY_PROCESSED);
         const rec = { approverType: "FACULTY" as ApproverType, facultyId: me.id, approved: false, reason };
@@ -737,8 +754,8 @@ export async function getMentorRequests(tab: "PENDING" | "DONE", page: number): 
   const doneWhere: Prisma.PermissionWhereInput = {
     mentorId: me.id,
     createdAt: { gte: new Date(Date.now() - MENTOR_DONE_DAYS * 24 * 60 * 60 * 1000) },
-    // Approved by me, or rejected by me (a mentor's rejection leaves the step "WAITING")
-    OR: [{ mentorStatus: "APPROVED" }, { mentorStatus: "WAITING", status: "REJECTED" }],
+    // Approved by me, or rejected by me
+    OR: [{ mentorStatus: "APPROVED" }, { mentorStatus: "REJECTED" }],
   };
   const where = isDone ? doneWhere : waitingWhere;
 

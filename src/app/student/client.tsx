@@ -258,8 +258,9 @@ function RejectedView({ permission, onDone }: { permission: any; onDone: () => v
           Request rejected: {passDirection(permission)}
         </h1>
         <p className="mt-2 text-sm text-zinc-500 leading-relaxed">
-          Your request was rejected by your {approverRole}
-          {permission.approverName ? ` (${permission.approverName})` : ""}.
+          {permission.mentorStatus === "REJECTED"
+            ? `Your request was rejected by your mentor${permission.mentorName ? ` (${permission.mentorName})` : ""}.`
+            : `Your request was rejected by your ${approverRole}${permission.approverName ? ` (${permission.approverName})` : ""}.`}
         </p>
       </div>
 

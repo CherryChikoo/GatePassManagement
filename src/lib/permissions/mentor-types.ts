@@ -49,5 +49,7 @@ export type PassMentorFields = {
   mentorApprovedAt: string | Date | null;
   parentsInformedAt: string | Date | null;
   shortNotice: boolean;
-  mentor: { profile: { name: string } } | null;
+  mentor: { profile: { name: string; active?: boolean; role?: string } } | null;
+  /** Still with a mentor who cannot act (no mentor / login off): the HOD may decide */
+  mentorUnavailable?: boolean;
 };

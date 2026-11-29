@@ -219,7 +219,7 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
 
       {/* Approval */}
       <Section title={t("Approval")} icon={<BadgeCheck />}>
-        {p.mentor && (p.mentor.status === "APPROVED" || p.mentor.status === "NO_MENTOR" || p.status === "PENDING") && (
+        {p.mentor && (p.mentor.status === "APPROVED" || p.mentor.status === "REJECTED" || p.mentor.status === "NO_MENTOR" || p.status === "PENDING") && (
           <p className={`mb-2 flex items-start gap-2.5 text-sm ${p.mentor.status === "APPROVED" ? "text-zinc-200" : "text-zinc-400"}`}>
             {p.mentor.status === "APPROVED" ? (
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
@@ -229,6 +229,8 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
             <span>
               {p.mentor.status === "APPROVED"
                 ? `${t("Mentor approved")}${p.mentor.name ? ` — ${p.mentor.name}` : ""}`
+                : p.mentor.status === "REJECTED"
+                ? `${t("Rejected by the mentor")}${p.mentor.name ? ` — ${p.mentor.name}` : ""}`
                 : p.mentor.status === "WAITING"
                 ? `${t("Waiting for the mentor")}${p.mentor.name ? ` — ${p.mentor.name}` : ""}`
                 : t("No mentor assigned")}

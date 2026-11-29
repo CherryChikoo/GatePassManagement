@@ -73,7 +73,7 @@ export async function verifyHostelPass(input: string) {
   if (pass.status !== "APPROVED") {
     const reasons: Record<string, string> = {
       PENDING: pass.mentorStatus === "WAITING" ? "This pass is still waiting for the student's mentor." : "This pass is still waiting for the HOD's approval.",
-      REJECTED: "This pass was rejected by the HOD.",
+      REJECTED: pass.mentorStatus === "REJECTED" ? "This pass was rejected by the student's mentor." : "This pass was rejected by the HOD.",
       CANCELLED: "This pass was cancelled.",
       EXPIRED: "This pass has expired.",
     };
