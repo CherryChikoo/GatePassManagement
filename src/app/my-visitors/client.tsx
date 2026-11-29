@@ -17,7 +17,8 @@ import { useOwnLive } from "@/lib/realtime/live";
 import { markVisitMet, type MyVisit, type MyVisitsPage } from "@/server/actions/visits";
 import { callGate } from "@/lib/gate-call";
 import { useGateData } from "@/lib/gate-cache";
-import { DateField } from "@/components/ui/date-field";
+import { ToolbarDate } from "@/components/ui/search-box";
+import { ViewingDay } from "@/components/ui/viewing-day";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { istDateString } from "@/lib/time/ist";
 
@@ -197,35 +198,25 @@ export function MyVisitorsClient() {
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            setDate(istDateString());
-            setPage(1);
-          }}
-          aria-pressed={date === istDateString()}
-          className={cn(
-            "inline-flex h-11 items-center rounded-full border px-5 text-sm font-medium transition-colors",
-            date === istDateString()
-              ? "border-orange-500/30 bg-orange-500/10 text-orange-500"
-              : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-950"
-          )}
-        >
-          Today
-        </button>
-        <DateField
-          aria-label="Date"
+        <ToolbarDate
           value={date}
           max={istDateString()}
-          onChange={(e) => {
-            if (!e.target.value) return;
-            setDate(e.target.value);
+          allowAll
+          onChange={(v) => {
+            setDate(v);
             setPage(1);
           }}
-          className="w-auto"
         />
-        {loading && <Loader2 className="h-4 w-4 animate-spin text-zinc-500" aria-label="Loading" />}
+        {loading && <Loader2 className="h-4 w-4 animate-spin text-orange-500" aria-label="Loading" />}
       </div>
+      <ViewingDay
+        date={date}
+        today={istDateString()}
+        onToday={() => {
+          setDate(istDateString());
+          setPage(1);
+        }}
+      />
 
       <Card className={cn("transition-opacity", loading && "opacity-60")}>
         <CardContent className="p-0">
@@ -235,7 +226,7 @@ export function MyVisitorsClient() {
               <button
                 type="button"
                 onClick={() => void list.reload()}
-                className="h-10 rounded-full border border-zinc-800 bg-zinc-900 px-4 text-sm font-medium text-zinc-200 hover:border-zinc-700"
+                className="h-11 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] hover:brightness-105"
               >
                 Try again
               </button>
@@ -244,6 +235,8 @@ export function MyVisitorsClient() {
             <p className="px-4 py-12 text-center text-sm text-zinc-500">
               {list.loading
                 ? "Loading your visitors…"
+                : !date
+                ? "No visitors yet."
                 : date === istDateString()
                 ? "No visitors have come to meet you today."
                 : "No visitors came to meet you on this day."}
@@ -266,7 +259,7 @@ export function MyVisitorsClient() {
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-zinc-100">{v.visitorName}</span>
                           <span className="block truncate text-xs text-zinc-500">
-                            {[v.purpose, `Arrived ${formatTime(v.arrivedAt)}`].filter(Boolean).join(" · ")}
+                            {[v.purpose, `Arrived ${date ? formatTime(v.arrivedAt) : formatDateTime(v.arrivedAt)}`].filter(Boolean).join(" · ")}
                           </span>
                           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <StatusChip v={v} />
@@ -325,7 +318,7 @@ export function MyVisitorsClient() {
                               </span>
                             </td>
                             <td className={cn(dt.td, "max-w-[220px] truncate")}>{v.purpose || <span className="text-zinc-600">—</span>}</td>
-                            <td className={cn(dt.tdMuted, "whitespace-nowrap tabular-nums")}>{formatTime(v.arrivedAt)}</td>
+                            <td className={cn(dt.tdMuted, "whitespace-nowrap tabular-nums")}>{date ? formatTime(v.arrivedAt) : formatDateTime(v.arrivedAt)}</td>
                             <td className={dt.td}>
                               <StatusChip v={v} />
                             </td>

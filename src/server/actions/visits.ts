@@ -95,9 +95,13 @@ export async function listMyVisits(params?: { view?: "here" | "day"; date?: stri
   const page = Math.max(1, Math.floor(Number(params?.page) || 1));
   const day = istDayRangeFromParam(parseDateParam(params?.date) ?? istDateString());
   const mine = { hostProfileId: user.profileId };
+  // "All dates": the day view with an empty date
+  const allDates = view === "day" && params?.date === "";
   const where =
     view === "here"
       ? { ...mine, status: { not: "EXITED" } }
+      : allDates
+      ? mine
       : { ...mine, createdAt: { gte: day.start, lt: day.end } };
 
   const [rows, total, hereCount] = await Promise.all([
