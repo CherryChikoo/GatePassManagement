@@ -66,9 +66,9 @@ function TripLine({ r, big }: { r: CoolieRowInfo; big: boolean }) {
     <span className="flex flex-wrap items-center gap-2">
       {parts.map((p, k) => (
         <span key={k} className="inline-flex items-stretch overflow-hidden rounded-xl border border-zinc-800 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
-          {cell(t("In"), p.i, "text-sky-700")}
+          {cell(t("In"), p.i, "text-orange-600")}
           <span className="w-px bg-zinc-800" aria-hidden="true" />
-          {cell(t("Out"), p.o, "text-violet-700")}
+          {cell(t("Out"), p.o, "text-slate-500")}
         </span>
       ))}
     </span>
@@ -79,7 +79,7 @@ export function StatusPill({ r, big = false }: { r: Pick<CoolieRowInfo, "outTime
   const t = useT();
   const size = big ? "px-3 py-1.5 text-base" : "px-2.5 py-1 text-[13px]";
   if (r.final) return <span className={cn("inline-flex items-center rounded-full bg-zinc-800 font-semibold text-white", size)}>{t("Left for the day")}</span>;
-  if (r.outTime) return <span className={cn("inline-flex items-center gap-1.5 rounded-full bg-violet-500/10 font-semibold text-violet-700", size)}>{t("Out")}</span>;
+  if (r.outTime) return <span className={cn("inline-flex items-center gap-1.5 rounded-full bg-slate-500/10 font-semibold text-slate-700", size)}>{t("Out")}</span>;
   return (
     <span className={cn("inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 font-semibold text-amber-800", size)}>
       <span className="relative flex h-1.5 w-1.5">
@@ -181,7 +181,7 @@ export function CoolieRowCard({
         {hasActions && (
           <div className="flex flex-wrap items-center gap-2">
             {open && actions.out && (
-              <button type="button" onClick={(e) => { e.stopPropagation(); actions.out!.onClick(); }} className={cn(btn, "border border-violet-500/30 bg-white text-violet-700 hover:bg-violet-500/10")}>
+              <button type="button" onClick={(e) => { e.stopPropagation(); actions.out!.onClick(); }} className={cn(btn, "border border-slate-400/50 bg-white text-slate-700 hover:bg-slate-500/10")}>
                 <LogOut className={icon} aria-hidden="true" /> {t("Mark Out")}
               </button>
             )}
