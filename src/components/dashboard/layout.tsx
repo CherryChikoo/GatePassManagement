@@ -752,10 +752,10 @@ export const wardenNavItems: NavItem[] = [
 
 /**
  * Sections that still load their own (larger) data on the server: not pre-loaded.
- * The other Activity pages and My Visitors open at once and load in the browser,
- * so they are pre-loaded like the rest.
+ * Passes (and the old Activity paths, which redirect to it) and My Visitors open at
+ * once and load in the browser, so they are pre-loaded like the rest.
  */
-const HEAVY_PAGE = /^\/(faculty|warden)\/activity(\/|$)|\/settings(\/|$)/;
+const HEAVY_PAGE = /\/settings(\/|$)/;
 
 export const securityNavItems: NavItem[] = [
   // Home is the registers list; on phones "Scan QR" is the raised centre button

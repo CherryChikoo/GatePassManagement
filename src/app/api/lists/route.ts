@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { decodeGateArgs } from "@/lib/gate-wire";
 import { getAuthUser } from "@/lib/auth/helpers";
-import { getMentorRequests, getWardenRequests } from "@/server/actions/approvals";
 import { getMyFacultyPasses } from "@/server/actions/faculty-permissions";
 import { getPassesFeed } from "@/server/actions/passes-feed";
 
@@ -20,10 +19,6 @@ import { getPassesFeed } from "@/server/actions/passes-feed";
 export const dynamic = "force-dynamic";
 
 const LIST_FUNCTIONS = {
-  // Warden → Student Requests (one page at a time, tab counts from the server)
-  getWardenRequests,
-  // Faculty / HOD → Requests: passes waiting for (or decided by) me as a mentor
-  getMentorRequests,
   // Faculty → My passes: my own passes, every day, paged
   getMyFacultyPasses,
   // Every approver / viewer: the "Passes" screen (to decide + history + gate scans)

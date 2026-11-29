@@ -17,6 +17,7 @@ import { callList } from "@/lib/gate-call";
 import { useDebounced, usePagedList } from "@/hooks/use-paged-list";
 import { batchApproval, handleApproval, handleMentorDecision } from "@/server/actions/approvals";
 import { useAppStore } from "@/stores/app-store";
+import { istDateString } from "@/lib/time/ist";
 
 /**
  * "Passes": ONE screen per login, in place of the separate Requests and Activity
@@ -48,8 +49,17 @@ const BATCH_ROLES = ["FACULTY_ADMIN", "DEAN", "WARDEN"];
 /** A student pass still with the mentor: the HOD cannot decide yet */
 const isWaitingMentor = (r: any) => !r.facultyId && r.status === "PENDING" && r.mentorStatus === "WAITING" && !r.mentorUnavailable && !r.mine;
 
-export function PassesSection({ role, today, initialView, initialDate }: { role: string; today: string; initialView?: string; initialDate?: string }) {
+export function PassesSection({ role, today: todayAtLoad, initialView, initialDate }: { role: string; today: string; initialView?: string; initialDate?: string }) {
   const t = useT();
+  // A screen left open past midnight: the day is checked again when the tab comes back
+  const [today, setToday] = useState(todayAtLoad);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") setToday(istDateString());
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
   const viewOnly = VIEW_ONLY.includes(role);
   const showWho = SEES_BOTH.includes(role);
   const canBatch = BATCH_ROLES.includes(role);
@@ -94,7 +104,7 @@ export function PassesSection({ role, today, initialView, initialDate }: { role:
   }, [view, date, today]);
 
   const params = { view, who, type, result: view === "HISTORY" ? result : "ALL", date: view === "HISTORY" ? date : "", q, page };
-  const list = usePagedList<Feed>("passes", params, () => callList("getPassesFeed", [params], 20_000), ["requests", "gate"]);
+  const list = usePagedList<Feed>("passes", params, () => callList("getPassesFeed", [params], 20_000), view === "HISTORY" ? ["requests", "gate"] : ["requests"]);
   const data = list.data;
   const rows = useMemo(() => (data?.rows ?? NO_ROWS).filter((r: any) => !gone.has(r.id)), [data, gone]);
   const decideCount = Math.max(0, (data?.counts?.decide ?? 0) - (view === "DECIDE" ? gone.size : 0));

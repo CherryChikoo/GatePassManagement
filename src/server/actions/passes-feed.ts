@@ -6,7 +6,7 @@ import { getDepartmentVariants } from "@/lib/constants";
 import { getApprovableScope } from "@/server/approvable-scope";
 import { isMentorUnavailable, MENTOR_UNAVAILABLE_WHERE } from "@/lib/permissions/mentor";
 import { containsText, pageOf, pageSizeOf, textOf } from "@/lib/activity/paged";
-import { istDateString, istDayRangeFromParam, parseDateParam } from "@/lib/time/ist";
+import { istDateString, istDayRangeFromParam, istStartOfDay, parseDateParam } from "@/lib/time/ist";
 
 /**
  * The "Passes" screen of every login that has one (HOD, Faculty mentor, Warden,
@@ -281,13 +281,16 @@ export async function getPassesFeed(params?: PassesFeedParams) {
   const dateParam = params?.date === "" || params?.date === "all" ? null : parseDateParam(params?.date) ?? istDateString();
   const day = dateParam ? istDayRangeFromParam(dateParam) : null;
   const dayEnd = day ? new Date(day.end.getTime() - 1) : null;
+  // "All dates" means the last 60 days: never an unbounded count or scan of the whole history
+  const since = new Date(istStartOfDay().getTime() - 59 * 24 * 60 * 60 * 1000);
   const dateWhere: Prisma.PermissionWhereInput = day
     ? { OR: [{ createdAt: { gte: day.start, lte: dayEnd! } }, { exitDate: { gte: day.start, lte: dayEnd! } }] }
-    : {};
+    : { OR: [{ createdAt: { gte: since } }, { exitDate: { gte: since } }] };
   // History: decided or done. Passes this login approved that still wait for the other approver (HOD + Dean) are here too.
-  const settled: Prisma.PermissionWhereInput = viewOnly
-    ? { status: { not: "PENDING" } }
-    : { OR: [{ status: { not: "PENDING" } }, { approvalMode: "BOTH", OR: [{ hodApprovedAt: { not: null } }, { deanApprovedAt: { not: null } }] }] };
+  // (role-specific: the HOD's own approval, or the Dean's own; a pass the other one approved first is still theirs to decide)
+  const myStep = user.role === "FACULTY_ADMIN" ? { hodApprovedAt: { not: null } } : user.role === "DEAN" ? { deanApprovedAt: { not: null } } : null;
+  const settled: Prisma.PermissionWhereInput =
+    viewOnly || !myStep ? { status: { not: "PENDING" } } : { OR: [{ status: { not: "PENDING" } }, { status: "PENDING", approvalMode: "BOTH", ...myStep }] };
   const historyBase = (w: Who): Prisma.PermissionWhereInput => ({ AND: [kindWhere(w), settled, dateWhere, typeWhere, searchWhere] });
 
   if (type === "SCAN") {
@@ -303,7 +306,7 @@ export async function getPassesFeed(params?: PassesFeedParams) {
         }
       : {};
     const moveWhere = (w: Who): Prisma.MovementWhereInput => ({
-      AND: [moveKindWhere(w), day ? { createdAt: { gte: day.start, lte: dayEnd! } } : {}, moveSearch],
+      AND: [moveKindWhere(w), day ? { createdAt: { gte: day.start, lte: dayEnd! } } : { createdAt: { gte: since } }, moveSearch],
     });
     const [total, students, faculty, badge] = await Promise.all([
       prisma.movement.count({ where: moveWhere(who) }),
