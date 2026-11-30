@@ -51,5 +51,8 @@ export async function POST(req: Request) {
   }
 
   const user = await getAuthUser();
-  return NextResponse.json({ redirectUrl: user ? getRoleDashboardPath(user.role) : "/" }, { headers: NO_STORE });
+  const res = NextResponse.json({ redirectUrl: user ? getRoleDashboardPath(user.role) : "/" }, { headers: NO_STORE });
+  // The "change your starting password" reminder is done
+  res.cookies.set("gp_pw_start", "", { path: "/", maxAge: 0 });
+  return res;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { StartingPasswordAlert } from "@/components/users/starting-password-alert";
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -108,6 +109,7 @@ export function StudentShell({
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
         <PasswordChangedNotice />
+        <StartingPasswordAlert />
         {children}
       </main>
 

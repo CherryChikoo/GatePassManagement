@@ -11,5 +11,5 @@ export default async function SetPasswordPage() {
   const user = await getAuthUser();
   if (!user) redirect("/login");
   if ((await headers()).get(MUST_CHANGE_HEADER) !== "1") redirect(getRoleDashboardPath(user.role));
-  return <SetPasswordForm />;
+  return <SetPasswordForm home={getRoleDashboardPath(user.role)} />;
 }

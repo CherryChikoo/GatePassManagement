@@ -1,5 +1,6 @@
 "use client";
 
+import { StartingPasswordAlert } from "@/components/users/starting-password-alert";
 import React, { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useKeepHeightOnFilter } from "@/lib/ui/keep-height";
 import { useBarSpace, useGlassSupport } from "@/lib/ui/bar-space";
@@ -607,6 +608,7 @@ export function DashboardLayout({
         >
           <div ref={contentRef}>
             <PasswordChangedNotice />
+            <StartingPasswordAlert />
             <AutoHideAlerts role={role} />
             <div key={pathname} className="page-enter">
               {children}

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Image from "next/image";
-import { Lock, Eye, EyeOff, AlertCircle, Loader2, LogOut } from "lucide-react";
+import { Lock, Eye, EyeOff, AlertCircle, Loader2, LogOut, ArrowLeft } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { hardNavigate, logoutAndClear } from "@/stores/app-store";
 import { resetActivity } from "@/lib/signed-out";
@@ -11,7 +11,7 @@ import { passwordProblem } from "@/lib/auth/set-password";
 const INPUT =
   "h-12 w-full rounded-2xl border border-transparent bg-[#eef0f3] pl-11 pr-12 text-base sm:text-[15px] text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors focus:border-orange-500/50 focus:bg-white focus:ring-4 focus:ring-orange-500/10";
 
-export function SetPasswordForm() {
+export function SetPasswordForm({ home }: { home: string }) {
   const t = useT();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -145,15 +145,25 @@ export function SetPasswordForm() {
               </button>
             </form>
 
-            <button
-              type="button"
-              onClick={logOut}
-              disabled={leaving}
-              className="mx-auto mt-5 flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-zinc-400 hover:text-orange-500 transition-colors"
-            >
-              <LogOut className="h-4 w-4" />
-              {t("Log out")}
-            </button>
+            <div className="mt-5 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => hardNavigate(home)}
+                className="flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-zinc-300 hover:bg-white hover:text-orange-500 transition-colors"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                {t("Later")}
+              </button>
+              <button
+                type="button"
+                onClick={logOut}
+                disabled={leaving}
+                className="flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-zinc-400 hover:bg-white hover:text-orange-500 transition-colors"
+              >
+                <LogOut className="h-4 w-4" />
+                {t("Log out")}
+              </button>
+            </div>
           </div>
         </div>
       </div>

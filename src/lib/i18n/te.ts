@@ -2099,4 +2099,7 @@ export const te: Record<string, string> = {
   "Assign to {n} students": "{n} మంది విద్యార్థులకు కేటాయించండి",
   "Mentors assigned to {n} students": "{n} మంది విద్యార్థులకు మెంటర్లను కేటాయించారు",
   "{n} skipped (too many mentors)": "{n} వదిలేశారు (మెంటర్లు ఎక్కువ)",
+  "Change password": "పాస్‌వర్డ్ మార్చండి",
+  "You are using the starting password. Change it to keep your account safe.": "మీరు ప్రారంభ పాస్‌వర్డ్‌ను వాడుతున్నారు. మీ ఖాతా సురక్షితంగా ఉండేందుకు దాన్ని మార్చండి.",
+  "Later": "తర్వాత",
 };

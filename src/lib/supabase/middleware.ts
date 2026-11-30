@@ -38,6 +38,8 @@ export const MUST_CHANGE_HEADER = "x-must-change-password";
  * a request still in flight at logout time put back. /api/auth/login clears it.
  */
 export const LOGGED_OUT_COOKIE = "gp_logged_out";
+/** "1" while the login still has its starting password (StartingPasswordAlert reads it) */
+const STARTING_PASSWORD_COOKIE = "gp_pw_start";
 
 type VerifiedUser = { id: string; email: string; mustChange?: boolean };
 
@@ -333,28 +335,8 @@ export async function updateSession(request: NextRequest) {
     return redirect;
   }
 
-  // Still on the shared starting password: nothing but choosing a new one (and logging out) works
+  // Still on the starting password: a reminder only (cookie below); nothing is blocked
   const mustChange = !!user?.mustChange;
-  // Server actions: refused on EVERY path (public pages and /set-password included) except sign-in / sign-out
-  if (user && mustChange && request.headers.has("next-action") && !pathname.startsWith("/api/auth/")) {
-    const res = NextResponse.json({ error: "Set your password first", code: "MUST_CHANGE_PASSWORD" }, { status: 403 });
-    cookiesToSet.forEach(({ name, value, options }) => res.cookies.set(name, value, options));
-    return res;
-  }
-  if (user && mustChange && pathname !== "/set-password" && !pathname.startsWith("/api/auth/") && pathname !== "/api/health" && !isPublic) {
-    const done = (res: NextResponse) => {
-      cookiesToSet.forEach(({ name, value, options }) => res.cookies.set(name, value, options));
-      return res;
-    };
-    // API calls and server actions (a POST carrying next-action) get a plain refusal
-    if (pathname.startsWith("/api/") || request.headers.has("next-action")) {
-      return done(NextResponse.json({ error: "Set your password first", code: "MUST_CHANGE_PASSWORD" }, { status: 403 }));
-    }
-    const url = request.nextUrl.clone();
-    url.pathname = "/set-password";
-    url.search = "";
-    return done(NextResponse.redirect(url));
-  }
 
   // Build downstream headers AFTER any cookie refresh so server code sees the new cookies.
   const requestHeaders = new Headers(request.headers);
@@ -374,5 +356,11 @@ export async function updateSession(request: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+  // The "change your starting password" reminder (read by the page; no requests)
+  if (user && mustChange && request.cookies.get(STARTING_PASSWORD_COOKIE)?.value !== "1") {
+    response.cookies.set(STARTING_PASSWORD_COOKIE, "1", { path: "/", sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 30 });
+  } else if (user && !mustChange && request.cookies.has(STARTING_PASSWORD_COOKIE)) {
+    response.cookies.set(STARTING_PASSWORD_COOKIE, "", { path: "/", maxAge: 0 });
+  }
   return response;
 }
