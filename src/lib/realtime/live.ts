@@ -18,9 +18,9 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
-import { LIVE_CHANNEL, LIVE_EVENT, personalTopic } from "./topics";
+import { LIVE_CHANNEL, LIVE_EVENT, personalTopic, SIGN_OUT_TOPIC, SIGN_OUT_KEEP_PREFIX } from "./topics";
 import { timeoutSignal } from "@/lib/timeout-signal";
-import { isLoggingOut, isLoginEnded } from "@/lib/signed-out";
+import { isLoggingOut, isLoginEnded, signOutNow } from "@/lib/signed-out";
 
 type Listener = (topics: string[]) => void;
 
@@ -49,9 +49,34 @@ let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
 let signedOut = false;
 /** When the screen was hidden (0 while visible) */
 let hiddenAt = 0;
-type Session = { token: string; expiresAt: number; userId: string };
+type Session = { token: string; expiresAt: number; userId: string; sessionId: string | null };
 let session: Session | null = null;
 let sessionRequest: Promise<Session | null> | null = null;
+
+/** The session_id claim of an access token (which device login this is) */
+function sessionIdOf(token: string): string | null {
+  try {
+    const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const id = JSON.parse(atob(part))?.session_id;
+    return typeof id === "string" ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Remote sign-out ("Sign out of all devices" by Admin, or "all other devices" in Settings):
+ * this device signs itself out at once. A "keep" ping carries the session that stays.
+ */
+function handleSignOutPing(topics: string[]): boolean {
+  const keep = topics.find((t) => t.startsWith(SIGN_OUT_KEEP_PREFIX));
+  const all = topics.includes(SIGN_OUT_TOPIC);
+  if (!all && !keep) return false;
+  // Not sure which session this is: leave it (the server cuts off the other devices' logins anyway)
+  if (!all && keep && (!session?.sessionId || keep.slice(SIGN_OUT_KEEP_PREFIX.length) === session.sessionId)) return true;
+  void signOutNow("ended");
+  return true;
+}
 
 /** Access token + user id from the server (the browser never refreshes tokens itself). */
 function getSession(): Promise<Session | null> {
@@ -70,6 +95,7 @@ function getSession(): Promise<Session | null> {
         token: String(body.token),
         expiresAt: Number(body.expiresAt) || Date.now() + 30 * 60_000,
         userId: String(body.userId),
+        sessionId: sessionIdOf(String(body.token)),
       };
       return session;
     })
@@ -331,7 +357,7 @@ export function useOwnLive(onChange: (changed: string[]) => void, enabled = true
         return;
       }
       tries = 0;
-      remove = listen(personalTopic(s.userId), (changed) => cb.current(changed), setLive);
+      remove = listen(personalTopic(s.userId), (changed) => { if (!handleSignOutPing(changed)) cb.current(changed); }, setLive);
     };
     const scheduleAttach = () => {
       if (timer || cancelled || remove) return;

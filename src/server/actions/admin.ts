@@ -7,6 +7,8 @@ import type { Prisma } from "@prisma/client";
 import { checkRateLimit } from "@/lib/auth/rate-limiter";
 import { clearRoleLine } from "@/lib/auth/titles";
 import { signOutEverywhere } from "@/lib/auth/sign-out-all";
+import { notifyTopic } from "@/lib/realtime/notify";
+import { personalTopic, SIGN_OUT_TOPIC } from "@/lib/realtime/topics";
 import { requireRole, getAuthUser, invalidateProfileCache } from "@/lib/auth/helpers";
 import {
   createUserSchema,
@@ -1757,6 +1759,8 @@ export async function signOutUserEverywhere(profileId: string) {
     return { error: "Could not sign them out. Please try again." };
   }
   invalidateProfileCache(target.userId);
+  // Every open screen of theirs signs itself out at once (after the answer)
+  notifyTopic(personalTopic(target.userId), SIGN_OUT_TOPIC);
   return { success: true, at: new Date().toISOString(), by: user.name };
 }
 
