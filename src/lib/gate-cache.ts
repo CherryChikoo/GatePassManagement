@@ -68,8 +68,13 @@ export function loadGateData<T>(key: string, fetcher: () => Promise<T>, topics: 
   const req = fetcher()
     .then((data) => {
       // An error answer ({ error }) is not kept: the next open asks again
-      if (!(data && typeof data === "object" && "error" in data && (data as any).error)) {
-        if (store.size >= MAX_KEYS && !store.has(key)) store.delete(store.keys().next().value!);
+      // An empty answer (null) is not kept either: a screen waiting on it would stay on its loading state
+      if (data != null && !(typeof data === "object" && "error" in data && (data as any).error)) {
+        if (store.size >= MAX_KEYS && !store.has(key)) {
+          // Make room with the oldest copy no open screen is showing (an open screen would lose its data)
+          const old = [...store.keys()].find((k) => !subs.has(k));
+          if (old !== undefined) store.delete(old);
+        }
         // A ping that arrived while this was loading still counts (changedAt > startedAt)
         store.set(key, { data, at: startedAt, topics });
         notify(key);
@@ -105,7 +110,11 @@ export function seedGateData(key: string, data: unknown, loadedAt: number, topic
 
 /** Forget cached data whose key starts with `prefix` (after this screen changed it). */
 export function forgetGateData(prefix: string) {
-  for (const key of [...store.keys()]) if (key.startsWith(prefix)) store.delete(key);
+  for (const key of [...store.keys()]) {
+    if (!key.startsWith(prefix)) continue;
+    store.delete(key);
+    notify(key);
+  }
 }
 
 const noop = () => () => {};
@@ -143,6 +152,7 @@ export function useGateData<T>(key: string | null, fetcher: () => Promise<T>, to
     () => (key ? changedAt.get(key) ?? 0 : 0),
     () => 0
   );
+  const hasEntry = !!entry;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const topicsKey = topics.join("|");
@@ -155,7 +165,9 @@ export function useGateData<T>(key: string | null, fetcher: () => Promise<T>, to
       if (force) changedAt.set(key, Date.now() - 1);
       setPending(true);
       return loadGateData(key, fetcher, topicsKey ? topicsKey.split("|") : [])
-        .then((res: any) => setError(res && typeof res === "object" && res.error ? String(res.error) : null))
+        .then((res: any) =>
+          setError(res == null ? "Could not load. Check the connection and try again." : typeof res === "object" && res.error ? String(res.error) : null)
+        )
         .catch((err: any) => setError(err?.message || "Could not load. Check the connection and try again."))
         .finally(() => setPending(false));
     },
@@ -168,7 +180,8 @@ export function useGateData<T>(key: string | null, fetcher: () => Promise<T>, to
   useEffect(() => {
     setError(null);
     void run(false);
-  }, [run, changedNo]);
+    // `hasEntry`: a copy dropped while this screen is open (cleared elsewhere) is loaded again, not left on the loading state
+  }, [run, changedNo, hasEntry]);
 
   // A refresh failed with an old copy on screen: tried again (5 s, 15 s, 45 s), not left old
   const failures = useRef(0);

@@ -16,6 +16,7 @@ import { PAGE_FOOTER_SLOT_ID } from "@/components/ui/pager-bar";
 import { PasswordChangedNotice } from "@/components/users/password-changed-notice";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { AutoHideAlerts } from "@/components/providers/auto-hide-alerts";
+import { PullToRefresh } from "@/components/ui/pull-to-refresh";
 import {
   UserCheck,
   LayoutDashboard,
@@ -615,6 +616,9 @@ export function DashboardLayout({
             </div>
           </div>
         </div>
+
+        {/* Phones / tablets: pull down at the very top to reload (Chrome's own cannot, the page scrolls in a box) */}
+        <PullToRefresh scrollRef={scrollRef} />
 
         {/* Pagination bars (PagerBar) dock here: floating just above the bottom bar */}
         <div

@@ -105,7 +105,7 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
   }, [view, date, today]);
 
   const params = { view, who, type, result: view === "HISTORY" ? result : "ALL", date: view === "HISTORY" ? date : "", q, page };
-  const list = usePagedList<Feed>("passes", params, () => callList("getPassesFeed", [params], 20_000), view === "HISTORY" ? ["requests", "gate"] : ["requests"]);
+  const list = usePagedList<Feed>("passes", params, () => callList("getPassesFeed", [params], 12_000), view === "HISTORY" ? ["requests", "gate"] : ["requests"]);
   const data = list.data;
   // A Dean who does not approve faculty passes sees them but never gets buttons or select-all
   const actRole = data?.canApprove === false ? "VIEWER" : role;

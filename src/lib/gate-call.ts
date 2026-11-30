@@ -101,7 +101,14 @@ export async function callList<K extends ListFn>(
   args: Parameters<ListFunctions[K]>,
   timeoutMs = 20_000
 ): Promise<Awaited<ReturnType<ListFunctions[K]>>> {
-  return (await post("/api/lists", fn, args, timeoutMs)) as Awaited<ReturnType<ListFunctions[K]>>;
+  try {
+    return (await post("/api/lists", fn, args, timeoutMs)) as Awaited<ReturnType<ListFunctions[K]>>;
+  } catch (err) {
+    // Every list function only reads: a slow or dropped first try is sent once more after a short pause
+    if (!isPassing(err)) throw err;
+    await new Promise((r) => setTimeout(r, 1000 + Math.random() * 600));
+    return (await post("/api/lists", fn, args, timeoutMs)) as Awaited<ReturnType<ListFunctions[K]>>;
+  }
 }
 
 let lastWarm = 0;

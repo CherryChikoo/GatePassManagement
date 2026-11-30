@@ -155,7 +155,8 @@ export async function getPassesFeed(params?: PassesFeedParams) {
   const q = textOf(params?.q);
   const has = containsText(q);
 
-  const scope = await historyScope(user);
+  // Both scope lookups at once (one database round trip, not two in a row)
+  const [scope, decide] = await Promise.all([historyScope(user), decideScope(user)]);
   // Logins that only see students never get a faculty filter
   const sees = { students: !!scope.students, faculty: !!scope.faculty };
   const whoWanted: Who = params?.who === "STUDENTS" || params?.who === "FACULTY" ? params.who : "ALL";
@@ -194,7 +195,6 @@ export async function getPassesFeed(params?: PassesFeedParams) {
   };
 
   // ───────────────────────── To decide ─────────────────────────
-  const decide = await decideScope(user);
   const pendingNow: Prisma.PermissionWhereInput = { status: "PENDING" };
   const whoOnly = (w: Who): Prisma.PermissionWhereInput => (w === "STUDENTS" ? { studentId: { not: null } } : w === "FACULTY" ? { facultyId: { not: null } } : {});
   /** HODs are mentors too: their own mentees' waiting passes (mentor actions) */
