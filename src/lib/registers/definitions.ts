@@ -262,6 +262,7 @@ export const REGISTER_KEYS = [
   "LADIES_HOSTEL_OUTING",
   "SECURITY_DAILY",
   "SECURITY_ATTENDANCE",
+  "GUARD_PINS",
   "HOME_OUTING_SUMMARY",
   "AUTO_IN_OUT",
   "KEYS",
@@ -807,6 +808,19 @@ export const REGISTERS: RegisterDef[] = [
       { key: "dutyStart", label: "Duty Start Time", type: "time" },
       { key: "dutyEnd", label: "Duty End Time", type: "time" },
       { key: "remarks", label: "Remarks", type: "textarea" },
+    ],
+  },
+  {
+    kind: "entry",
+    key: "GUARD_PINS",
+    number: 23,
+    title: "Guard PIN Book",
+    description: "Every guard PIN change, with the reason.",
+    required: [],
+    listFields: ["staff", "remarks"],
+    fields: [
+      { key: "staff", label: "Security Staff", type: "staff" },
+      { key: "remarks", label: "Remark", type: "textarea" },
     ],
   },
   {

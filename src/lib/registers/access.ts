@@ -14,6 +14,8 @@ import { REGISTER_KEYS, checkerBooks, isChecker, type RegisterKey } from "./defi
 const ATTENDANCE: RegisterKey = "SECURITY_ATTENDANCE";
 /** Duty plan for the coming days: Head Security only (like attendance) */
 const DUTY_PLAN: RegisterKey = "SECURITY_DAILY";
+/** Guard PIN Book: Head Security and Admin only (rows are made by PIN changes, never by a form) */
+const PIN_BOOK: RegisterKey = "GUARD_PINS";
 /** Replaced registers: Security no longer sees them; Admin / Supervisor can still read the old records */
 /** Drivers / cars / autos saved from the Car Book and Auto Book screens: no register page for anyone */
 const FLEET: RegisterKey = "VEHICLE_FLEET";
@@ -51,7 +53,9 @@ export async function getRegisterAccess(user: AuthUser): Promise<RegisterAccess>
   const hidden: RegisterKey[] = estate
     ? REGISTER_KEYS.filter((k) => !books.includes(k))
     : user.role === "SECURITY"
-    ? [...(isHeadSecurity ? [] : [ATTENDANCE, DUTY_PLAN]), ...RETIRED, FLEET]
+    ? [...(isHeadSecurity ? [] : [ATTENDANCE, DUTY_PLAN, PIN_BOOK]), ...RETIRED, FLEET]
+    : user.role === "SECURITY_SUPERVISOR"
+    ? [FLEET, PIN_BOOK]
     : [FLEET];
 
   return {
@@ -65,7 +69,7 @@ export async function getRegisterAccess(user: AuthUser): Promise<RegisterAccess>
         :
       key === FLEET
         ? user.role === "SECURITY"
-        : RETIRED.includes(key as RegisterKey)
+        : RETIRED.includes(key as RegisterKey) || key === PIN_BOOK
         ? false
         : key === ATTENDANCE || key === DUTY_PLAN
         ? user.role === "ADMIN" || isHeadSecurity

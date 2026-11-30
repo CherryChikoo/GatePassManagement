@@ -29,7 +29,7 @@ import {
 import { NotificationSettings } from "@/components/notifications/notification-settings";
 import { Part } from "@/components/users/form-part";
 import { ParentsCard } from "./parents-card";
-import { GateTabletPanel } from "@/components/registers/gate-tablet-panel";
+import { ChangeMyPinCard } from "@/components/registers/gate-tablet-panel";
 import { Banner } from "@/components/ui/banner";
 
 interface Props {
@@ -445,7 +445,7 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
         <div className="space-y-6">
           {user.role === "STUDENT" && <ParentsCard saved={user.parents ?? {}} ownPhone={user.phone} />}
           {/* Head Security: this gate's tablets and guard PINs (shows nothing for other guards) */}
-          {user.role === "SECURITY" && <GateTabletPanel />}
+          {user.role === "SECURITY" && <ChangeMyPinCard />}
           <NotificationSettings role={user.role} />
         </div>
         </div>

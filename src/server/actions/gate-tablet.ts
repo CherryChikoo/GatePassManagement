@@ -12,6 +12,10 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/helpers";
 import { getGateDevice, gateManager, setDeviceCookie } from "@/lib/auth/gate-device";
+import { randomUUID } from "crypto";
+import { notifyLive, pingUsersNow } from "@/lib/realtime/notify";
+import { saveNotifications } from "@/lib/notifications/send";
+import { istDateToInstant, istDateString } from "@/lib/time/ist";
 import { clearPinAttempts, hashPin, pinLockMinutes, pinProblem, takePinAttempt, verifyPin } from "@/lib/auth/gate-pin";
 
 const ID_RE = /^[0-9a-f-]{36}$/i;
@@ -108,26 +112,87 @@ export async function revokeGateDevice(id: string) {
   return { success: true };
 }
 
-/** Head Security: guards of their gate with whether a PIN is set */
-export async function getGatePinList() {
+const BOOK_KEY = "GUARD_PINS";
+const BOOK_LINK = "/admin/registers/guard-pins";
+
+/** Guard PIN Book: the guards (Head: own gate, Admin: all) and the history of PIN changes (never the PINs) */
+export async function getGuardPinBook() {
   const mgr = await gateManager();
-  if (!mgr || mgr.isAdmin) return { error: "Only Head Security can see this" };
-  if (!mgr.gateId) return { error: "Your account has no gate" };
+  if (!mgr) return { error: "Only Head Security or the Main Admin can see this" };
+  if (!mgr.isAdmin && !mgr.gateId) return { error: "Your account has no gate" };
   try {
-    const staff = await prisma.securityStaff.findMany({
-      where: { gateId: mgr.gateId, profile: { active: true, role: "SECURITY" } },
-      take: 200,
-      select: { id: true, profile: { select: { name: true } }, pin: { select: { updatedAt: true } } },
-    });
+    const gateWhere = mgr.isAdmin ? {} : { gateId: mgr.gateId ?? "none" };
+    const [staff, rows] = await Promise.all([
+      prisma.securityStaff.findMany({
+        where: { ...gateWhere, profile: { active: true, role: "SECURITY" } },
+        take: 300,
+        select: { id: true, profile: { select: { name: true } }, pin: { select: { updatedAt: true } } },
+      }),
+      prisma.registerEntry.findMany({
+        where: { register: BOOK_KEY, kind: "ORIGINAL", ...(mgr.isAdmin ? {} : { data: { path: ["gateId"], equals: mgr.gateId ?? "none" } }) },
+        orderBy: { createdAt: "desc" },
+        take: 200,
+        select: { id: true, data: true, createdAt: true, recordedByName: true },
+      }),
+    ]);
     return {
       success: true,
+      canSet: true,
       guards: staff.map((s) => ({ id: s.id, name: s.profile.name, hasPin: !!s.pin })).sort((a, b) => a.name.localeCompare(b.name)),
+      history: rows.map((r) => {
+        const d = (r.data ?? {}) as { staffName?: string; remark?: string };
+        return { id: r.id, guard: String(d.staffName ?? ""), by: r.recordedByName, at: r.createdAt.toISOString(), remark: String(d.remark ?? "") };
+      }),
     };
   } catch (err: any) {
-    console.error("[getGatePinList] failed:", err?.message);
+    console.error("[getGuardPinBook] failed:", err?.message);
     return { error: NO_TABLE };
   }
 }
+
+/** Writes the book line for a PIN change and tells every active Admin at once (Urgent, with a live ping) */
+async function recordPinChange(
+  actor: { profileId: string; name: string; role: string },
+  guard: { id: string; name: string; gateId: string | null },
+  remark: string,
+  by: string
+) {
+  try {
+    const entry = await prisma.registerEntry.create({
+      data: {
+        register: BOOK_KEY,
+        kind: "ORIGINAL",
+        entryDate: istDateToInstant(istDateString()),
+        data: { staffId: guard.id, staffName: guard.name, gateId: guard.gateId, remark },
+        searchText: `${guard.name} ${remark}`.toLowerCase().slice(0, 500),
+        clientToken: `pin-${randomUUID()}`,
+        recordedById: actor.profileId,
+        recordedByName: actor.name,
+        recordedByRole: actor.role,
+      },
+      select: { id: true },
+    });
+    notifyLive(`reg:${BOOK_KEY}`);
+    const admins = await prisma.profile.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, userId: true }, take: 50 });
+    await saveNotifications(
+      admins.map((a) => ({
+        profileId: a.id,
+        userId: a.userId,
+        kind: "system" as const,
+        level: "URGENT" as const,
+        title: `PIN changed for ${guard.name}`,
+        body: `By ${by}: ${remark}`,
+        link: BOOK_LINK,
+        dedupeKey: `pinchg:${entry.id}`,
+      })),
+      pingUsersNow
+    );
+  } catch (err: any) {
+    console.warn("[recordPinChange] failed:", err?.message);
+  }
+}
+
+const cleanRemark = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /** Whether one guard has a PIN (Admin's user screen) */
 export async function getGuardPinStatus(staffId: string) {
@@ -142,18 +207,22 @@ export async function getGuardPinStatus(staffId: string) {
 }
 
 /** Admin (any guard) or Head Security (guards of their gate) sets or replaces a guard's PIN; also clears a lock */
-export async function setGuardPin(staffId: string, pin: string) {
+export async function setGuardPin(staffId: string, pin: string, remark: string) {
   const mgr = await gateManager();
   if (!mgr) return { error: "Only Admin or Head Security can set a PIN" };
   if (typeof staffId !== "string" || !ID_RE.test(staffId)) return { error: "Staff member not found" };
   const problem = pinProblem(pin);
   if (problem) return { error: problem };
+  const note = cleanRemark(remark);
+  if (note.length < 2) return { error: "Write the reason for the change" };
+  if (note.length > 300) return { error: "Remark: at most 300 characters" };
   const staff = await prisma.securityStaff.findFirst({
     where: { id: staffId, profile: { role: "SECURITY", active: true }, ...(mgr.isAdmin ? {} : { gateId: mgr.gateId ?? "none" }) },
-    select: { id: true },
+    select: { id: true, gateId: true, profile: { select: { name: true } }, pin: { select: { pinHash: true } } },
   });
   if (!staff) return { error: "Staff member not found" };
   try {
+    if (staff.pin && (await verifyPin(pin, staff.pin.pinHash))) return { error: "This is already the current PIN" };
     const pinHash = await hashPin(pin);
     await prisma.securityPin.upsert({
       where: { staffId },
@@ -164,6 +233,7 @@ export async function setGuardPin(staffId: string, pin: string) {
     console.error("[setGuardPin] failed:", err?.message);
     return { error: NO_TABLE };
   }
+  await recordPinChange(mgr.user, { id: staff.id, name: staff.profile.name, gateId: staff.gateId }, note, mgr.user.name);
   return { success: true };
 }
 
@@ -174,16 +244,18 @@ export async function changeMyPin(oldPin: string, newPin: string) {
   const problem = pinProblem(newPin);
   if (problem) return { error: problem };
   try {
-    const me = await prisma.securityStaff.findUnique({ where: { profileId: user.profileId }, select: { id: true, pin: { select: { pinHash: true } } } });
+    const me = await prisma.securityStaff.findUnique({ where: { profileId: user.profileId }, select: { id: true, gateId: true, pin: { select: { pinHash: true } } } });
     if (!me?.pin) return { error: "No PIN is set yet. Ask Head Security to set it" };
     const used = await takePinAttempt(me.id);
     if (used === null) return { error: "Locked", lockedMinutes: (await pinLockMinutes(me.id)) || 15 };
     if (!(await verifyPin(oldPin, me.pin.pinHash))) return { error: "Wrong PIN" };
+    if (oldPin === newPin) return { error: "This is already the current PIN" };
     await prisma.securityPin.update({
       where: { staffId: me.id },
       data: { pinHash: await hashPin(newPin), failedCount: 0, lockedUntil: null, updatedAt: new Date() },
     });
     await clearPinAttempts(me.id);
+    await recordPinChange(user, { id: me.id, name: user.name, gateId: me.gateId }, "Changed by the guard", user.name);
   } catch (err: any) {
     console.error("[changeMyPin] failed:", err?.message);
     return { error: NO_TABLE };

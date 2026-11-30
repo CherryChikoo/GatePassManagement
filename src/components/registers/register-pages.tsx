@@ -56,6 +56,7 @@ import { warmCheckInQr } from "@/components/visits/checkin-qr-cache";
 import { CheckInQrFrame, CheckInQrPlaceholder } from "@/components/visits/checkin-qr-frame";
 import { AttendanceSheetView } from "./attendance-sheet";
 import { SecurityDutyView, prefetchSecurityDuty } from "./security-duty";
+import { GuardPinBook } from "./guard-pin-book";
 import { CarBoard } from "./car-board";
 import { localizeRegister } from "./localize";
 import { FacultyBookView,
@@ -81,7 +82,7 @@ const REGISTER_GROUPS: { title: string; keys: string[] }[] = [
   { title: "Stock & materials", keys: ["SIROS_STOCK", "COLLEGE_STOCK", "RETURNABLE"] },
   { title: "Labour", keys: ["DAILY_LABOUR", "LABOUR_CONTRACT", "SIROS_DAILY_LABOUR", "COLLEGE_COOLIE", "SIROS_LABOUR_CONTRACT", "COOLI_BOOK"] },
   { title: "Daily & keys", keys: ["COLLEGE_DAILY", "KEYS"] },
-  { title: "Staff", keys: ["SECURITY_DAILY", "SECURITY_ATTENDANCE"] },
+  { title: "Staff", keys: ["SECURITY_DAILY", "SECURITY_ATTENDANCE", "GUARD_PINS"] },
 ];
 /** Each section's own colour (tile icon, border and heading) */
 const GROUP_TONE: Record<string, { icon: string; border: string; text: string; dot: string }> = {
@@ -124,6 +125,7 @@ export const REGISTER_ICON: Record<RegisterKey, LucideIcon> = {
   LADIES_HOSTEL_OUTING: BedSingle,
   SECURITY_DAILY: ShieldCheck,
   SECURITY_ATTENDANCE: ClipboardCheck,
+  GUARD_PINS: KeyRound,
   HOME_OUTING_SUMMARY: House,
   AUTO_IN_OUT: ArrowLeftRight,
   WORK_VEHICLES: Truck,
@@ -333,11 +335,11 @@ export function RegistersHub({
           const checkInQr = isSecurity && (r.key === "VISITORS" || (r.key === "ADMISSION" && creatable.includes(r.key)));
           // "+": entry registers open their form here
           // Attendance opens its monthly sheet instead of a form
-          const quickAdd = isEntryRegister(r) && creatable.includes(r.key) && !["SECURITY_ATTENDANCE", "SECURITY_DAILY"].includes(r.key);
+          const quickAdd = isEntryRegister(r) && creatable.includes(r.key) && !["SECURITY_ATTENDANCE", "SECURITY_DAILY", "GUARD_PINS"].includes(r.key);
           // On touch: the register's page and its list start loading while the tap completes
           const prefetch = () => {
             router.prefetch(href);
-            if (isEntryRegister(r) && !["SECURITY_ATTENDANCE", "SECURITY_DAILY"].includes(r.key)) prefetchEntryList(r.key);
+            if (isEntryRegister(r) && !["SECURITY_ATTENDANCE", "SECURITY_DAILY", "GUARD_PINS"].includes(r.key)) prefetchEntryList(r.key);
             if (r.key === "SECURITY_DAILY") prefetchSecurityDuty();
           };
           const tone = GROUP_TONE[group.title] ?? OTHER_TONE;
@@ -644,6 +646,8 @@ export function RegisterPage({
   if (def.key === "SECURITY_DAILY") {
     // Duty plan for the coming days (Head Security)
     body = <SecurityDutyView />;
+  } else if (def.key === "GUARD_PINS") {
+    body = <GuardPinBook />;
   } else if (def.key === "SECURITY_ATTENDANCE") {
     // Monthly sheet like the paper register (marks + day remarks)
     body = <AttendanceSheetView />;

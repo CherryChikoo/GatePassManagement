@@ -3,8 +3,8 @@
 /**
  * Gate tablet sign-in, management side:
  * - GateTabletPanel: "Make this a gate tablet" (Admin: pick the gate; Head Security: own gate),
- *   Head Security's guard list with Set PIN, and (Admin) the list of tablets with Revoke.
- * - SetPinButton: Set / change one guard's PIN (Admin's user screen, Head's guard list).
+ *   and (Admin, showDevices) the list of tablets with Revoke. Shown in the Guard PIN Book.
+ * - SetPinButton: Set / change one guard's PIN with a typed remark (Guard PIN Book, Admin's user screen).
  * - ChangeMyPinCard: a guard changes their own PIN (My shift).
  * PINs are only ever sent to the server; nothing is kept here.
  */
@@ -20,7 +20,6 @@ import { ThemedSelect } from "@/components/ui/themed-select";
 import {
   changeMyPin,
   enrollGateDevice,
-  getGatePinList,
   getGateTabletInfo,
   listGateDevices,
   revokeGateDevice,
@@ -34,7 +33,6 @@ type Info =
   | { canManage: false }
   | { canManage: true; isAdmin: boolean; gates: { id: string; name: string }[]; gate: { id: string; name: string } | null; thisTablet: { name: string; gateName: string } | null };
 type Device = { id: string; name: string; gate: string; createdBy: string; createdAt: string; lastUsedAt: string | null; revoked: boolean };
-type Guard = { id: string; name: string; hasPin: boolean };
 
 function errText(t: (s: string, v?: Record<string, string | number>) => string, res: { error?: string; lockedMinutes?: number }) {
   return res.lockedMinutes ? t("Locked. Try again in {n} minutes", { n: res.lockedMinutes }) : t(res.error ?? "Could not save. Please try again.");
@@ -45,20 +43,26 @@ export function SetPinButton({ staffId, name, hasPin, onDone }: { staffId: strin
   const t = useT();
   const [open, setOpen] = useState(false);
   const [pin, setPin] = useState("");
+  const [remark, setRemark] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
   async function save() {
+    const note = remark.trim();
+    if (pin.length !== 4) return setError(t("The PIN must be 4 digits"));
+    if (note.length < 2) return setError(t("Write the reason for the change"));
+    if (note.length > 300) return setError(t("Remark: at most 300 characters"));
     setBusy(true);
     setError(null);
     try {
-      const res = await setGuardPin(staffId, pin);
+      const res = await setGuardPin(staffId, pin, note);
       if (res && "error" in res && res.error) setError(t(res.error));
       else {
         setSaved(true);
         setOpen(false);
         setPin("");
+        setRemark("");
         onDone?.();
       }
     } catch (err) {
@@ -87,8 +91,17 @@ export function SetPinButton({ staffId, name, hasPin, onDone }: { staffId: strin
             placeholder="••••"
             className={FIELD}
           />
+          <textarea
+            value={remark}
+            onChange={(e) => setRemark(e.target.value)}
+            maxLength={300}
+            rows={3}
+            aria-label={t("Remark")}
+            placeholder={t("Remark")}
+            className="w-full resize-none rounded-2xl border border-transparent bg-[#eef0f3] px-4 py-3 text-base text-zinc-100 outline-none focus:border-orange-500/50 focus:bg-white focus:ring-4 focus:ring-orange-500/10"
+          />
           {error && <p role="alert" className="text-center text-sm font-semibold text-red-600">{error}</p>}
-          <Button type="button" className="h-14 w-full text-base" disabled={pin.length !== 4} loading={busy} onClick={save}>
+          <Button type="button" className="h-14 w-full text-base" loading={busy} onClick={save}>
             {t("Save PIN")}
           </Button>
         </div>
@@ -160,7 +173,6 @@ export function GateTabletPanel({ showDevices = false }: { showDevices?: boolean
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [devices, setDevices] = useState<Device[] | null>(null);
-  const [guards, setGuards] = useState<Guard[] | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
 
   const loadInfo = useCallback(async () => {
@@ -178,24 +190,13 @@ export function GateTabletPanel({ showDevices = false }: { showDevices?: boolean
       setDevices([]);
     }
   }, []);
-  const loadGuards = useCallback(async () => {
-    try {
-      const res = await getGatePinList();
-      setGuards("guards" in res && res.guards ? res.guards : []);
-    } catch {
-      setGuards([]);
-    }
-  }, []);
-
   useEffect(() => {
     void loadInfo();
   }, [loadInfo]);
   const admin = !!info && info.canManage && info.isAdmin;
-  const head = !!info && info.canManage && !info.isAdmin;
   useEffect(() => {
     if (admin && showDevices) void loadDevices();
-    if (head) void loadGuards();
-  }, [admin, head, showDevices, loadDevices, loadGuards]);
+  }, [admin, showDevices, loadDevices]);
 
   if (!info || !info.canManage) return null;
 
@@ -259,24 +260,6 @@ export function GateTabletPanel({ showDevices = false }: { showDevices?: boolean
           </Button>
         </CardContent>
       </Card>
-
-      {head && (
-        <Card>
-          <CardContent className="space-y-2 p-4 sm:p-5">
-            <p className="text-lg font-semibold text-zinc-100">{t("Guard PINs")}</p>
-            {guards === null ? (
-              <Loader2 className="h-6 w-6 animate-spin text-orange-500" />
-            ) : (
-              guards.map((g) => (
-                <div key={g.id} className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-950 px-4 py-2.5">
-                  <span className="min-w-0 truncate text-base font-medium text-zinc-100">{g.name}</span>
-                  <SetPinButton staffId={g.id} name={g.name} hasPin={g.hasPin} onDone={() => void loadGuards()} />
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      )}
 
       {admin && showDevices && (
         <Card>
