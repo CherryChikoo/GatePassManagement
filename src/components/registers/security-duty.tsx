@@ -574,7 +574,7 @@ function DutyPanel({
     "flex h-12 min-w-32 flex-1 items-center justify-center gap-2 rounded-xl border-2 text-base font-semibold transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60";
   const status = {
     on: { cls: "bg-emerald-50 text-emerald-800 ring-emerald-300", dot: "bg-emerald-500", label: t("On duty") },
-    paused: { cls: "bg-amber-50 text-amber-800 ring-amber-300", dot: "bg-amber-500", label: t("Paused") },
+    paused: { cls: "bg-blue-50 text-blue-800 ring-blue-300", dot: "bg-blue-500", label: t("Paused") },
     ended: { cls: "bg-zinc-950 text-zinc-200 ring-zinc-700", dot: "bg-zinc-400", label: t("Ended") },
     waiting: { cls: "bg-zinc-950 text-zinc-300 ring-zinc-700", dot: "bg-zinc-400", label: t("Not started") },
   }[shown];
@@ -649,7 +649,7 @@ function DutyPanel({
         <ul className="space-y-1 text-base text-zinc-100">
           {pauses.map((p, i) => (
             <li key={i} className="flex items-start gap-2">
-              <Pause className="mt-1 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+              <Pause className="mt-1 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
               <span className="min-w-0 break-words">
                 <span className="font-semibold tabular-nums">
                   {formatTime(p.at)}
