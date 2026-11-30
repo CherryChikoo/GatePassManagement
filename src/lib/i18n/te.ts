@@ -2152,4 +2152,5 @@ export const te: Record<string, string> = {
   "Your password is changed. Use the new one next time you sign in.": "మీ పాస్‌వర్డ్ మార్చబడింది. తదుపరి సారి కొత్తదానితో సైన్ ఇన్ చేయండి.",
   "Sign in with email": "ఈమెయిల్‌తో సైన్ ఇన్ చేయండి",
   "This visit was already updated.": "ఈ సందర్శన ఇప్పటికే మార్చబడింది.",
+  "Month": "నెల",
 };

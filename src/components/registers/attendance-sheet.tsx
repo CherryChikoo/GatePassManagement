@@ -4,6 +4,7 @@ import { InlineNotice } from "@/components/ui/inline-notice";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { CheckCheck, ChevronLeft, ChevronRight, Loader2, Lock, MessageSquareText } from "lucide-react";
 import { Modal } from "@/components/ui/primitives";
+import { ThemedSelect } from "@/components/ui/themed-select";
 import { LoadingPill } from "@/components/ui/loading-pill";
 import { useT } from "@/components/providers/language-provider";
 import { actionErrorMessage } from "@/lib/deployment";
@@ -173,6 +174,12 @@ export function AttendanceSheetView() {
     const next = new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
     if (next <= today.slice(0, 7)) setMonth(next);
   };
+  // Months to pick from: this month and the 23 before it
+  const monthOptions = Array.from({ length: 24 }, (_, i) => {
+    const [y, m] = today.slice(0, 7).split("-").map(Number);
+    const d = new Date(Date.UTC(y, m - 1 - i, 1));
+    return { value: d.toISOString().slice(0, 7), label: d.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }) };
+  });
   const monthLabel = new Date(`${shownMonth}-01T00:00:00+05:30`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
   const dayLabel = (day: number) =>
     new Date(`${dateOf(day)}T00:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
@@ -222,7 +229,19 @@ export function AttendanceSheetView() {
           <button type="button" onClick={() => shiftMonth(-1)} aria-label={t("Previous month")} className="flex h-10 w-10 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-950 hover:text-zinc-100">
             <ChevronLeft className="h-5 w-5" />
           </button>
-          <span className="min-w-[9.5rem] flex-1 text-center text-base font-semibold text-zinc-100 sm:text-sm">{monthLabel}</span>
+          {/* The month: pick any of the last two years directly (arrows step one month) */}
+          <ThemedSelect
+            aria-label={t("Month")}
+            value={shownMonth}
+            onChange={(e) => setMonth(e.target.value)}
+            className="h-10 min-w-[10rem] flex-1 rounded-full px-3 text-center text-base font-semibold text-zinc-100 sm:text-sm"
+          >
+            {monthOptions.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
+          </ThemedSelect>
           <button
             type="button"
             onClick={() => shiftMonth(1)}
