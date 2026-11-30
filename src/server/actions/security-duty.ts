@@ -36,9 +36,30 @@ type Shift = (typeof SHIFTS)[number];
 
 /** Start / End taps are saved as records linked to the duty (never changed) */
 type Tap = { data: unknown; createdAt: Date };
+type TapData = { action?: string; photo?: string; reason?: string };
 function dutyTimes(taps: Tap[]) {
-  const at = (action: string) => taps.find((x) => (x.data as { action?: string } | null)?.action === action)?.createdAt.toISOString() ?? null;
-  return { startedAt: at("start"), endedAt: at("end") };
+  const first = (action: string) => taps.find((x) => (x.data as TapData | null)?.action === action);
+  const start = first("start");
+  const end = first("end");
+  // Pauses in order; each one is closed by the next Resume
+  const pauses: { at: string; reason: string; resumedAt: string | null }[] = [];
+  for (const x of taps) {
+    const d = (x.data ?? {}) as TapData;
+    if (d.action === "pause") pauses.push({ at: x.createdAt.toISOString(), reason: String(d.reason ?? ""), resumedAt: null });
+    else if (d.action === "resume") {
+      const open = pauses[pauses.length - 1];
+      if (open && !open.resumedAt) open.resumedAt = x.createdAt.toISOString();
+    }
+  }
+  const last = pauses[pauses.length - 1];
+  return {
+    startedAt: start?.createdAt.toISOString() ?? null,
+    endedAt: end?.createdAt.toISOString() ?? null,
+    startPhoto: ((start?.data ?? {}) as TapData).photo ?? null,
+    endPhoto: ((end?.data ?? {}) as TapData).photo ?? null,
+    pauses,
+    paused: !!start && !end && !!last && !last.resumedAt,
+  };
 }
 const tapSelect = { where: { kind: "COMPLETION" }, orderBy: { createdAt: "asc" as const }, select: { data: true, createdAt: true } };
 /** Ranks first in this order, then the rest by name */
@@ -138,6 +159,7 @@ export async function getSecurityDutyDay(date?: string) {
     date: day,
     today,
     editable: canPlan && day >= today,
+    canAct: canPlan,
     duties,
     remark: remark
       ? { text: String((remark.data as { text?: string } | null)?.text ?? ""), by: remark.recordedByName ?? "", at: remark.createdAt.toISOString() }
@@ -248,87 +270,64 @@ export async function saveSecurityDutyRemark(date: string, text: string) {
   return { success: true };
 }
 
-// ─── My shift details (every security guard) ────────────────────────
+// ─── Start / Pause / Resume / End (done by Head Security or Admin) ──
 
-/** profile → security staff id (never changes for an account): saves one database wait per open */
-const staffIdCache = new Map<string, { id: string | null; at: number }>();
-async function myStaffId(profileId: string): Promise<string | null> {
-  const hit = staffIdCache.get(profileId);
-  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.id;
-  const me = await prisma.securityStaff.findUnique({ where: { profileId }, select: { id: true } });
-  if (staffIdCache.size > 500) staffIdCache.clear();
-  staffIdCache.set(profileId, { id: me?.id ?? null, at: Date.now() });
-  return me?.id ?? null;
-}
+const PHOTO_PATH_RE = /^registers\/[A-Za-z0-9_\-./]+$/;
+const cleanPhoto = (v: unknown) => (typeof v === "string" && v.length <= 300 && PHOTO_PATH_RE.test(v) && !v.includes("..") ? v : null);
 
-/** This guard's duties: yesterday (a night shift may still be open) to 7 days ahead, with the day's remarks. */
-export async function getMyDuties() {
-  const user = await requireRole("SECURITY");
-  const today = istDateString();
-  const from = istDateString(new Date(dayStart(today).getTime() - DAY_MS + 12 * 3_600_000));
-  const start = dayStart(from);
-  const end = new Date(dayStart(today).getTime() + 8 * DAY_MS);
-
-  // My staff id (usually remembered) and the remarks at the same time; then my duties
-  const [meId, remarks] = await Promise.all([
-    myStaffId(user.profileId),
-    prisma.registerEntry.findMany({
-      where: { register: DUTY_REMARK_KEY, kind: "ORIGINAL", entryDate: { gte: start, lt: end } },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      select: { entryDate: true, data: true },
-    }),
-  ]);
-  if (!meId) return { error: "Your security staff record was not found" };
-  const rows = await prisma.registerEntry.findMany({
-    where: { register: DUTY_KEY, kind: "ORIGINAL", entryDate: { gte: start, lt: end }, data: { path: ["staffId"], equals: meId } },
-    orderBy: [{ entryDate: "asc" }, { createdAt: "asc" }],
-    take: 50,
-    select: { id: true, entryDate: true, data: true, supplements: tapSelect },
-  });
-
-  const remarkOn = new Map<string, string>();
-  for (const r of remarks) {
-    const d = istDateString(r.entryDate);
-    if (!remarkOn.has(d)) remarkOn.set(d, String((r.data as { text?: string } | null)?.text ?? ""));
-  }
-  const duties = rows
-    .map((r) => {
-      const date = istDateString(r.entryDate);
-      const shift = String((r.data as { shift?: string } | null)?.shift ?? "");
-      const times = dutyTimes(r.supplements);
-      return { id: r.id, date, shift, ...times, remark: remarkOn.get(date) || null };
-    })
-    // Yesterday's only while it is still open (started, not ended)
-    .filter((d) => d.date >= today || (d.startedAt && !d.endedAt))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.shift.localeCompare(b.shift));
-  return { success: true, today, duties };
-}
-
-/** Start or end my own duty. Start: on its date only. End: after Start. Times are the server's clock. */
-export async function tapMyDuty(id: string, action: "start" | "end") {
+/**
+ * Head Security (or Admin) marks a guard's duty: start / end with a photo,
+ * pause with a typed reason, resume. Order is checked here; a double tap is
+ * refused by the database (one token per step) and answered as success.
+ */
+export async function recordDutyAction(input: { id: string; action: string; photo?: string; reason?: string }) {
+  const id = input?.id;
+  const action = input?.action;
   if (typeof id !== "string" || !ID_RE.test(id)) return { error: "Duty not found" };
-  if (action !== "start" && action !== "end") return { error: "Duty not found" };
-  const user = await requireRole("SECURITY");
-  const [me, row] = await Promise.all([
-    prisma.securityStaff.findUnique({
-      where: { profileId: user.profileId },
-      select: { id: true, employeeId: true, gate: { select: { name: true } } },
-    }),
+  if (action !== "start" && action !== "end" && action !== "pause" && action !== "resume") return { error: "Duty not found" };
+
+  let photo: string | null = null;
+  if (action === "start" || action === "end") {
+    photo = cleanPhoto(input.photo);
+    if (!photo) return { error: "Take the photo first" };
+  }
+  let reason = "";
+  if (action === "pause") {
+    reason = typeof input.reason === "string" ? input.reason.trim() : "";
+    if (reason.length < 2) return { error: "Type the reason for the pause" };
+    if (reason.length > 300) return { error: "Keep the reason under 300 characters" };
+  }
+
+  const [{ canPlan, who }, row] = await Promise.all([
+    dutyAccess(),
     prisma.registerEntry.findFirst({
       where: { id, register: DUTY_KEY, kind: "ORIGINAL" },
-      select: { id: true, entryDate: true, data: true, supplements: tapSelect },
+      select: { id: true, entryDate: true, supplements: tapSelect },
     }),
   ]);
-  if (!me || !row || (row.data as { staffId?: string } | null)?.staffId !== me.id) return { error: "Duty not found" };
-  const { startedAt, endedAt } = dutyTimes(row.supplements);
+  if (!canPlan) return { error: "Only Head Security or the Main Admin can start or end a duty" };
+  if (!row) return { error: "Duty not found" };
+
+  const t = dutyTimes(row.supplements);
+  let token: string;
   if (action === "start") {
-    if (startedAt) return { success: true, duplicate: true };
+    if (t.startedAt) return { success: true, duplicate: true };
     if (istDateString(row.entryDate) !== istDateString()) return { error: "You can start this duty only on its date" };
+    token = `duty-start-${row.id}`;
+  } else if (!t.startedAt) {
+    return { error: "Start the duty first" };
+  } else if (t.endedAt) {
+    return { success: true, duplicate: true };
+  } else if (action === "end") {
+    token = `duty-end-${row.id}`;
+  } else if (action === "pause") {
+    if (t.paused) return { success: true, duplicate: true };
+    token = `duty-pause-${row.id}-${t.pauses.length + 1}`;
   } else {
-    if (!startedAt) return { error: "Start the duty first" };
-    if (endedAt) return { success: true, duplicate: true };
+    if (!t.paused) return { success: true, duplicate: true };
+    token = `duty-resume-${row.id}-${t.pauses.length}`;
   }
+
   try {
     await prisma.registerEntry.create({
       data: {
@@ -336,20 +335,15 @@ export async function tapMyDuty(id: string, action: "start" | "end") {
         kind: "COMPLETION",
         parentId: row.id,
         entryDate: row.entryDate,
-        data: { action },
-        searchText: action,
-        // One Start and one End per duty: a double tap is refused by the database
-        clientToken: `duty-${action}-${row.id}`,
-        recordedById: user.profileId,
-        recordedByName: user.name,
-        recordedByRole: user.role,
-        recordedByEmployeeId: me.employeeId ?? null,
-        recordedAtGate: me.gate?.name ?? null,
+        data: action === "pause" ? { action, reason } : photo ? { action, photo } : { action },
+        searchText: action === "pause" ? `pause ${reason}`.toLowerCase().slice(0, 500) : action,
+        clientToken: token,
+        ...who,
       },
     });
   } catch (err: any) {
     if (err?.code === "P2002") return { success: true, duplicate: true };
-    console.error("[tapMyDuty] failed:", err?.message);
+    console.error("[recordDutyAction] failed:", err?.message);
     return { error: "Could not save. Please try again." };
   }
   notifyLive(LIVE_TOPIC);

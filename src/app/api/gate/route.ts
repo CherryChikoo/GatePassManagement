@@ -62,7 +62,7 @@ import { getHodActivity } from "@/server/actions/hod-activity";
 import { confirmHostelArrival, getHostelPassesToday, verifyHostelPass } from "@/server/actions/warden-scan";
 import { listCustomRegisters } from "@/server/actions/custom-registers";
 import { getAttendanceMonth } from "@/server/actions/attendance";
-import { getMyDuties, getSecurityDutyDay } from "@/server/actions/security-duty";
+import { getSecurityDutyDay } from "@/server/actions/security-duty";
 import { getSirosInside, getSirosPersonDetails, listSirosPeople } from "@/server/actions/siros-people";
 import {
   getCheckInQr,
@@ -184,7 +184,6 @@ const GATE_FUNCTIONS = {
   listCustomRegisters,
   getAttendanceMonth,
   getSecurityDutyDay,
-  getMyDuties,
   listSirosPeople,
   getSirosPersonDetails,
   getSirosInside,

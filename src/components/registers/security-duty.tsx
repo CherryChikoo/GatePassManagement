@@ -8,9 +8,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { liveSince } from "@/lib/realtime/live";
 import { useSafetyReload } from "@/lib/realtime/safety-reload";
-import { Check, ChevronLeft, ChevronRight, Lock, Plus, Search, Users, X } from "lucide-react";
+import { Camera, Check, ChevronLeft, ChevronRight, Loader2, Lock, Pause, Play, Plus, Search, Users, X } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { Modal } from "@/components/ui/primitives";
+import { useCamera } from "@/components/ui/camera-capture";
+import { ZoomablePhoto } from "@/components/ui/zoomable-photo";
+import { compressPhoto } from "@/lib/images/compress-photo";
+import { StoredPhoto } from "./register-form";
 import { ConfirmDialog } from "@/components/ui/alert-dialog";
 import { DateField } from "@/components/ui/date-field";
 import { LoadingPill } from "@/components/ui/loading-pill";
@@ -19,15 +23,28 @@ import { callGate } from "@/lib/gate-call";
 import { actionErrorMessage } from "@/lib/deployment";
 import { istDateString } from "@/lib/time/ist";
 import { cn, formatTime } from "@/lib/utils";
-import { addSecurityDuty, removeSecurityDuty, saveSecurityDutyRemark } from "@/server/actions/security-duty";
+import { addSecurityDuty, recordDutyAction, removeSecurityDuty, saveSecurityDutyRemark } from "@/server/actions/security-duty";
 import { formatInstant } from "./format";
 
 type Shift = "A" | "B" | "C";
 const SHIFTS: Shift[] = ["A", "B", "C"];
-type Duty = { id: string; shift: Shift; staffId: string; name: string; rank: string; startedAt?: string | null; endedAt?: string | null };
+type Pause = { at: string; reason: string; resumedAt: string | null };
+type Duty = {
+  id: string;
+  shift: Shift;
+  staffId: string;
+  name: string;
+  rank: string;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  startPhoto?: string | null;
+  endPhoto?: string | null;
+  pauses?: Pause[];
+  paused?: boolean;
+};
 type Staff = { id: string; name: string; rank: string };
 type Remark = { text: string; by: string; at: string } | null;
-type DayData = { success: boolean; date: string; today: string; editable: boolean; duties: Duty[]; staff: Staff[]; remark?: Remark } | { error: string };
+type DayData = { success: boolean; date: string; today: string; editable: boolean; canAct?: boolean; duties: Duty[]; staff: Staff[]; remark?: Remark } | { error: string };
 
 const LIVE = ["reg:SECURITY_DAILY"];
 const shiftDate = (date: string, days: number) => istDateString(new Date(new Date(`${date}T12:00:00+05:30`).getTime() + days * 86_400_000));
@@ -241,7 +258,8 @@ export function SecurityDutyView() {
                 const others = (shiftsOf.get(d.staffId) ?? []).filter((x) => x !== shift);
                 const saving = d.id.startsWith("tmp-");
                 return (
-                  <li key={d.id} className={cn("flex min-h-16 items-center gap-3 px-4 py-2.5 transition-opacity", saving && "opacity-60")}>
+                  <li key={d.id} className={cn("px-4 py-2.5 transition-opacity", saving && "opacity-60")}>
+                    <div className="flex min-h-16 items-center gap-3">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-500/10 text-sm font-bold text-orange-600" aria-hidden="true">
                       {d.name.trim().charAt(0).toUpperCase()}
                     </span>
@@ -255,7 +273,6 @@ export function SecurityDutyView() {
                           </span>
                         )}
                       </span>
-                      <DutyStatus duty={d} today={date === today} line />
                     </span>
                     {editable && !saving && !d.startedAt && (
                       <button
@@ -267,6 +284,8 @@ export function SecurityDutyView() {
                         <X className="h-5 w-5" />
                       </button>
                     )}
+                    </div>
+                    {!saving && <DutyPanel duty={d} isToday={date === today} canAct={!!day.canAct} onDone={reload} />}
                   </li>
                 );
               })}
@@ -452,54 +471,266 @@ function DayRemarks({ date, remark, editable, onSaved }: { date: string; remark:
   );
 }
 
-/** Start / End of one duty: On duty since …, Done …–…, or Not started (today only) */
-export function DutyStatus({
-  duty,
-  today,
-  line = false,
-}: {
-  duty: { startedAt?: string | null; endedAt?: string | null };
-  today: boolean;
-  /** A text line with a coloured dot (lists) instead of a chip */
-  line?: boolean;
-}) {
+/** One guard's duty controls and record: status, times, pauses, photos; buttons for Head Security / Admin. */
+function DutyPanel({ duty, isToday, canAct, onDone }: { duty: Duty; isToday: boolean; canAct: boolean; onDone: () => void }) {
   const t = useT();
-  if (line) {
-    const state = duty.startedAt && duty.endedAt ? "done" : duty.startedAt ? "on" : today ? "waiting" : null;
-    if (!state) return null;
-    return (
-      <span
-        className={cn(
-          "mt-1 flex items-center gap-1.5 text-xs font-medium tabular-nums",
-          state === "on" ? "text-emerald-600" : state === "done" ? "text-zinc-500" : "text-zinc-400"
-        )}
-      >
-        <span
-          className={cn("h-2 w-2 shrink-0 rounded-full", state === "on" ? "bg-emerald-500" : state === "done" ? "bg-zinc-400" : "bg-zinc-300")}
-          aria-hidden="true"
-        />
-        {state === "on"
-          ? `${t("On duty")} · ${formatTime(duty.startedAt!)}`
-          : state === "done"
-          ? `${t("Done")} · ${formatTime(duty.startedAt!)} – ${formatTime(duty.endedAt!)}`
-          : t("Not started")}
-      </span>
-    );
+  const [mode, setMode] = useState<"start" | "end" | "pause" | null>(null);
+  const [photo, setPhoto] = useState("");
+  const [preview, setPreview] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const camera = useCamera();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const base = duty.endedAt ? "ended" : duty.paused ? "paused" : duty.startedAt ? "on" : "waiting";
+  // A saved step shows at once until the reloaded day catches up
+  const shown =
+    done === "end"
+      ? "ended"
+      : done === "start" && base === "waiting"
+      ? "on"
+      : done === "pause" && base === "on"
+      ? "paused"
+      : done === "resume" && base === "paused"
+      ? "on"
+      : base;
+  const pauses = duty.pauses ?? [];
+  const canStart = canAct && shown === "waiting" && isToday;
+  const canMove = canAct && (shown === "on" || shown === "paused");
+
+  const reset = (m: "start" | "end" | "pause" | null) => {
+    setError(null);
+    setPhoto("");
+    setPreview(null);
+    setReason("");
+    setMode(m);
+  };
+  const close = () => {
+    if (saving || uploading) return;
+    reset(null);
+  };
+
+  async function takeFile(file: File) {
+    setUploading(true);
+    setError(null);
+    try {
+      const b64 = await compressPhoto(file);
+      setPreview(b64);
+      const res: any = await callGate("uploadRegisterPhoto", [b64, "SECURITY_DAILY"], 30_000);
+      if (res?.error || !res?.path) {
+        setError(`${t("Photo upload failed:")} ${t(res?.error || "unknown error")}`);
+        setPreview(null);
+        setPhoto("");
+      } else {
+        setPhoto(res.path);
+      }
+    } catch (err: any) {
+      setError(t(err?.message || "Photo upload failed:"));
+      setPreview(null);
+      setPhoto("");
+    }
+    setUploading(false);
   }
-  if (duty.startedAt && duty.endedAt)
-    return (
-      <span className="inline-flex items-center rounded-full bg-zinc-950 px-2 py-0.5 text-[11px] font-semibold text-zinc-500 tabular-nums">
-        {t("Done")} · {formatTime(duty.startedAt)} – {formatTime(duty.endedAt)}
-      </span>
-    );
-  if (duty.startedAt)
-    return (
-      <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 tabular-nums">
-        {t("On duty")} · {formatTime(duty.startedAt)}
-      </span>
-    );
-  if (!today) return null;
-  return <span className="inline-flex items-center rounded-full bg-zinc-950 px-2 py-0.5 text-[11px] font-semibold text-zinc-500">{t("Not started")}</span>;
+  async function openCamera() {
+    if (uploading || saving) return;
+    const r = await camera.open();
+    if (r === "fallback") inputRef.current?.click();
+    else if (r) await takeFile(r);
+  }
+
+  async function send(action: "start" | "end" | "pause" | "resume") {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    const res: any = await recordDutyAction({ id: duty.id, action, photo, reason }).catch((e) => ({
+      error: actionErrorMessage(e, "Could not save. Please try again."),
+    }));
+    setSaving(false);
+    if (res?.error) {
+      setError(t(res.error));
+      return;
+    }
+    setDone(action);
+    reset(null);
+    onDone();
+  }
+
+  const bigBtn =
+    "flex h-14 min-w-32 flex-1 items-center justify-center gap-2 rounded-2xl text-base font-semibold shadow-card transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60";
+  const photoClass = "h-14 w-14 overflow-hidden rounded-xl border border-zinc-800 object-cover [&>button]:block [&>button]:h-full [&>button]:w-full";
+
+  return (
+    <div className="mt-2 space-y-2.5 pl-[52px]">
+      {(shown !== "waiting" || isToday) && (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold tabular-nums",
+            shown === "on" && "bg-emerald-500/15 text-emerald-700",
+            shown === "paused" && "bg-amber-500/15 text-amber-700",
+            shown === "ended" && "bg-zinc-950 text-zinc-600",
+            shown === "waiting" && "bg-zinc-950 text-zinc-500"
+          )}
+        >
+          <span className={cn("h-2 w-2 rounded-full", shown === "on" ? "bg-emerald-500" : shown === "paused" ? "bg-amber-500" : "bg-zinc-400")} aria-hidden="true" />
+          {shown === "on" ? t("On duty") : shown === "paused" ? t("Paused") : shown === "ended" ? t("Ended") : t("Not started")}
+        </span>
+      )}
+
+      {duty.startedAt && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-base text-zinc-100">
+          <span className="flex items-center gap-2 tabular-nums">
+            {duty.startPhoto && <StoredPhoto path={duty.startPhoto} alt={t("Start")} className={photoClass} />}
+            <span>
+              {t("Start")} · {formatTime(duty.startedAt)}
+            </span>
+          </span>
+          {duty.endedAt && (
+            <span className="flex items-center gap-2 tabular-nums">
+              {duty.endPhoto && <StoredPhoto path={duty.endPhoto} alt={t("End")} className={photoClass} />}
+              <span>
+                {t("End")} · {formatTime(duty.endedAt)}
+              </span>
+            </span>
+          )}
+        </div>
+      )}
+
+      {pauses.length > 0 && (
+        <ul className="space-y-1 text-sm text-zinc-300">
+          {pauses.map((p, i) => (
+            <li key={i} className="break-words tabular-nums">
+              {formatTime(p.at)}
+              {p.resumedAt ? ` – ${formatTime(p.resumedAt)}` : ""} · {p.reason}
+            </li>
+          ))}
+          {shown === "ended" && (
+            <li className="font-semibold text-zinc-100">
+              {t("Pauses")} · {pauses.length}
+            </li>
+          )}
+        </ul>
+      )}
+
+      {(canStart || canMove) && (
+        <div className="flex flex-wrap gap-2">
+          {canStart && (
+            <button type="button" onClick={() => reset("start")} className={cn(bigBtn, "bg-orange-600 text-white hover:bg-orange-700")}>
+              <Camera className="h-5 w-5" aria-hidden="true" /> {t("Start")}
+            </button>
+          )}
+          {canMove && shown === "on" && (
+            <button type="button" onClick={() => reset("pause")} className={cn(bigBtn, "border-2 border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-orange-500/40")}>
+              <Pause className="h-5 w-5" aria-hidden="true" /> {t("Pause")}
+            </button>
+          )}
+          {canMove && shown === "paused" && (
+            <button type="button" disabled={saving} onClick={() => void send("resume")} className={cn(bigBtn, "bg-emerald-600 text-white hover:bg-emerald-700")}>
+              <Play className="h-5 w-5" aria-hidden="true" /> {t("Resume")}
+            </button>
+          )}
+          {canMove && (
+            <button type="button" onClick={() => reset("end")} className={cn(bigBtn, "bg-orange-600 text-white hover:bg-orange-700")}>
+              <Camera className="h-5 w-5" aria-hidden="true" /> {t("End")}
+            </button>
+          )}
+        </div>
+      )}
+      {!mode && error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+
+      <Modal
+        open={!!mode}
+        onClose={close}
+        title={`${mode === "start" ? t("Start") : mode === "end" ? t("End") : t("Pause")} — ${duty.name}`}
+        className="max-w-lg"
+      >
+        {mode === "pause" ? (
+          <div className="space-y-3">
+            <label className="block space-y-1.5">
+              <span className="text-base font-semibold text-zinc-100">{t("Reason")}</span>
+              <textarea
+                value={reason}
+                maxLength={300}
+                rows={3}
+                onChange={(e) => setReason(e.target.value)}
+                className="w-full resize-none rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-3 text-base text-zinc-100 outline-none focus:border-orange-500/50 focus:ring-4 focus:ring-orange-500/10"
+              />
+            </label>
+            {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+            <button
+              type="button"
+              disabled={saving || reason.trim().length < 2}
+              onClick={() => void send("pause")}
+              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-orange-600 text-base font-semibold text-white shadow-card hover:bg-orange-700 active:scale-[0.98] disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Check className="h-5 w-5" aria-hidden="true" />} {t("Pause")}
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="relative aspect-[4/3] w-full">
+              {preview ? (
+                <div className="h-full w-full overflow-hidden rounded-2xl border-2 border-zinc-800 bg-zinc-950 [&>button]:block [&>button]:h-full [&>button]:w-full">
+                  <ZoomablePhoto src={preview} alt={t("Take photo")} className="h-full w-full object-cover" />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openCamera}
+                  disabled={uploading}
+                  className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-orange-500/50 bg-orange-500/5 text-base font-semibold text-zinc-200 hover:bg-orange-500/10"
+                >
+                  <Camera className="h-10 w-10 text-orange-500" aria-hidden="true" />
+                  {t("Take photo")}
+                </button>
+              )}
+              {uploading && (
+                <span className="absolute inset-0 flex items-center justify-center rounded-2xl bg-white/70">
+                  <Loader2 className="h-8 w-8 animate-spin text-orange-600" aria-label={t("Uploading…")} />
+                </span>
+              )}
+            </div>
+            {camera.element}
+            <input
+              ref={inputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void takeFile(f);
+              }}
+            />
+            {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={openCamera}
+                disabled={uploading || saving || !preview}
+                className="flex h-14 items-center justify-center gap-2 rounded-2xl border-2 border-zinc-700 bg-zinc-900 text-base font-semibold text-zinc-100 disabled:opacity-40"
+              >
+                <Camera className="h-5 w-5" aria-hidden="true" /> {t("Retake")}
+              </button>
+              <button
+                type="button"
+                disabled={saving || uploading || !photo}
+                onClick={() => mode && void send(mode)}
+                className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-orange-600 text-base font-semibold text-white shadow-card hover:bg-orange-700 active:scale-[0.98] disabled:opacity-50"
+              >
+                {saving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Check className="h-5 w-5" aria-hidden="true" />} {t("Save")}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
 }
 
 /**
