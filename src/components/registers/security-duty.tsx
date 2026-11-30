@@ -581,10 +581,10 @@ function DutyPanel({
   // Security: solid, dark, clearly coloured buttons. Admin: the portal's usual coral + plain buttons
   const look = security
     ? {
-        start: "border-transparent bg-orange-600 font-bold text-white hover:bg-orange-700",
-        pause: "border-transparent bg-amber-600 font-bold text-white hover:bg-amber-700",
+        start: "border-transparent bg-emerald-600 font-bold text-white hover:bg-emerald-700",
+        pause: "border-transparent bg-blue-600 font-bold text-white hover:bg-blue-700",
         resume: "border-transparent bg-emerald-600 font-bold text-white hover:bg-emerald-700",
-        end: "border-transparent bg-[#c2381f] font-bold text-white hover:bg-[#a92f19]",
+        end: "border-transparent bg-red-600 font-bold text-white hover:bg-red-700",
       }
     : {
         start: "border-transparent bg-orange-600 text-white hover:bg-orange-700",
