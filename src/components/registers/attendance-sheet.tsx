@@ -174,12 +174,17 @@ export function AttendanceSheetView() {
     const next = new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
     if (next <= today.slice(0, 7)) setMonth(next);
   };
-  // Months to pick from: this month and the 23 before it
-  const monthOptions = Array.from({ length: 24 }, (_, i) => {
-    const [y, m] = today.slice(0, 7).split("-").map(Number);
-    const d = new Date(Date.UTC(y, m - 1 - i, 1));
-    return { value: d.toISOString().slice(0, 7), label: d.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }) };
-  });
+  // Year and month picked separately (this year and the one before; no month after this one)
+  const [shownYear, shownMon] = shownMonth.split("-").map(Number);
+  const [thisYear, thisMon] = today.slice(0, 7).split("-").map(Number);
+  const yearOptions = [thisYear, thisYear - 1, thisYear - 2];
+  const monthNames = Array.from({ length: 12 }, (_, i) =>
+    new Date(Date.UTC(2000, i, 1)).toLocaleDateString("en-IN", { month: "long", timeZone: "UTC" })
+  );
+  const pickMonth = (y: number, m: number) => {
+    const mm = y === thisYear ? Math.min(m, thisMon) : m;
+    setMonth(`${y}-${String(mm).padStart(2, "0")}`);
+  };
   const monthLabel = new Date(`${shownMonth}-01T00:00:00+05:30`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
   const dayLabel = (day: number) =>
     new Date(`${dateOf(day)}T00:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
@@ -229,16 +234,28 @@ export function AttendanceSheetView() {
           <button type="button" onClick={() => shiftMonth(-1)} aria-label={t("Previous month")} className="flex h-10 w-10 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-950 hover:text-zinc-100">
             <ChevronLeft className="h-5 w-5" />
           </button>
-          {/* The month: pick any of the last two years directly (arrows step one month) */}
+          {/* Month and year: two pickers (the arrows still step one month) */}
           <ThemedSelect
             aria-label={t("Month")}
-            value={shownMonth}
-            onChange={(e) => setMonth(e.target.value)}
-            className="h-10 min-w-[10rem] flex-1 rounded-full px-3 text-center text-base font-semibold text-zinc-100 sm:text-sm"
+            value={String(shownMon)}
+            onChange={(e) => pickMonth(shownYear, Number(e.target.value))}
+            className="h-10 min-w-0 flex-1 rounded-full px-3 text-center text-base font-semibold text-zinc-100 sm:w-36 sm:flex-none sm:text-sm"
           >
-            {monthOptions.map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}
+            {monthNames.map((name, i) => (
+              <option key={name} value={String(i + 1)} disabled={shownYear === thisYear && i + 1 > thisMon}>
+                {t(name)}
+              </option>
+            ))}
+          </ThemedSelect>
+          <ThemedSelect
+            aria-label={t("Year")}
+            value={String(shownYear)}
+            onChange={(e) => pickMonth(Number(e.target.value), shownMon)}
+            className="h-10 w-24 shrink-0 rounded-full px-3 text-center text-base font-semibold tabular-nums text-zinc-100 sm:text-sm"
+          >
+            {yearOptions.map((y) => (
+              <option key={y} value={String(y)}>
+                {y}
               </option>
             ))}
           </ThemedSelect>

@@ -2163,4 +2163,5 @@ export const te: Record<string, string> = {
   "This visit was already updated.": "ఈ సందర్శన ఇప్పటికే మార్చబడింది.",
   "Month": "నెల",
   "Nothing has changed.": "ఏమీ మార్చలేదు.",
+  "The photo is too dark. Take it again.": "ఫోటో చాలా చీకటిగా ఉంది. మళ్ళీ తీయండి.",
 };

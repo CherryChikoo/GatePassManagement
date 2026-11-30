@@ -58,7 +58,7 @@ export function prefetchSecurityDuty(date = istDateString()) {
 
 function RankBadge({ rank }: { rank: string }) {
   return (
-    <span className="inline-flex shrink-0 items-center rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-orange-600">
+    <span className="inline-flex shrink-0 items-center rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-bold tracking-wide text-[#b4412c] ring-1 ring-inset ring-orange-300">
       {rank}
     </span>
   );
@@ -258,34 +258,24 @@ export function SecurityDutyView() {
                 const others = (shiftsOf.get(d.staffId) ?? []).filter((x) => x !== shift);
                 const saving = d.id.startsWith("tmp-");
                 return (
-                  <li key={d.id} className={cn("px-4 py-2.5 transition-opacity", saving && "opacity-60")}>
-                    <div className="flex min-h-16 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-500/10 text-sm font-bold text-orange-600" aria-hidden="true">
-                      {d.name.trim().charAt(0).toUpperCase()}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block break-words text-base font-medium leading-snug text-zinc-100">{d.name}</span>
-                      <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <RankBadge rank={d.rank} />
-                        {others.length > 0 && (
-                          <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-600">
-                            {t("Overtime")} · {others.join(", ")}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    {editable && !saving && !d.startedAt && (
-                      <button
-                        type="button"
-                        aria-label={t("Remove")}
-                        onClick={() => setRemove(d)}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-red-500/10 hover:text-red-400"
-                      >
-                        <X className="h-5 w-5" />
-                      </button>
-                    )}
-                    </div>
-                    {!saving && <DutyPanel duty={d} isToday={date === today} canAct={!!day.canAct} onDone={reload} />}
+                  <li key={d.id} className={cn("transition-opacity", saving && "opacity-60")}>
+                    <DutyPanel
+                      duty={d}
+                      isToday={date === today}
+                      canAct={!!day.canAct && !saving}
+                      onDone={reload}
+                      badges={
+                        <>
+                          <RankBadge rank={d.rank} />
+                          {others.length > 0 && (
+                            <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900 ring-1 ring-inset ring-amber-300">
+                              {t("Overtime")} · {others.join(", ")}
+                            </span>
+                          )}
+                        </>
+                      }
+                      onRemove={editable && !saving && !d.startedAt ? () => setRemove(d) : undefined}
+                    />
                   </li>
                 );
               })}
@@ -356,12 +346,12 @@ export function SecurityDutyView() {
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-2">
-                          <span className="min-w-0 break-words text-base text-zinc-100">{s.name}</span>
+                          <span className="min-w-0 break-words text-lg font-semibold text-zinc-100">{s.name}</span>
                           <RankBadge rank={s.rank} />
                         </span>
                         {other.length > 0 && (
-                          <span className="mt-0.5 block text-xs font-medium text-amber-600">
-                            {t("In shift {s}", { s: other.join(", ") })} — {t("Overtime")}
+                          <span className="mt-1.5 inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-sm font-semibold text-amber-900 ring-1 ring-inset ring-amber-300">
+                            {t("In shift {s}", { s: other.join(", ") })} · {t("Overtime")}
                           </span>
                         )}
                       </span>
@@ -472,7 +462,21 @@ function DayRemarks({ date, remark, editable, onSaved }: { date: string; remark:
 }
 
 /** One guard's duty controls and record: status, times, pauses, photos; buttons for Head Security / Admin. */
-function DutyPanel({ duty, isToday, canAct, onDone }: { duty: Duty; isToday: boolean; canAct: boolean; onDone: () => void }) {
+function DutyPanel({
+  duty,
+  isToday,
+  canAct,
+  onDone,
+  badges,
+  onRemove,
+}: {
+  duty: Duty;
+  isToday: boolean;
+  canAct: boolean;
+  onDone: () => void;
+  badges?: React.ReactNode;
+  onRemove?: () => void;
+}) {
   const t = useT();
   const [mode, setMode] = useState<"start" | "end" | "pause" | null>(null);
   const [photo, setPhoto] = useState("");
@@ -518,6 +522,12 @@ function DutyPanel({ duty, isToday, canAct, onDone }: { duty: Duty; isToday: boo
     setError(null);
     try {
       const b64 = await compressPhoto(file);
+      // A black / covered-lens picture is refused at once (take it again)
+      if (await tooDark(b64)) {
+        setError(t("The photo is too dark. Take it again."));
+        setUploading(false);
+        return;
+      }
       setPreview(b64);
       const res: any = await callGate("uploadRegisterPhoto", [b64, "SECURITY_DAILY"], 30_000);
       if (res?.error || !res?.path) {
@@ -559,80 +569,103 @@ function DutyPanel({ duty, isToday, canAct, onDone }: { duty: Duty; isToday: boo
   }
 
   const bigBtn =
-    "flex h-14 min-w-32 flex-1 items-center justify-center gap-2 rounded-2xl text-base font-semibold shadow-card transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60";
-  const photoClass = "h-14 w-14 overflow-hidden rounded-xl border border-zinc-800 object-cover [&>button]:block [&>button]:h-full [&>button]:w-full";
-
-  return (
-    <div className="mt-2 space-y-2.5 pl-[52px]">
-      {(shown !== "waiting" || isToday) && (
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold tabular-nums",
-            shown === "on" && "bg-emerald-500/15 text-emerald-700",
-            shown === "paused" && "bg-amber-500/15 text-amber-700",
-            shown === "ended" && "bg-zinc-950 text-zinc-600",
-            shown === "waiting" && "bg-zinc-950 text-zinc-500"
-          )}
-        >
-          <span className={cn("h-2 w-2 rounded-full", shown === "on" ? "bg-emerald-500" : shown === "paused" ? "bg-amber-500" : "bg-zinc-400")} aria-hidden="true" />
-          {shown === "on" ? t("On duty") : shown === "paused" ? t("Paused") : shown === "ended" ? t("Ended") : t("Not started")}
+    "flex h-14 min-w-36 flex-1 items-center justify-center gap-2 rounded-2xl text-lg font-bold text-white shadow-[0_8px_18px_-12px_rgba(16,24,40,0.55)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98] disabled:opacity-60";
+  const tone = {
+    on: { card: "bg-emerald-50/70", chip: "bg-emerald-600 text-white", label: t("On duty") },
+    paused: { card: "bg-amber-50/80", chip: "bg-amber-500 text-white", label: t("Paused") },
+    ended: { card: "", chip: "bg-[#52525b] text-white", label: t("Ended") },
+    waiting: { card: "", chip: "bg-white text-zinc-200 ring-1 ring-inset ring-zinc-700", label: t("Not started") },
+  }[shown];
+  const tile = (label: string, at: string | null | undefined, path: string | null | undefined) => (
+    <div className="flex min-w-0 items-center gap-3 rounded-2xl bg-white p-2.5 ring-1 ring-inset ring-zinc-700">
+      {path ? (
+        <StoredPhoto path={path} alt={label} className="h-14 w-14 shrink-0 overflow-hidden rounded-xl object-cover [&>button]:block [&>button]:h-full [&>button]:w-full" />
+      ) : (
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-zinc-950 text-zinc-500" aria-hidden="true">
+          <Camera className="h-5 w-5" />
         </span>
       )}
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold text-zinc-300">{label}</span>
+        <span className="block text-lg font-bold tabular-nums text-zinc-100">{at ? formatTime(at) : "—"}</span>
+      </span>
+    </div>
+  );
 
-      {duty.startedAt && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-base text-zinc-100">
-          <span className="flex items-center gap-2 tabular-nums">
-            {duty.startPhoto && <StoredPhoto path={duty.startPhoto} alt={t("Start")} className={photoClass} />}
-            <span>
-              {t("Start")} · {formatTime(duty.startedAt)}
-            </span>
+  return (
+    <div className={cn("space-y-3 px-4 py-4 transition-colors", tone.card)}>
+      {/* Who, rank, and the state in one solid badge */}
+      <div className="flex items-start gap-3">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-lg font-bold text-white shadow-[0_6px_14px_-8px_rgba(210,52,32,0.7)]" aria-hidden="true">
+          {duty.name.trim().charAt(0).toUpperCase()}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block break-words text-lg font-bold leading-snug text-zinc-100">{duty.name}</span>
+          {badges && <span className="mt-1 flex flex-wrap items-center gap-1.5">{badges}</span>}
+        </span>
+        {(shown !== "waiting" || isToday) && (
+          <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold", tone.chip)}>
+            {shown === "on" && <span className="h-2 w-2 animate-pulse rounded-full bg-white" aria-hidden="true" />}
+            {tone.label}
           </span>
-          {duty.endedAt && (
-            <span className="flex items-center gap-2 tabular-nums">
-              {duty.endPhoto && <StoredPhoto path={duty.endPhoto} alt={t("End")} className={photoClass} />}
-              <span>
-                {t("End")} · {formatTime(duty.endedAt)}
-              </span>
-            </span>
-          )}
+        )}
+        {onRemove && (
+          <button
+            type="button"
+            aria-label={t("Remove")}
+            onClick={onRemove}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-400 ring-1 ring-inset ring-zinc-700 transition-colors hover:bg-red-50 hover:text-red-600 hover:ring-red-300"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
+      </div>
+
+      {/* Start and End: photo + time, side by side */}
+      {duty.startedAt && (
+        <div className="grid grid-cols-2 gap-2.5">
+          {tile(t("Start"), duty.startedAt, duty.startPhoto)}
+          {tile(t("End"), duty.endedAt, duty.endPhoto)}
         </div>
       )}
 
+      {/* Pauses: time and the reason */}
       {pauses.length > 0 && (
-        <ul className="space-y-1 text-sm text-zinc-300">
+        <ul className="space-y-1.5">
           {pauses.map((p, i) => (
-            <li key={i} className="break-words tabular-nums">
-              {formatTime(p.at)}
-              {p.resumedAt ? ` – ${formatTime(p.resumedAt)}` : ""} · {p.reason}
+            <li key={i} className="flex items-start gap-2.5 rounded-2xl bg-amber-50 px-3 py-2 ring-1 ring-inset ring-amber-300">
+              <Pause className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+              <span className="min-w-0 text-base text-zinc-100">
+                <span className="font-bold tabular-nums">
+                  {formatTime(p.at)}
+                  {p.resumedAt ? ` – ${formatTime(p.resumedAt)}` : ""}
+                </span>
+                <span className="break-words font-medium"> · {p.reason}</span>
+              </span>
             </li>
           ))}
-          {shown === "ended" && (
-            <li className="font-semibold text-zinc-100">
-              {t("Pauses")} · {pauses.length}
-            </li>
-          )}
         </ul>
       )}
 
       {(canStart || canMove) && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2.5">
           {canStart && (
-            <button type="button" onClick={() => reset("start")} className={cn(bigBtn, "bg-orange-600 text-white hover:bg-orange-700")}>
+            <button type="button" onClick={() => reset("start")} className={cn(bigBtn, "bg-emerald-600")}>
               <Camera className="h-5 w-5" aria-hidden="true" /> {t("Start")}
             </button>
           )}
           {canMove && shown === "on" && (
-            <button type="button" onClick={() => reset("pause")} className={cn(bigBtn, "border-2 border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-orange-500/40")}>
+            <button type="button" onClick={() => reset("pause")} className={cn(bigBtn, "bg-amber-500")}>
               <Pause className="h-5 w-5" aria-hidden="true" /> {t("Pause")}
             </button>
           )}
           {canMove && shown === "paused" && (
-            <button type="button" disabled={saving} onClick={() => void send("resume")} className={cn(bigBtn, "bg-emerald-600 text-white hover:bg-emerald-700")}>
-              <Play className="h-5 w-5" aria-hidden="true" /> {t("Resume")}
+            <button type="button" disabled={saving} onClick={() => void send("resume")} className={cn(bigBtn, "bg-emerald-600")}>
+              {saving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Play className="h-5 w-5" aria-hidden="true" />} {t("Resume")}
             </button>
           )}
           {canMove && (
-            <button type="button" onClick={() => reset("end")} className={cn(bigBtn, "bg-orange-600 text-white hover:bg-orange-700")}>
+            <button type="button" onClick={() => reset("end")} className={cn(bigBtn, "bg-gradient-to-b from-[#ff6a55] to-[#d23420]")}>
               <Camera className="h-5 w-5" aria-hidden="true" /> {t("End")}
             </button>
           )}
@@ -731,6 +764,27 @@ function DutyPanel({ duty, isToday, canAct, onDone }: { duty: Duty; isToday: boo
       </Modal>
     </div>
   );
+}
+
+/** A picture that is (almost) all black: a covered lens or a camera that was not ready */
+async function tooDark(dataUrl: string): Promise<boolean> {
+  try {
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = 24;
+    c.height = 24;
+    const g = c.getContext("2d");
+    if (!g) return false;
+    g.drawImage(img, 0, 0, 24, 24);
+    const px = g.getImageData(0, 0, 24, 24).data;
+    let sum = 0;
+    for (let i = 0; i < px.length; i += 4) sum += px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
+    return sum / (px.length / 4) < 14;
+  } catch {
+    return false;
+  }
 }
 
 /**
