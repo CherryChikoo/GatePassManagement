@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { cache } from "react";
 import { headers } from "next/headers";
-import { USER_ID_HEADER, USER_EMAIL_HEADER, AUTH_GRACE_HEADER, AUTH_CHECKED_HEADER } from "@/lib/supabase/middleware";
+import { USER_ID_HEADER, USER_EMAIL_HEADER, AUTH_GRACE_HEADER, AUTH_CHECKED_HEADER, AUTH_IAT_HEADER } from "@/lib/supabase/middleware";
+import { readSignedOutAt } from "@/lib/auth/sign-out-all";
 
 export type AuthUser = {
   id: string;
@@ -18,7 +19,20 @@ export type AuthUser = {
 };
 
 // In-memory profile cache with 20s TTL to prevent repeating DB profile queries across components & actions
-const profileCache = new Map<string, { profile: any; expiresAt: number }>();
+// signedOutAt: the Admin "sign out of all devices" marker (epoch seconds, null = never), read together with the profile
+const profileCache = new Map<string, { profile: any; expiresAt: number; signedOutAt?: number | null }>();
+
+/** Issue time of an access token (epoch seconds), read without verifying (the token came from a verified session) */
+function tokenIssuedAt(token: string | undefined | null): number | null {
+  try {
+    const part = token?.split(".")[1];
+    if (!part) return null;
+    const iat = JSON.parse(Buffer.from(part, "base64url").toString("utf-8"))?.iat;
+    return typeof iat === "number" ? iat : null;
+  } catch {
+    return null;
+  }
+}
 
 /** What the profile cache holds (also read by sign-in, which fills the cache) */
 export const AUTH_PROFILE_SELECT = {
@@ -38,6 +52,12 @@ export function invalidateProfileCache(userId?: string) {
   }
 }
 
+/** True when the token was issued at or before the Admin "sign out of all devices" marker (or its age is unknown) */
+function signedOutEverywhere(signedOutAt: number | null | undefined, issuedAt: number | null): boolean {
+  if (!signedOutAt) return false;
+  return issuedAt === null || issuedAt <= signedOutAt;
+}
+
 /**
  * Get the currently authenticated user with their profile.
  * Returns null if not authenticated.
@@ -48,6 +68,8 @@ export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
   // Let in on an expired token while Supabase was unreachable: Security only
   let graceOnly = false;
   let proxyChecked = false;
+  // When this login's access token was issued (compared with the sign-out-everywhere marker)
+  let issuedAt: number | null = null;
 
   // These headers are trustworthy: src/proxy.ts strips any client-supplied
   // values and only sets them after verifying the session JWT signature.
@@ -57,6 +79,8 @@ export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
     userEmail = reqHeaders.get(USER_EMAIL_HEADER);
     graceOnly = reqHeaders.get(AUTH_GRACE_HEADER) === "1";
     proxyChecked = reqHeaders.get(AUTH_CHECKED_HEADER) === "1";
+    const iatHeader = Number(reqHeaders.get(AUTH_IAT_HEADER));
+    if (userId && Number.isFinite(iatHeader) && iatHeader > 0) issuedAt = iatHeader;
   } catch {
     // headers() might throw in certain non-request contexts
   }
@@ -74,6 +98,8 @@ export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
     if (!user) return null;
     userId = user.id;
     userEmail = user.email || null;
+    const { data: sessionData } = await supabase.auth.getSession();
+    issuedAt = tokenIssuedAt(sessionData.session?.access_token);
   }
 
   // Check in-memory profile cache
@@ -82,6 +108,8 @@ export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
     const profile = cached.profile;
     if (!profile || !profile.active) return null;
     if (graceOnly && profile.role !== "SECURITY") return null;
+    if (cached.signedOutAt === undefined) cached.signedOutAt = await readSignedOutAt(userId);
+    if (signedOutEverywhere(cached.signedOutAt, issuedAt)) return null;
     return {
       id: profile.id,
       userId: profile.userId,
@@ -93,10 +121,13 @@ export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
     };
   }
 
-  const profile = await prisma.profile.findUnique({
-    where: { userId },
-    select: AUTH_PROFILE_SELECT,
-  });
+  const [profile, signedOutAt] = await Promise.all([
+    prisma.profile.findUnique({
+      where: { userId },
+      select: AUTH_PROFILE_SELECT,
+    }),
+    readSignedOutAt(userId),
+  ]);
 
   if (!profile || !profile.active) return null;
   if (graceOnly && profile.role !== "SECURITY") return null;
@@ -104,7 +135,9 @@ export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
   profileCache.set(userId, {
     profile,
     expiresAt: Date.now() + 20_000,
+    signedOutAt,
   });
+  if (signedOutEverywhere(signedOutAt, issuedAt)) return null;
 
   return {
     id: profile.id,

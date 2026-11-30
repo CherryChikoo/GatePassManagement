@@ -5,6 +5,7 @@ import { Banner } from "@/components/ui/banner";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { DateField } from "@/components/ui/date-field";
 import { ResetPasswordButton } from "@/components/users/reset-password-button";
+import { SignOutEverywhereButton } from "@/components/users/sign-out-everywhere";
 import { UserEditModal } from "@/components/users/user-edit-modal";
 import { showToast } from "@/lib/toast";
 import { PagerBar } from "@/components/ui/pager-bar";
@@ -77,6 +78,8 @@ interface Props {
   faculty: any[];
   wardens: any[];
   gates: any[];
+  /** Last "sign out of all devices" for this person (null = never) */
+  signedOut?: { at: string; by: string } | null;
 }
 
 export function UserDetailClient({
@@ -85,9 +88,11 @@ export function UserDetailClient({
   faculty,
   wardens,
   gates,
+  signedOut = null,
 }: Props) {
   const router = useRouter();
   const [user, setUser] = useState(targetUser);
+  const [signedOutInfo, setSignedOutInfo] = useState<{ at: string; by: string } | null>(signedOut);
   // Saved in the Edit window → the page reloads its data: show the new details
   const [shownTarget, setShownTarget] = useState(targetUser);
   if (targetUser !== shownTarget) {
@@ -314,6 +319,11 @@ export function UserDetailClient({
         {toggleError && (
           <Banner tone="error" onClose={() => setToggleError(null)}>{toggleError}</Banner>
         )}
+        {signedOutInfo && currentUser.role === "ADMIN" && (
+          <Banner tone="info">
+            Signed out of all devices · {new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).format(new Date(signedOutInfo.at))} by {signedOutInfo.by}
+          </Banner>
+        )}
 
         {/* Profile header */}
         <Card>
@@ -397,6 +407,14 @@ export function UserDetailClient({
                 )}
                 {canSetPassword && (
                   <ResetPasswordButton profileId={user.id} name={user.name} className="col-span-2 sm:col-span-1" />
+                )}
+                {currentUser.role === "ADMIN" && user.email !== currentUser.email && (
+                  <SignOutEverywhereButton
+                    profileId={user.id}
+                    name={user.name}
+                    onDone={setSignedOutInfo}
+                    className="col-span-2 sm:col-span-1"
+                  />
                 )}
               </div>
             </div>

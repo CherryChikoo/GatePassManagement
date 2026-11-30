@@ -31,6 +31,12 @@ export const AUTH_CHECKED_HEADER = "x-auth-checked";
  * (user_metadata.must_change_password in the verified token). Read by /set-password.
  */
 export const MUST_CHANGE_HEADER = "x-must-change-password";
+/**
+ * When the verified access token was issued (epoch seconds). getAuthUser compares it with the
+ * "signed out of all devices" marker (src/lib/auth/sign-out-all.ts). Stripped from every
+ * incoming request like the other identity headers.
+ */
+export const AUTH_IAT_HEADER = "x-auth-iat";
 
 /**
  * Set by /api/auth/logout for about a minute. While it is present the proxy treats every
@@ -41,7 +47,7 @@ export const LOGGED_OUT_COOKIE = "gp_logged_out";
 /** "1" while the login still has its starting password (StartingPasswordAlert reads it) */
 const STARTING_PASSWORD_COOKIE = "gp_pw_start";
 
-type VerifiedUser = { id: string; email: string; mustChange?: boolean };
+type VerifiedUser = { id: string; email: string; mustChange?: boolean; iat?: number };
 
 /** The flag comes from the token claims already in hand: no extra request */
 function mustChangeFrom(claims: Record<string, unknown> | null | undefined): boolean {
@@ -111,7 +117,7 @@ async function verifyLocally(token: string): Promise<VerifiedUser | null> {
     if (!payload.sub || typeof payload.exp !== "number") return null;
     // Let Supabase refresh tokens that are about to expire
     if (payload.exp - REFRESH_MARGIN_S < Date.now() / 1000) return null;
-    return { id: payload.sub, email: (payload.email as string) || "", mustChange: mustChangeFrom(payload) };
+    return { id: payload.sub, email: (payload.email as string) || "", mustChange: mustChangeFrom(payload), iat: payload.iat };
   } catch {
     return null;
   }
@@ -137,7 +143,7 @@ async function verifyExpiredButGenuine(token: string): Promise<VerifiedUser | nu
     } else {
       ({ payload } = await jwtVerify(token, JWKS, { ...options, algorithms: ["ES256", "RS256"] }));
     }
-    return payload.sub ? { id: payload.sub, email: (payload.email as string) || "", mustChange: mustChangeFrom(payload) } : null;
+    return payload.sub ? { id: payload.sub, email: (payload.email as string) || "", mustChange: mustChangeFrom(payload), iat: payload.iat } : null;
   } catch {
     return null;
   }
@@ -224,6 +230,7 @@ export async function updateSession(request: NextRequest) {
     headers.delete(USER_EMAIL_HEADER);
     headers.delete(AUTH_GRACE_HEADER);
     headers.delete(MUST_CHANGE_HEADER);
+    headers.delete(AUTH_IAT_HEADER);
     headers.delete(AUTH_CHECKED_HEADER);
     return NextResponse.next({ request: { headers } });
   }
@@ -250,6 +257,7 @@ export async function updateSession(request: NextRequest) {
     headers.delete(USER_EMAIL_HEADER);
     headers.delete(AUTH_GRACE_HEADER);
     headers.delete(MUST_CHANGE_HEADER);
+    headers.delete(AUTH_IAT_HEADER);
     headers.set(AUTH_CHECKED_HEADER, "1");
     return clearLogin(NextResponse.next({ request: { headers } }));
   }
@@ -283,7 +291,7 @@ export async function updateSession(request: NextRequest) {
       // Shared with any other request renewing this same login right now
       const renewal = await renewSession(request, authCookieKey);
       const { error } = renewal;
-      const claims = renewal.claims as { sub?: string; email?: unknown; exp?: unknown; user_metadata?: unknown } | null;
+      const claims = renewal.claims as { sub?: string; email?: unknown; exp?: unknown; iat?: unknown; user_metadata?: unknown } | null;
       if (claims?.sub) {
         for (const c of renewal.cookies) request.cookies.set(c.name, c.value);
         cookiesToSet.push(...renewal.cookies);
@@ -310,7 +318,7 @@ export async function updateSession(request: NextRequest) {
         }
       }
       if (claims?.sub) {
-        user = { id: claims.sub, email: (claims.email as string) || "", mustChange: mustChangeFrom(claims) };
+        user = { id: claims.sub, email: (claims.email as string) || "", mustChange: mustChangeFrom(claims), iat: typeof claims.iat === "number" ? claims.iat : undefined };
         const expMs = typeof claims.exp === "number" ? claims.exp * 1000 : Date.now() + CACHE_TTL_MS;
         if (cookiesToSet.length === 0) {
           sessionCache.set(authCookieKey, {
@@ -349,6 +357,7 @@ export async function updateSession(request: NextRequest) {
   requestHeaders.delete(USER_EMAIL_HEADER);
   requestHeaders.delete(AUTH_GRACE_HEADER);
   requestHeaders.delete(MUST_CHANGE_HEADER);
+  requestHeaders.delete(AUTH_IAT_HEADER);
   requestHeaders.set(AUTH_CHECKED_HEADER, "1");
   if (user && mustChange) requestHeaders.set(MUST_CHANGE_HEADER, "1");
   // "1": login refused — only Security is let in (getAuthUser); "net": renewal unreachable — everyone
@@ -356,6 +365,7 @@ export async function updateSession(request: NextRequest) {
   else if (user && graceNet) requestHeaders.set(AUTH_GRACE_HEADER, "net");
   if (user) {
     requestHeaders.set(USER_ID_HEADER, user.id);
+    if (typeof user.iat === "number") requestHeaders.set(AUTH_IAT_HEADER, String(user.iat));
     if (user.email) requestHeaders.set(USER_EMAIL_HEADER, user.email);
   }
 

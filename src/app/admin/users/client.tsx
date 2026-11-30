@@ -61,6 +61,7 @@ const usersKey = (role: string, page: number, q = "", f: Record<string, string> 
 import { AccountSyncPanel } from "./account-sync-panel";
 import { UserEditModal } from "@/components/users/user-edit-modal";
 import { UserCreateModal } from "@/components/users/user-create-modal";
+import { SignOutEverywhereDialog } from "@/components/users/sign-out-everywhere";
 import { Search,
   UserPlus,
   Users,
@@ -93,7 +94,7 @@ import { FilterSelect } from "@/components/ui/filter-select";
 import { showToast } from "@/lib/toast";
 import { useDebounced } from "@/hooks/use-paged-list";
 import { DEPARTMENTS } from "@/lib/constants";
-import { Rows3, House, UserCheck, SlidersHorizontal } from "lucide-react";
+import { Rows3, House, UserCheck, SlidersHorizontal, LogOut } from "lucide-react";
 
 interface Props {
   user: { name: string; email: string; role: string };
@@ -172,6 +173,7 @@ export function UserManagementClient({
   const [toggling, setToggling] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [userToDelete, setUserToDelete] = useState<string | null>(null);
+  const [signOutTarget, setSignOutTarget] = useState<{ id: string; name: string } | null>(null);
   // Why the delete was refused (shown inside the dialog, with "Deactivate instead" when that applies)
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // Page-level problem from a list action (status change…), shown above the list
@@ -464,6 +466,7 @@ export function UserManagementClient({
           onClick={() => handleToggle(u.id)}
           disabled={toggling === u.id}
         />
+        <IconAction label="Sign out of all devices" icon={<LogOut />} tone="coral" onClick={() => setSignOutTarget({ id: u.id, name: u.name })} />
       </RowActions>
     );
   }
@@ -480,6 +483,7 @@ export function UserManagementClient({
           onClick={() => handleToggle(u.id)}
           disabled={toggling === u.id || deleting === u.id}
         />
+        <IconAction label="Sign out of all devices" icon={<LogOut />} tone="coral" onClick={() => setSignOutTarget({ id: u.id, name: u.name })} />
         <IconAction
           label="Delete"
           icon={deleting === u.id ? <Loader2 className="animate-spin" /> : <Trash2 />}
@@ -1044,6 +1048,8 @@ export function UserManagementClient({
         wardens={wardens}
         gates={gates}
       />
+
+      <SignOutEverywhereDialog profileId={signOutTarget?.id ?? null} name={signOutTarget?.name ?? ""} onClose={() => setSignOutTarget(null)} />
 
       {/* Delete Confirmation Modal */}
       <Modal

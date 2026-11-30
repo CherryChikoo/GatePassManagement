@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db/prisma";
 import type { Prisma } from "@prisma/client";
 import { checkRateLimit } from "@/lib/auth/rate-limiter";
 import { clearRoleLine } from "@/lib/auth/titles";
+import { signOutEverywhere } from "@/lib/auth/sign-out-all";
 import { requireRole, getAuthUser, invalidateProfileCache } from "@/lib/auth/helpers";
 import {
   createUserSchema,
@@ -1731,6 +1732,32 @@ export async function resetUserPassword(profileId: string, newPassword: string) 
     return { error: "Could not change the password. Please try again." };
   }
   return { success: true };
+}
+
+/**
+ * Admin: signs one person out of every device. Their sessions are removed and a marker makes any
+ * still-valid access token stop working at once (src/lib/auth/sign-out-all.ts); they sign in again
+ * with their password. Gate-tablet devices are not touched.
+ */
+export async function signOutUserEverywhere(profileId: string) {
+  const user = await requireRole("ADMIN");
+  if (typeof profileId !== "string" || !profileId) return { error: "User not found" };
+  if (!checkRateLimit(`sign-out-all:${user.id}`, { maxAttempts: 30, windowMs: 15 * 60_000 }).allowed) {
+    return { error: "Too many sign-outs in a short time. Please wait a few minutes." };
+  }
+  const target = await prisma.profile.findUnique({ where: { id: profileId }, select: { userId: true, name: true } });
+  if (!target) return { error: "User not found" };
+  if (target.userId === user.userId) return { error: "You cannot sign yourself out of all devices here. Use Log out." };
+  try {
+    if (!(await signOutEverywhere(target.userId, { name: user.name, role: "Administrator" }))) {
+      return { error: "This person has no login to sign out." };
+    }
+  } catch (err: any) {
+    console.error("[signOutUserEverywhere] failed:", err?.message);
+    return { error: "Could not sign them out. Please try again." };
+  }
+  invalidateProfileCache(target.userId);
+  return { success: true, at: new Date().toISOString(), by: user.name };
 }
 
 /** The Admin users list's search + filters as one database condition */
