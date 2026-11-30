@@ -634,7 +634,9 @@ export function DashboardLayout({
           className={cn(
             "fixed bottom-3 z-40 flex items-center justify-around rounded-[26px] glass shadow-card px-1 h-16",
             // Security has no sidebar: the bar is their navigation on every screen size
-            simpleBar ? "left-3 right-3 lg:left-1/2 lg:right-auto lg:w-[520px] lg:-translate-x-1/2" : "lg:hidden left-3 right-3"
+            simpleBar ? "left-3 right-3 lg:left-1/2 lg:right-auto lg:w-[520px] lg:-translate-x-1/2" : "lg:hidden left-3 right-3",
+            // Security / Civil Supervisor: a clear orange edge so the bar stands out from the page
+            simpleBar && "border-[1.5px]! border-orange-500/60!"
           )}
           style={{ marginBottom: "env(safe-area-inset-bottom)" }}
           aria-label="Main"
