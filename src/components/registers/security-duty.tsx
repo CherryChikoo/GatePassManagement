@@ -253,12 +253,12 @@ export function SecurityDutyView() {
           {inShift.length === 0 ? (
             <p className="px-4 py-8 text-center text-sm text-zinc-500">{t("Nobody in this shift yet.")}</p>
           ) : (
-            <ul className="divide-y divide-zinc-800/70">
+            <ul className="space-y-3 bg-zinc-950 p-3">
               {inShift.map((d) => {
                 const others = (shiftsOf.get(d.staffId) ?? []).filter((x) => x !== shift);
                 const saving = d.id.startsWith("tmp-");
                 return (
-                  <li key={d.id} className={cn("transition-opacity", saving && "opacity-60")}>
+                  <li key={d.id} className={cn("overflow-hidden rounded-2xl border-[1.5px] border-zinc-700 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.06)] transition-opacity", saving && "opacity-60")}>
                     <DutyPanel
                       duty={d}
                       isToday={date === today}
@@ -568,45 +568,31 @@ function DutyPanel({
     onDone();
   }
 
-  const bigBtn =
-    "flex h-14 min-w-36 flex-1 items-center justify-center gap-2 rounded-2xl text-lg font-bold text-white shadow-[0_8px_18px_-12px_rgba(16,24,40,0.55)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98] disabled:opacity-60";
-  const tone = {
-    on: { card: "bg-emerald-50/70", chip: "bg-emerald-600 text-white", label: t("On duty") },
-    paused: { card: "bg-amber-50/80", chip: "bg-amber-500 text-white", label: t("Paused") },
-    ended: { card: "", chip: "bg-[#52525b] text-white", label: t("Ended") },
-    waiting: { card: "", chip: "bg-white text-zinc-200 ring-1 ring-inset ring-zinc-700", label: t("Not started") },
+  const btn =
+    "flex h-12 min-w-32 flex-1 items-center justify-center gap-2 rounded-xl border-2 text-base font-semibold transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60";
+  const status = {
+    on: { cls: "bg-emerald-50 text-emerald-800 ring-emerald-300", dot: "bg-emerald-500", label: t("On duty") },
+    paused: { cls: "bg-amber-50 text-amber-800 ring-amber-300", dot: "bg-amber-500", label: t("Paused") },
+    ended: { cls: "bg-zinc-950 text-zinc-200 ring-zinc-700", dot: "bg-zinc-400", label: t("Ended") },
+    waiting: { cls: "bg-zinc-950 text-zinc-300 ring-zinc-700", dot: "bg-zinc-400", label: t("Not started") },
   }[shown];
-  const tile = (label: string, at: string | null | undefined, path: string | null | undefined) => (
-    <div className="flex min-w-0 items-center gap-3 rounded-2xl bg-white p-2.5 ring-1 ring-inset ring-zinc-700">
-      {path ? (
-        <StoredPhoto path={path} alt={label} className="h-14 w-14 shrink-0 overflow-hidden rounded-xl object-cover [&>button]:block [&>button]:h-full [&>button]:w-full" />
-      ) : (
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-zinc-950 text-zinc-500" aria-hidden="true">
-          <Camera className="h-5 w-5" />
-        </span>
-      )}
-      <span className="min-w-0">
-        <span className="block text-sm font-semibold text-zinc-300">{label}</span>
-        <span className="block text-lg font-bold tabular-nums text-zinc-100">{at ? formatTime(at) : "—"}</span>
-      </span>
-    </div>
-  );
+  const thumb = "h-10 w-10 shrink-0 overflow-hidden rounded-lg object-cover [&>button]:block [&>button]:h-full [&>button]:w-full";
 
   return (
-    <div className={cn("space-y-3 px-4 py-4 transition-colors", tone.card)}>
-      {/* Who, rank, and the state in one solid badge */}
-      <div className="flex items-start gap-3">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-lg font-bold text-white shadow-[0_6px_14px_-8px_rgba(210,52,32,0.7)]" aria-hidden="true">
+    <div className="space-y-3 p-4">
+      {/* Name, rank, status */}
+      <div className="flex items-center gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-500/10 text-base font-bold text-orange-600" aria-hidden="true">
           {duty.name.trim().charAt(0).toUpperCase()}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block break-words text-lg font-bold leading-snug text-zinc-100">{duty.name}</span>
+          <span className="block break-words text-lg font-semibold leading-snug text-zinc-100">{duty.name}</span>
           {badges && <span className="mt-1 flex flex-wrap items-center gap-1.5">{badges}</span>}
         </span>
         {(shown !== "waiting" || isToday) && (
-          <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold", tone.chip)}>
-            {shown === "on" && <span className="h-2 w-2 animate-pulse rounded-full bg-white" aria-hidden="true" />}
-            {tone.label}
+          <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold ring-1 ring-inset", status.cls)}>
+            <span className={cn("h-2 w-2 rounded-full", status.dot)} aria-hidden="true" />
+            {status.label}
           </span>
         )}
         {onRemove && (
@@ -614,33 +600,41 @@ function DutyPanel({
             type="button"
             aria-label={t("Remove")}
             onClick={onRemove}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-400 ring-1 ring-inset ring-zinc-700 transition-colors hover:bg-red-50 hover:text-red-600 hover:ring-red-300"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600"
           >
             <X className="h-5 w-5" />
           </button>
         )}
       </div>
 
-      {/* Start and End: photo + time, side by side */}
+      {/* Start and End on one line (photo, time) */}
       {duty.startedAt && (
-        <div className="grid grid-cols-2 gap-2.5">
-          {tile(t("Start"), duty.startedAt, duty.startPhoto)}
-          {tile(t("End"), duty.endedAt, duty.endPhoto)}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-zinc-800 pt-3 text-base text-zinc-100">
+          <span className="flex items-center gap-2">
+            {duty.startPhoto && <StoredPhoto path={duty.startPhoto} alt={t("Start")} className={thumb} />}
+            <span className="text-zinc-300">{t("Start")}</span>
+            <span className="font-semibold tabular-nums">{formatTime(duty.startedAt)}</span>
+          </span>
+          <span className="flex items-center gap-2">
+            {duty.endPhoto && <StoredPhoto path={duty.endPhoto} alt={t("End")} className={thumb} />}
+            <span className="text-zinc-300">{t("End")}</span>
+            <span className="font-semibold tabular-nums">{duty.endedAt ? formatTime(duty.endedAt) : "—"}</span>
+          </span>
         </div>
       )}
 
-      {/* Pauses: time and the reason */}
+      {/* Pauses */}
       {pauses.length > 0 && (
-        <ul className="space-y-1.5">
+        <ul className="space-y-1 text-base text-zinc-100">
           {pauses.map((p, i) => (
-            <li key={i} className="flex items-start gap-2.5 rounded-2xl bg-amber-50 px-3 py-2 ring-1 ring-inset ring-amber-300">
-              <Pause className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
-              <span className="min-w-0 text-base text-zinc-100">
-                <span className="font-bold tabular-nums">
+            <li key={i} className="flex items-start gap-2">
+              <Pause className="mt-1 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+              <span className="min-w-0 break-words">
+                <span className="font-semibold tabular-nums">
                   {formatTime(p.at)}
-                  {p.resumedAt ? ` – ${formatTime(p.resumedAt)}` : ""}
-                </span>
-                <span className="break-words font-medium"> · {p.reason}</span>
+                  {p.resumedAt ? " – " + formatTime(p.resumedAt) : ""}
+                </span>{" "}
+                · {p.reason}
               </span>
             </li>
           ))}
@@ -648,24 +642,24 @@ function DutyPanel({
       )}
 
       {(canStart || canMove) && (
-        <div className="flex flex-wrap gap-2.5">
+        <div className="flex flex-wrap gap-2">
           {canStart && (
-            <button type="button" onClick={() => reset("start")} className={cn(bigBtn, "bg-emerald-600")}>
+            <button type="button" onClick={() => reset("start")} className={cn(btn, "border-transparent bg-orange-600 text-white hover:bg-orange-700")}>
               <Camera className="h-5 w-5" aria-hidden="true" /> {t("Start")}
             </button>
           )}
           {canMove && shown === "on" && (
-            <button type="button" onClick={() => reset("pause")} className={cn(bigBtn, "bg-amber-500")}>
+            <button type="button" onClick={() => reset("pause")} className={cn(btn, "border-amber-400 bg-white text-amber-800 hover:bg-amber-50")}>
               <Pause className="h-5 w-5" aria-hidden="true" /> {t("Pause")}
             </button>
           )}
           {canMove && shown === "paused" && (
-            <button type="button" disabled={saving} onClick={() => void send("resume")} className={cn(bigBtn, "bg-emerald-600")}>
+            <button type="button" disabled={saving} onClick={() => void send("resume")} className={cn(btn, "border-emerald-500 bg-white text-emerald-800 hover:bg-emerald-50")}>
               {saving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Play className="h-5 w-5" aria-hidden="true" />} {t("Resume")}
             </button>
           )}
           {canMove && (
-            <button type="button" onClick={() => reset("end")} className={cn(bigBtn, "bg-gradient-to-b from-[#ff6a55] to-[#d23420]")}>
+            <button type="button" onClick={() => reset("end")} className={cn(btn, "border-orange-500 bg-white text-orange-700 hover:bg-orange-50")}>
               <Camera className="h-5 w-5" aria-hidden="true" /> {t("End")}
             </button>
           )}
