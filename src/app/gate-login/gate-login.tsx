@@ -27,7 +27,7 @@ export function GateNotSetUp() {
           <ShieldAlert className="h-8 w-8" />
         </span>
         <h1 className="mt-5 text-2xl font-semibold tracking-tight text-zinc-100">{t("This tablet is not set up for the gate")}</h1>
-        <Link href="/login" className={cn("mt-7 flex h-14 w-full items-center justify-center rounded-2xl text-lg font-medium", CORAL)}>
+        <Link href="/login?email=1" className={cn("mt-7 flex h-14 w-full items-center justify-center rounded-2xl text-lg font-medium", CORAL)}>
           {t("Sign in")}
         </Link>
       </div>
@@ -149,6 +149,13 @@ export function GateLogin({ gate }: { gate: string }) {
             {showAll ? t("Show only this shift") : t("Show all guards")}
           </button>
         )}
+
+        {/* Admin / Head Security on this tablet: the normal sign-in */}
+        <div className="mt-10 flex justify-center">
+          <Link href="/login?email=1" className="inline-flex h-12 items-center rounded-full px-6 text-base font-medium text-zinc-400 underline-offset-4 hover:text-orange-600 hover:underline">
+            {t("Sign in with email")}
+          </Link>
+        </div>
       </div>
 
       {picked && <PinSheet card={picked} onClose={() => setPicked(null)} />}

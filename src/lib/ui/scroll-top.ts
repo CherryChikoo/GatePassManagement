@@ -9,3 +9,38 @@ export function scrollPageToTop() {
   area?.scrollTo({ top: 0 });
   window.scrollTo({ top: 0 });
 }
+
+/** The portal's page scroll area (or the window) */
+function pageArea() {
+  return typeof document === "undefined" ? null : document.querySelector<HTMLElement>("[data-page-scroll]");
+}
+
+/**
+ * Phones / tablets: a search box tapped further down the page moves up to the top of the page
+ * area once the keyboard is out, so the results show between the box and the keyboard
+ * (no scrolling by hand to see them).
+ */
+export function liftToTop(el: HTMLElement) {
+  if (typeof window === "undefined" || window.innerWidth >= 1024 || !window.matchMedia("(pointer: coarse)").matches) return;
+  setTimeout(() => {
+    if (document.activeElement !== el) return;
+    const area = pageArea();
+    if (area && area.contains(el)) {
+      const top = el.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - 12;
+      area.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    } else {
+      el.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+  }, 300);
+}
+
+/** Where the page is scrolled now, and a function that puts it back there */
+export function rememberScroll(): () => void {
+  const area = pageArea();
+  const top = area ? area.scrollTop : typeof window === "undefined" ? 0 : window.scrollY;
+  return () => {
+    const a = pageArea();
+    if (a) a.scrollTop = top;
+    else window.scrollTo({ top });
+  };
+}

@@ -21,6 +21,7 @@ import { callGate } from "@/lib/gate-call";
 import { MentorPicker, mentorNames, mentorIdsOf } from "@/components/users/mentor-picker";
 import { forgetGateData, prefetchGateData, seedGateData, useGateData } from "@/lib/gate-cache";
 import { ordinal, studyLabel } from "@/lib/students/study";
+import { liftToTop, rememberScroll } from "@/lib/ui/scroll-top";
 
 /**
  * Phone / tablet user row. It keeps its own open state, so a tap redraws only this row,
@@ -192,8 +193,18 @@ export function UserManagementClient({
   }
 
 
+  // Where the page was when a window opened: put back after the save (the list reloads under it)
+  const scrollBack = React.useRef<(() => void) | null>(null);
   function handleOpenEdit(u: any) {
+    scrollBack.current = rememberScroll();
     setEditingUser(u);
+  }
+  /** After a save in a window: the list reloads and the page stays where it was */
+  function refreshInPlace() {
+    const back = scrollBack.current ?? rememberScroll();
+    requestAnimationFrame(back);
+    forgetGateData("users|");
+    void list.reload().then(() => requestAnimationFrame(back));
   }
 
   function handleRoleFilter(next: string) {
@@ -679,11 +690,18 @@ export function UserManagementClient({
           <div className="relative w-full lg:max-w-md">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 pointer-events-none" />
             <input
+              type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              enterKeyHint="search"
+              onFocus={(e) => liftToTop(e.currentTarget)}
+              onKeyDown={(e) => {
+                // Search pressed: the keyboard goes away, the results are in full view
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
               placeholder="Search users by name, email, roll no..."
               aria-label="Search users"
-              className="h-10 w-full rounded-full border border-zinc-800 bg-zinc-900 pl-10 pr-4 text-base sm:text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors hover:border-zinc-700 focus:border-orange-500/50 focus:ring-4 focus:ring-orange-500/10"
+              className="h-11 w-full rounded-full border border-zinc-800 bg-zinc-900 pl-10 pr-4 text-base [&::-webkit-search-cancel-button]:hidden sm:h-10 sm:text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors hover:border-zinc-700 focus:border-orange-500/50 focus:ring-4 focus:ring-orange-500/10"
             />
           </div>
           {/* Phone: one line to swipe; tablet and up: every type visible, wrapping */}
@@ -1082,7 +1100,7 @@ export function UserManagementClient({
         onSaved={(message) => {
           setSuccess(message);
           setEditingUser(null);
-          refreshList();
+          refreshInPlace();
         }}
         faculty={faculty}
         wardens={wardens}

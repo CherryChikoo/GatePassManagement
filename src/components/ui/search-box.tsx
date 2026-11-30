@@ -5,6 +5,7 @@ import { CalendarDays, Search, X, CalendarRange, ChevronLeft, ChevronRight } fro
 import { DateField } from "@/components/ui/date-field";
 import { useT } from "@/components/providers/language-provider";
 import { cn } from "@/lib/utils";
+import { liftToTop } from "@/lib/ui/scroll-top";
 
 /** The portal's rounded search box, with a clear button when something is typed. */
 export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
@@ -17,6 +18,12 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
         value={value}
         maxLength={100}
         onChange={(e) => onChange(e.target.value)}
+        enterKeyHint="search"
+        onFocus={(e) => liftToTop(e.currentTarget)}
+        onKeyDown={(e) => {
+          // Search pressed: the keyboard goes away, the results are in full view
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
         placeholder={placeholder}
         aria-label={placeholder}
         className="h-12 w-full rounded-full border border-zinc-800 bg-zinc-900 pl-11 pr-11 text-base text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors focus:border-orange-500/50 focus:ring-4 focus:ring-orange-500/10 [&::-webkit-search-cancel-button]:hidden"

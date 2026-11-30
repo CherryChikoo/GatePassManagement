@@ -43,7 +43,7 @@ export function AppToast() {
       <div
         role={error ? "alert" : "status"}
         className={cn(
-          "pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl border bg-white py-2.5 pl-2.5 pr-2.5 shadow-[0_18px_40px_-18px_rgba(16,24,40,0.45)]",
+          "pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl border bg-white py-2.5 pl-2.5 pr-2.5 shadow-[0_10px_30px_-8px_rgba(16,24,40,0.18),0_2px_6px_rgba(16,24,40,0.06)]",
           top ? "animate-[toastDown_260ms_cubic-bezier(0.22,1,0.36,1)]" : "animate-scale-in",
           error ? "border-red-500/25" : success ? "border-emerald-500/25" : "border-zinc-800/80"
         )}
@@ -72,9 +72,16 @@ export function AppToast() {
           type="button"
           onClick={() => setToast(null)}
           aria-label={t("Dismiss")}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+          className={cn(
+            "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-1 ring-inset transition-colors",
+            error
+              ? "bg-red-50 text-red-600 ring-red-200 hover:bg-red-100"
+              : success
+                ? "bg-emerald-50 text-emerald-700 ring-emerald-200 hover:bg-emerald-100"
+                : "bg-orange-50 text-[#d23420] ring-orange-200 hover:bg-orange-100"
+          )}
         >
-          <X className="h-4 w-4" aria-hidden="true" />
+          <X className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
         </button>
       </div>
     </div>

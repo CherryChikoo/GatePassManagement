@@ -2165,4 +2165,5 @@ export const te: Record<string, string> = {
   "Gate tablet sign-in is not set up yet. Ask the administrator.": "గేట్ టాబ్లెట్ సైన్-ఇన్ ఇంకా సిద్ధం కాలేదు. అడ్మినిస్ట్రేటర్‌ను అడగండి.",
   "No PIN is set yet. Ask Head Security to set it": "PIN ఇంకా పెట్టలేదు. హెడ్ సెక్యూరిటీని పెట్టమని అడగండి",
   "Your password is changed. Use the new one next time you sign in.": "మీ పాస్‌వర్డ్ మార్చబడింది. తదుపరి సారి కొత్తదానితో సైన్ ఇన్ చేయండి.",
+  "Sign in with email": "ఈమెయిల్‌తో సైన్ ఇన్ చేయండి",
 };
