@@ -649,17 +649,17 @@ function DutyPanel({
             </button>
           )}
           {canMove && shown === "on" && (
-            <button type="button" onClick={() => reset("pause")} className={cn(btn, "border-amber-400 bg-white text-amber-800 hover:bg-amber-50")}>
+            <button type="button" onClick={() => reset("pause")} className={cn(btn, "border-amber-600 bg-amber-50 font-bold text-amber-900 hover:bg-amber-100")}>
               <Pause className="h-5 w-5" aria-hidden="true" /> {t("Pause")}
             </button>
           )}
           {canMove && shown === "paused" && (
-            <button type="button" disabled={saving} onClick={() => void send("resume")} className={cn(btn, "border-emerald-500 bg-white text-emerald-800 hover:bg-emerald-50")}>
+            <button type="button" disabled={saving} onClick={() => void send("resume")} className={cn(btn, "border-emerald-600 bg-emerald-50 font-bold text-emerald-900 hover:bg-emerald-100")}>
               {saving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Play className="h-5 w-5" aria-hidden="true" />} {t("Resume")}
             </button>
           )}
           {canMove && (
-            <button type="button" onClick={() => reset("end")} className={cn(btn, "border-orange-500 bg-white text-orange-700 hover:bg-orange-50")}>
+            <button type="button" onClick={() => reset("end")} className={cn(btn, "border-orange-600 bg-orange-50 font-bold text-[#a3321d] hover:bg-orange-100")}>
               <Camera className="h-5 w-5" aria-hidden="true" /> {t("End")}
             </button>
           )}
