@@ -46,8 +46,8 @@ export async function takePinAttempt(staffId: string): Promise<number | null> {
   const rows = await prisma.$queryRaw<{ c: number }[]>`
     UPDATE "security_pins" SET
       "failed_count" = CASE WHEN "locked_until" IS NOT NULL AND "locked_until" <= (now() AT TIME ZONE 'utc') THEN 1 ELSE "failed_count" + 1 END,
-      "locked_until" = CASE WHEN (CASE WHEN "locked_until" IS NOT NULL AND "locked_until" <= (now() AT TIME ZONE 'utc') THEN 1 ELSE "failed_count" + 1 END) >= ${PIN_MAX_FAILS}
-        THEN (now() AT TIME ZONE 'utc') + make_interval(mins => ${PIN_LOCK_MINUTES}) ELSE NULL END
+      "locked_until" = CASE WHEN (CASE WHEN "locked_until" IS NOT NULL AND "locked_until" <= (now() AT TIME ZONE 'utc') THEN 1 ELSE "failed_count" + 1 END) >= ${PIN_MAX_FAILS}::int
+        THEN (now() AT TIME ZONE 'utc') + make_interval(mins => ${PIN_LOCK_MINUTES}::int) ELSE NULL END
     WHERE "staff_id" = ${staffId} AND ("locked_until" IS NULL OR "locked_until" <= (now() AT TIME ZONE 'utc'))
     RETURNING "failed_count" AS c`;
   return rows.length ? Number(rows[0].c) : null;
@@ -69,10 +69,10 @@ export async function pinLockMinutes(staffId: string): Promise<number> {
 export async function noteDeviceFailure(deviceId: string): Promise<Date | null> {
   const rows = await prisma.$queryRaw<{ p: Date | null }[]>`
     UPDATE "security_devices" SET
-      "failed_count" = CASE WHEN "fail_window_start" IS NULL OR "fail_window_start" < (now() AT TIME ZONE 'utc') - make_interval(mins => ${DEVICE_WINDOW_MINUTES}) THEN 1 ELSE "failed_count" + 1 END,
-      "fail_window_start" = CASE WHEN "fail_window_start" IS NULL OR "fail_window_start" < (now() AT TIME ZONE 'utc') - make_interval(mins => ${DEVICE_WINDOW_MINUTES}) THEN (now() AT TIME ZONE 'utc') ELSE "fail_window_start" END,
-      "paused_until" = CASE WHEN (CASE WHEN "fail_window_start" IS NULL OR "fail_window_start" < (now() AT TIME ZONE 'utc') - make_interval(mins => ${DEVICE_WINDOW_MINUTES}) THEN 1 ELSE "failed_count" + 1 END) >= ${DEVICE_MAX_FAILS}
-        THEN (now() AT TIME ZONE 'utc') + make_interval(mins => ${DEVICE_WINDOW_MINUTES}) ELSE "paused_until" END
+      "failed_count" = CASE WHEN "fail_window_start" IS NULL OR "fail_window_start" < (now() AT TIME ZONE 'utc') - make_interval(mins => ${DEVICE_WINDOW_MINUTES}::int) THEN 1 ELSE "failed_count" + 1 END,
+      "fail_window_start" = CASE WHEN "fail_window_start" IS NULL OR "fail_window_start" < (now() AT TIME ZONE 'utc') - make_interval(mins => ${DEVICE_WINDOW_MINUTES}::int) THEN (now() AT TIME ZONE 'utc') ELSE "fail_window_start" END,
+      "paused_until" = CASE WHEN (CASE WHEN "fail_window_start" IS NULL OR "fail_window_start" < (now() AT TIME ZONE 'utc') - make_interval(mins => ${DEVICE_WINDOW_MINUTES}::int) THEN 1 ELSE "failed_count" + 1 END) >= ${DEVICE_MAX_FAILS}::int
+        THEN (now() AT TIME ZONE 'utc') + make_interval(mins => ${DEVICE_WINDOW_MINUTES}::int) ELSE "paused_until" END
     WHERE "id" = ${deviceId}
     RETURNING "paused_until" AS p`;
   const p = rows[0]?.p ?? null;
