@@ -195,6 +195,7 @@ export function UserManagementClient({
 
   // Where the page was when a window opened: put back after the save (the list reloads under it)
   const scrollBack = React.useRef<(() => void) | null>(null);
+  const savedWhileOpen = React.useRef(false);
   function handleOpenEdit(u: any) {
     scrollBack.current = rememberScroll();
     setEditingUser(u);
@@ -1097,11 +1098,18 @@ export function UserManagementClient({
       {/* Edit a person: the shared window (also used on the person's page) */}
       <UserEditModal
         user={editingUser}
-        onClose={() => setEditingUser(null)}
+        onClose={() => {
+          setEditingUser(null);
+          // Saved while it was open: the list updates now (never moving behind the open window)
+          if (savedWhileOpen.current) {
+            savedWhileOpen.current = false;
+            refreshInPlace();
+          }
+        }}
         onSaved={(message) => {
-          // The window stays open (more to fill, or Close when done); the list updates under it
+          // The window stays open (more to fill, or Close when done)
           setSuccess(message);
-          refreshInPlace();
+          savedWhileOpen.current = true;
         }}
         faculty={faculty}
         wardens={wardens}

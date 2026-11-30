@@ -108,6 +108,7 @@ export function UserDetailClient({
   const [toggleError, setToggleError] = useState<string | null>(null);
   // The Edit window (the same one as in Admin → Users)
   const [editOpen, setEditOpen] = useState(false);
+  const savedWhileOpen = React.useRef(false);
   const [dateFilter, setDateFilter] = useState("ALL"); // ALL, TODAY, WEEK, MONTH, DATE
   const [specificDate, setSpecificDate] = useState(() => istDateString());
   const [permPage, setPermPage] = useState(1);
@@ -1117,11 +1118,18 @@ export function UserDetailClient({
 
       <UserEditModal
         user={editOpen ? user : null}
-        onClose={() => setEditOpen(false)}
+        onClose={() => {
+          setEditOpen(false);
+          // Saved while it was open: the page updates now (nothing moves behind the open window)
+          if (savedWhileOpen.current) {
+            savedWhileOpen.current = false;
+            router.refresh();
+          }
+        }}
         onSaved={(message) => {
           // The window stays open; a notice at the top says it is saved
           showToast({ id: "user-edit", message, tone: "success", durationMs: 4000 });
-          router.refresh();
+          savedWhileOpen.current = true;
         }}
         faculty={faculty}
         wardens={wardens}
