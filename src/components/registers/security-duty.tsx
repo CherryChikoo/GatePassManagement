@@ -259,7 +259,7 @@ export function SecurityDutyView() {
                 const others = (shiftsOf.get(d.staffId) ?? []).filter((x) => x !== shift);
                 const saving = d.id.startsWith("tmp-");
                 return (
-                  <li key={d.id} className={cn("overflow-hidden rounded-2xl border-[1.5px] border-[#b4b4bb] bg-white shadow-[0_4px_12px_-6px_rgba(16,24,40,0.25)] transition-opacity", saving && "opacity-60")}>
+                  <li key={d.id} className={cn("overflow-hidden rounded-2xl border-[1.5px] border-orange-300 bg-white shadow-[0_4px_12px_-6px_rgba(16,24,40,0.25)] transition-opacity", saving && "opacity-60")}>
                     <DutyPanel
                       duty={d}
                       isToday={date === today}
