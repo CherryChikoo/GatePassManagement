@@ -68,7 +68,7 @@ export function StartingPasswordAlert() {
       action={
         <Link
           href="/set-password"
-          className="inline-flex h-9 shrink-0 items-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-4 text-sm font-semibold text-white shadow-[0_6px_14px_-8px_rgba(210,52,32,0.7)]"
+          className="inline-flex h-10 shrink-0 items-center rounded-full bg-gradient-to-b from-[#fbbf24] to-[#d97706] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_6px_14px_-8px_rgba(217,119,6,0.75)] transition-[filter] hover:brightness-105"
         >
           {t("Change password")}
         </Link>

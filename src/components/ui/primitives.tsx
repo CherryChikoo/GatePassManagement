@@ -492,9 +492,9 @@ export function Modal({ open, onClose, title, children, className, scrollTopKey,
               // Security screens: a clear "Go Back" instead of a small ✕
               <button
                 onClick={onClose}
-                className="inline-flex h-12 shrink-0 items-center gap-2.5 rounded-full bg-[#26272d] pl-1.5 pr-4 text-base font-bold text-white hover:bg-black transition-colors -mr-1"
+                className="inline-flex h-12 shrink-0 items-center gap-2.5 rounded-full bg-orange-50 pl-1.5 pr-4 text-base font-bold text-[#b4412c] ring-1 ring-inset ring-orange-300/80 transition-colors hover:bg-orange-100 active:scale-[0.98] -mr-1"
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[0_4px_10px_-4px_rgba(210,52,32,0.7)]">
                   <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" aria-hidden="true">
                     <path d="M19 12H5M12 19l-7-7 7-7" />
                   </svg>

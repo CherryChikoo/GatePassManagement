@@ -79,7 +79,7 @@ export function PersonCell({
           <span className="truncate text-sm font-semibold text-zinc-100">{name}</span>
           {chip}
         </div>
-        {sub && <div className="mt-0.5 truncate text-xs font-medium text-zinc-400">{sub}</div>}
+        {sub && <div className="mt-0.5 truncate text-xs font-medium text-zinc-300">{sub}</div>}
       </div>
     </div>
   );

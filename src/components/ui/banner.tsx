@@ -67,22 +67,24 @@ export function Banner({
       role={tone === "error" ? "alert" : "status"}
       data-keep={keep ? "" : undefined}
       className={cn(
-        "flex items-center gap-3 rounded-2xl border bg-white py-2.5 pl-2.5 pr-2 shadow-[0_12px_28px_-20px_rgba(16,24,40,0.35)] animate-in fade-in-0 slide-in-from-top-1 duration-200",
+        // Icon · words · ✕ — with an action, phones put it on its own line under the words (nothing squeezed)
+        "grid items-center gap-x-3.5 gap-y-2.5 rounded-2xl border bg-white px-3 py-3 shadow-[0_12px_28px_-20px_rgba(16,24,40,0.35)] animate-in fade-in-0 slide-in-from-top-1 duration-200",
+        onClose ? (action ? "grid-cols-[auto_1fr_auto] sm:grid-cols-[auto_1fr_auto_auto]" : "grid-cols-[auto_1fr_auto]") : action ? "grid-cols-[auto_1fr] sm:grid-cols-[auto_1fr_auto]" : "grid-cols-[auto_1fr]",
         EDGE[tone],
         className
       )}
     >
-      <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white", TILE[tone])}>
+      <span className={cn("row-start-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white", TILE[tone])}>
         <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
       </span>
-      <span className="min-w-0 flex-1 break-words text-[15px] font-semibold leading-snug text-zinc-100">{children}</span>
-      {action}
+      <span className="row-start-1 min-w-0 break-words text-[15px] font-semibold leading-relaxed text-zinc-100">{children}</span>
+      {action && <span className="col-start-2 row-start-2 flex sm:col-start-3 sm:row-start-1">{action}</span>}
       {onClose && (
         <button
           type="button"
           onClick={onClose}
           aria-label="Dismiss"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-950 hover:text-zinc-200"
+          className="row-start-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-950 hover:text-zinc-200"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

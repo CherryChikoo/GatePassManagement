@@ -857,12 +857,12 @@ export function OutsidersClient() {
                         </div>
                         <div className="grid grid-cols-2 gap-2 pl-[52px] text-xs">
                           <div className="min-w-0">
-                            <div className="text-[11px] uppercase tracking-wider text-zinc-500">{t("Entry Time")}</div>
-                            <div className="text-zinc-200 tabular-nums">{formatDateTime(new Date(mov.entryTime))}</div>
+                            <div className="text-xs font-semibold text-zinc-300">{t("Entry Time")}</div>
+                            <div className="mt-0.5 text-sm font-semibold text-zinc-100 tabular-nums">{formatDateTime(new Date(mov.entryTime))}</div>
                           </div>
                           <div className="min-w-0">
-                            <div className="text-[11px] uppercase tracking-wider text-zinc-500">{t("Exit Time")}</div>
-                            <div className="text-zinc-200 tabular-nums">{mov.exitTime ? formatDateTime(new Date(mov.exitTime)) : "-"}</div>
+                            <div className="text-xs font-semibold text-zinc-300">{t("Exit Time")}</div>
+                            <div className="mt-0.5 text-sm font-semibold text-zinc-100 tabular-nums">{mov.exitTime ? formatDateTime(new Date(mov.exitTime)) : "-"}</div>
                           </div>
                         </div>
                       </button>
