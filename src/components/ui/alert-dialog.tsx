@@ -103,18 +103,18 @@ export function AlertDialog({
 
           {/* Content */}
           <h3 className="mt-4 text-lg font-semibold text-zinc-100">{title}</h3>
-          {description && <p className="mt-1.5 text-sm leading-relaxed text-zinc-500">{description}</p>}
+          {description && <p className="mt-1.5 text-sm font-medium leading-relaxed text-zinc-300">{description}</p>}
 
           {/* Actions */}
-          <div className="mt-6 flex w-full flex-col-reverse gap-2.5 min-[380px]:flex-row">
+          <div className="mt-6 flex w-full flex-col-reverse gap-2.5 sm:flex-row">
             {showCancel && (
               <button
                 type="button"
                 onClick={handleCancel}
                 className={
                   solid
-                    ? "h-12 flex-1 rounded-2xl border-2 border-red-500 bg-red-50 px-4 text-sm font-bold text-red-600 transition-colors hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-300"
-                    : "h-12 flex-1 rounded-2xl border border-zinc-800 bg-white px-4 text-sm font-semibold text-zinc-200 shadow-[0_6px_16px_-12px_rgba(16,24,40,0.35)] transition-colors hover:bg-zinc-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
+                    ? "min-h-12 flex-1 rounded-2xl border-2 border-red-500 bg-red-50 px-4 text-sm font-bold text-red-600 transition-colors hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-300"
+                    : "min-h-12 flex-1 rounded-2xl border border-zinc-800 bg-white px-4 text-sm font-semibold text-zinc-200 shadow-[0_6px_16px_-12px_rgba(16,24,40,0.35)] transition-colors hover:bg-zinc-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
                 }
               >
                 {cancelText}
@@ -123,7 +123,7 @@ export function AlertDialog({
             <button
               type="button"
               onClick={handleConfirm}
-              className={`h-12 flex-1 rounded-2xl px-4 text-sm font-semibold text-white transition-[filter,transform] duration-150 hover:brightness-105 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40 ${
+              className={`min-h-12 flex-1 rounded-2xl px-4 py-2.5 text-sm font-semibold leading-snug text-white transition-[filter,transform] duration-150 hover:brightness-105 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40 ${
                 solid ? solidButton[type] : `bg-gradient-to-b ${tileMap[type]} ${gloss}`
               }`}
             >
