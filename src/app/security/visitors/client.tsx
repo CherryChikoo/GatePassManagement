@@ -1,4 +1,5 @@
 "use client";
+import { InlineNotice } from "@/components/ui/inline-notice";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { useT } from "@/components/providers/language-provider";
 import { actionErrorMessage } from "@/lib/deployment";
@@ -394,12 +395,8 @@ export function OutsidersClient() {
       <p className="text-lg font-bold leading-snug">{error}</p>
     </div>
   );
-  const successAlert = success && (
-    <div role="status" className="flex items-center gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-emerald-400">
-      <CheckCircle2 className="h-5 w-5 shrink-0" />
-      <p className="text-sm font-medium">{success}</p>
-    </div>
-  );
+  // Saved / exited: a clear green strip right here, sliding in and out
+  const successAlert = <InlineNotice message={success} />;
 
   const labelCls = "field-label block text-sm font-medium text-zinc-300";
   const categoryChip = "inline-flex shrink-0 items-center rounded-full border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[11px] font-medium text-zinc-300";
@@ -501,12 +498,8 @@ export function OutsidersClient() {
       )}
 
       {/* Messages (the form shows its own, next to the submit button) */}
-      {(onHub || showList) && (errorAlert || successAlert) && (
-        <div className="space-y-3">
-          {errorAlert}
-          {successAlert}
-        </div>
-      )}
+      {(onHub || showList) && errorAlert}
+      {(onHub || showList) && successAlert}
 
       {/* Filters: search (both lists) and, for the log, the day — one row on wider screens */}
       {showList && (

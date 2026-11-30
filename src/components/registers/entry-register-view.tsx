@@ -1,4 +1,5 @@
 "use client";
+import { InlineNotice } from "@/components/ui/inline-notice";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { callGate } from "@/lib/gate-call";
 import { ZoomablePhoto } from "@/components/ui/zoomable-photo";
@@ -807,11 +808,7 @@ export function EntryRegisterView({
         </div>
       )}
 
-      {notice && (
-        <div role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-400">
-          <CheckCircle2 className="h-4 w-4 shrink-0" /> {notice}
-        </div>
-      )}
+      <InlineNotice message={notice} />
       {/* The list is on screen (an earlier copy): only a small note, the guard keeps working */}
       {error && data && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-[1.5px] border-amber-500/50 bg-amber-500/10 px-4 py-2.5 text-base font-semibold text-amber-800">

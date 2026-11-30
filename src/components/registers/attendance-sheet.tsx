@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineNotice } from "@/components/ui/inline-notice";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { CheckCheck, ChevronLeft, ChevronRight, Loader2, Lock, MessageSquareText } from "lucide-react";
 import { Modal } from "@/components/ui/primitives";
@@ -238,9 +239,7 @@ export function AttendanceSheetView() {
         </p>
       </div>
 
-      {notice && (
-        <div role="status" className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-400">{notice}</div>
-      )}
+      <InlineNotice message={notice} />
       {saveError && (
         <div role="alert" className="flex items-center gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <span className="min-w-0 flex-1">{saveError}</span>

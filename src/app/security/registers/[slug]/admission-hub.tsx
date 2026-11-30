@@ -10,6 +10,7 @@
  * pop-up. Screens open in place: ?view=gate|new|inside|log (?view=qr: the
  * buttons with the QR pop-up open).
  */
+import { InlineNotice } from "@/components/ui/inline-notice";
 import { useEffect, useMemo, useState } from "react";
 import { BellRing, CheckCircle2, History, MapPin, PencilLine, School } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
@@ -118,11 +119,7 @@ export function AdmissionHub({ register, canCreate }: { register: EntryRegister;
     setBusy(false);
   }
 
-  const noticeBox = notice && (
-    <div role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-400">
-      <CheckCircle2 className="h-4 w-4 shrink-0" /> {notice}
-    </div>
-  );
+  const noticeBox = <InlineNotice message={notice} />;
 
   if (view === "gate" && canCreate) {
     return (
