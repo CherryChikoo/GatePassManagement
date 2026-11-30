@@ -616,7 +616,7 @@ function DutyPanel({
             type="button"
             aria-label={t("Remove")}
             onClick={onRemove}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600 ring-1 ring-inset ring-red-300 transition-colors hover:bg-red-100 active:scale-95"
           >
             <X className="h-5 w-5" />
           </button>
