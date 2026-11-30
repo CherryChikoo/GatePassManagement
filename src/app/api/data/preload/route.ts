@@ -496,6 +496,7 @@ async function preloadStudent(profileId: string) {
       id: true, studentRoll: true, department: true, year: true, semester: true,
       section: true, studentType: true, hostelType: true, status: true,
       roomNumber: true, hostelBlock: true, wardenId: true, course: true,
+      fatherPhone: true, motherPhone: true, guardianPhone: true,
     },
   });
 

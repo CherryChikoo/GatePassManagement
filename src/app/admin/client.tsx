@@ -69,6 +69,34 @@ export function AdminDashboardClient({ user }: Props) {
           ]}
         />
 
+        {/* People */}
+        <section className="space-y-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-orange-400">People</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
+            <StatCard
+              title="Students"
+              value={n(stats.totalStudents)}
+              icon={<GraduationCap />}
+              description={`${n(stats.boysHostellers)} boys · ${n(stats.ladiesHostellers)} girls · ${n(stats.dayScholars)} day`}
+            />
+            <StatCard
+              title="Faculty"
+              value={n(stats.facultyOnly)}
+              icon={<BookOpen />}
+              description="Teaching staff"
+            />
+            <StatCard title="Wardens" value={n(stats.totalWardens)} icon={<Home />} description="Hostel wardens" />
+            <StatCard title="Security" value={n(stats.totalSecurity)} icon={<Shield />} description={`+ ${n(stats.supervisors)} supervisor${n(stats.supervisors) === 1 ? "" : "s"}`} />
+            <StatCard title="HODs" value={n(stats.hods)} icon={<Building2 />} description={`+ ${n(stats.deansDirectors)} Dean / Director`} />
+            <StatCard
+              title="Disabled"
+              value={n(stats.disabledAccounts)}
+              icon={<UserX />}
+              description="Can't sign in"
+            />
+          </div>
+        </section>
+
         {/* Right now: who is out, waiting or late */}
         <section className="space-y-3">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-orange-400">Right now</h2>
@@ -115,34 +143,6 @@ export function AdminDashboardClient({ user }: Props) {
               value={`${n(stats.attendanceMarked)} / ${n(stats.activeSecurity)}`}
               icon={<UserCheck />}
               description={n(stats.attendanceMarked) < n(stats.activeSecurity) ? "Security · not all marked" : "Security · all marked"}
-            />
-          </div>
-        </section>
-
-        {/* People */}
-        <section className="space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-orange-400">People</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
-            <StatCard
-              title="Students"
-              value={n(stats.totalStudents)}
-              icon={<GraduationCap />}
-              description={`${n(stats.boysHostellers)} boys · ${n(stats.ladiesHostellers)} girls · ${n(stats.dayScholars)} day`}
-            />
-            <StatCard
-              title="Faculty"
-              value={n(stats.facultyOnly)}
-              icon={<BookOpen />}
-              description="Teaching staff"
-            />
-            <StatCard title="Wardens" value={n(stats.totalWardens)} icon={<Home />} description="Hostel wardens" />
-            <StatCard title="Security" value={n(stats.totalSecurity)} icon={<Shield />} description={`+ ${n(stats.supervisors)} supervisor${n(stats.supervisors) === 1 ? "" : "s"}`} />
-            <StatCard title="HODs" value={n(stats.hods)} icon={<Building2 />} description={`+ ${n(stats.deansDirectors)} Dean / Director`} />
-            <StatCard
-              title="Disabled"
-              value={n(stats.disabledAccounts)}
-              icon={<UserX />}
-              description="Can't sign in"
             />
           </div>
         </section>

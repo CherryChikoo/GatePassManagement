@@ -30,6 +30,18 @@ export async function reviveSecuritySession(userId: string, email: string): Prom
   if (Date.now() - last < RETRY_MS) return false;
   lastTry.set(userId, Date.now());
   if (lastTry.size > 500) lastTry.delete(lastTry.keys().next().value!);
+  const ok = await mintSessionFor(email);
+  if (ok) console.warn("[auth] Security login renewed for a tablet whose renewal was lost");
+  return ok;
+}
+
+/**
+ * Makes a fresh login for this account without a password (one-time link made server-side, used at
+ * once) and writes it to this response's cookies. Only for API routes, and only after the caller
+ * has proved who the person is (gate-tablet PIN, or a tablet's own signed token).
+ */
+export async function mintSessionFor(email: string): Promise<boolean> {
+  if (!email) return false;
   try {
     const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
       auth: { autoRefreshToken: false, persistSession: false },
@@ -37,12 +49,9 @@ export async function reviveSecuritySession(userId: string, email: string): Prom
     const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
     const tokenHash = data?.properties?.hashed_token;
     if (error || !tokenHash) return false;
-    // Writes the new login to this response's cookies (only called from API routes)
     const supabase = await createServerSupabaseClient();
     const { data: verified, error: verifyError } = await supabase.auth.verifyOtp({ type: "magiclink", token_hash: tokenHash });
-    if (verifyError || !verified.session) return false;
-    console.warn("[auth] Security login renewed for a tablet whose renewal was lost");
-    return true;
+    return !verifyError && !!verified.session;
   } catch {
     return false;
   }

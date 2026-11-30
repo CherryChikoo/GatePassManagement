@@ -3,6 +3,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { invalidateProfileCache } from "@/lib/auth/helpers";
 import { prisma } from "@/lib/db/prisma";
 import { LOGGED_OUT_COOKIE } from "@/lib/supabase/middleware";
+import { GATE_DEVICE_COOKIE, deviceIdFromToken } from "@/lib/auth/gate-device";
 
 /**
  * Sign out (POST). A plain request rather than a server action:
@@ -43,7 +44,9 @@ export async function POST(req: NextRequest) {
 
   // No Clear-Site-Data here: Chrome empties the whole cache before the answer reaches the page
   // (seconds, then a timeout). Back / swipe safety comes from the page blanking + pageshow reload.
-  const res = NextResponse.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
+  // A gate tablet (genuine signed cookie) goes back to the guard cards instead of the sign-in page
+  const onGateTablet = !!(await deviceIdFromToken(req.cookies.get(GATE_DEVICE_COOKIE)?.value));
+  const res = NextResponse.json({ success: true, ...(onGateTablet ? { to: "/gate-login" } : {}) }, { headers: { "Cache-Control": "no-store" } });
   // For a minute the proxy treats this device as signed out and never renews the login, so a
   // request that was already in flight cannot bring the login cookie back
   res.cookies.set(LOGGED_OUT_COOKIE, "1", { path: "/", maxAge: 60, httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" });

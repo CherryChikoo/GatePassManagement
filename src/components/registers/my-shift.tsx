@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { tapMyDuty } from "@/server/actions/security-duty";
 import { formatDay } from "./format";
 import { DutyStatus, useDutyRefresh } from "./security-duty";
+import { ChangeMyPinCard } from "./gate-tablet-panel";
 
 type MyDuty = { id: string; date: string; shift: string; startedAt: string | null; endedAt: string | null; remark: string | null };
 type MyData = { success?: boolean; today?: string; duties?: MyDuty[]; error?: string };
@@ -182,6 +183,8 @@ export function MyShiftView() {
           )}
         </div>
       )}
+
+      <ChangeMyPinCard />
 
       <ConfirmDialog
         open={!!confirm}

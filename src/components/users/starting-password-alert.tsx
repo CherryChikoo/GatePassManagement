@@ -8,6 +8,8 @@ import { useT } from "@/components/providers/language-provider";
 /** Set by the sign-in check (proxy) while the login still has its starting password */
 export const STARTING_PASSWORD_COOKIE = "gp_pw_start";
 const HIDDEN_KEY = "gp_pw_start_hidden";
+/** Set by the password page just before it opens the home screen */
+export const SAVED_KEY = "gp_pw_saved";
 
 /**
  * A reminder on every screen while the person still signs in with the starting
@@ -18,6 +20,7 @@ const HIDDEN_KEY = "gp_pw_start_hidden";
 export function StartingPasswordAlert() {
   const t = useT();
   const [show, setShow] = useState(false);
+  const [done, setDone] = useState(false);
 
   useEffect(() => {
     const flagged = document.cookie.split("; ").some((c) => c === `${STARTING_PASSWORD_COOKIE}=1`);
@@ -27,9 +30,26 @@ export function StartingPasswordAlert() {
     } catch {
       // storage blocked: just show it
     }
-    setShow(flagged && !hidden);
+    let saved = false;
+    try {
+      saved = sessionStorage.getItem(SAVED_KEY) === "1";
+      if (saved) sessionStorage.removeItem(SAVED_KEY);
+    } catch {
+      // ignore
+    }
+    setDone(saved);
+    setShow(flagged && !hidden && !saved);
+    const changed = () => setShow(false);
+    window.addEventListener("gp-password-changed", changed);
+    return () => window.removeEventListener("gp-password-changed", changed);
   }, []);
 
+  if (done)
+    return (
+      <Banner tone="success" onClose={() => setDone(false)} className="mb-5">
+        {t("Your password is changed. Use the new one next time you sign in.")}
+      </Banner>
+    );
   if (!show) return null;
   const hide = () => {
     try {

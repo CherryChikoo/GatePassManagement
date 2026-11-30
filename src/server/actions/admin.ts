@@ -643,10 +643,26 @@ export async function getAdminDashboard(dateString?: string) {
 /**
  * Get all users with pagination
  */
+/** Filters for the Admin users list (all optional; "" or missing = any) */
+export type UserListFilters = {
+  q?: string;
+  department?: string;
+  course?: string;
+  year?: string;
+  section?: string;
+  /** DAY_SCHOLAR | HOSTELLER */
+  type?: string;
+  /** WITH | WITHOUT */
+  mentor?: string;
+  /** ACTIVE | DISABLED */
+  status?: string;
+};
+
 export async function getUsers(
   page: number = 1,
   pageSize: number = 20,
-  roleFilter?: string
+  roleFilter?: string,
+  filters: UserListFilters = {}
 ) {
   await requireRole("ADMIN");
 
@@ -661,7 +677,7 @@ export async function getUsers(
   page = safePage;
   pageSize = safePageSize;
 
-  const where = roleFilter ? { role: roleFilter as Role } : {};
+  const where = usersWhere(roleFilter, filters);
 
   const [users, total] = await Promise.all([
     prisma.profile.findMany({
@@ -1716,4 +1732,47 @@ export async function resetUserPassword(profileId: string, newPassword: string) 
     return { error: "Could not change the password. Please try again." };
   }
   return { success: true };
+}
+
+/** The Admin users list's search + filters as one database condition */
+function usersWhere(roleFilter: string | undefined, filters: UserListFilters | undefined): Prisma.ProfileWhereInput {
+  const f = filters && typeof filters === "object" ? filters : {};
+  const str = (v: unknown, max = 60) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const and: Prisma.ProfileWhereInput[] = [];
+  if (roleFilter) and.push({ role: roleFilter as Role });
+  const q = str(f.q, 80);
+  if (q) {
+    const ci = { contains: q, mode: "insensitive" as const };
+    and.push({
+      OR: [
+        { name: ci },
+        { email: ci },
+        { phone: { contains: q } },
+        { student: { studentRoll: ci } },
+        { faculty: { employeeId: ci } },
+        { warden: { employeeId: ci } },
+        { securityStaff: { employeeId: ci } },
+      ],
+    });
+  }
+  const dept = str(f.department);
+  if (dept) {
+    const v = getDepartmentVariants(dept);
+    and.push({ OR: [{ student: { department: { in: v } } }, { faculty: { department: { in: v } } }] });
+  }
+  const course = str(f.course, 20);
+  if (course) and.push({ student: { course } });
+  const year = Number(str(f.year, 2));
+  if (Number.isInteger(year) && year > 0 && year < 10) and.push({ student: { year } });
+  const section = str(f.section, 10);
+  if (section) and.push({ student: { section: section === "NONE" ? null : section } });
+  const type = str(f.type, 20);
+  if (type === "DAY_SCHOLAR" || type === "HOSTELLER") and.push({ student: { studentType: type } });
+  const mentor = str(f.mentor, 10);
+  if (mentor === "WITH") and.push({ student: { facultyId: { not: null } } });
+  else if (mentor === "WITHOUT") and.push({ student: { facultyId: null } });
+  const status = str(f.status, 10);
+  if (status === "ACTIVE") and.push({ active: true });
+  else if (status === "DISABLED") and.push({ active: false });
+  return and.length ? { AND: and } : {};
 }

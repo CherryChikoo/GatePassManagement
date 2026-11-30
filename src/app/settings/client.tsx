@@ -28,6 +28,8 @@ import {
 } from "lucide-react";
 import { NotificationSettings } from "@/components/notifications/notification-settings";
 import { Part } from "@/components/users/form-part";
+import { ParentsCard } from "./parents-card";
+import { Banner } from "@/components/ui/banner";
 
 interface Props {
   user: {
@@ -38,6 +40,7 @@ interface Props {
     department?: string;
     designation?: string;
     employeeId?: string;
+    parents?: Record<string, string | null>;
   };
   /** Current profile photo (versioned URL), or null */
   avatarUrl?: string | null;
@@ -191,7 +194,9 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
       if (result?.error) {
         setError(result.error);
       } else {
-        setSuccess(t("Profile settings updated."));
+        const pwChanged = !!(result as { passwordChanged?: boolean })?.passwordChanged;
+        setSuccess(pwChanged ? t("Your password is changed. Use the new one next time you sign in.") : t("Profile settings updated."));
+        if (pwChanged) window.dispatchEvent(new Event("gp-password-changed"));
         setPassword("");
         setCurrentPassword("");
         // Refresh server components and sidebar to show updated profile details
@@ -406,6 +411,12 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
                 )}
               </div>
 
+              {/* Where the eyes are after pressing Save */}
+              {(success || error) && (
+                <Banner tone={error ? "error" : "success"} onClose={() => (error ? setError(null) : setSuccess(null))} className="mt-4">
+                  {error ? t(error) : success}
+                </Banner>
+              )}
               <div className="flex justify-end pt-5 border-t border-zinc-800/80 mt-6">
                 <Button
                   type="submit"
@@ -419,7 +430,10 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
             </form>
           </CardContent>
         </Card>
-        <NotificationSettings role={user.role} />
+        <div className="space-y-6">
+          {user.role === "STUDENT" && <ParentsCard saved={user.parents ?? {}} ownPhone={user.phone} />}
+          <NotificationSettings role={user.role} />
+        </div>
         </div>
       </div>
     </>

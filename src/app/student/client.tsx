@@ -70,6 +70,8 @@ import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
 import type { MentorOption } from "@/lib/permissions/mentor";
 import { useStoreReady } from "@/components/providers/store-hydrator";
 import { Part } from "@/components/users/form-part";
+import { Banner } from "@/components/ui/banner";
+import { useT } from "@/components/providers/language-provider";
 
 interface Props {
   user: { name: string; email: string; role: string; profileId: string };
@@ -77,6 +79,7 @@ interface Props {
 
 export function StudentDashboardClient({ user }: Props) {
   const router = useRouter();
+  const t = useT();
 
   const isReady = useStoreReady();
   const dashboardData = useAppStore((s) => s.data.dashboard);
@@ -159,11 +162,29 @@ export function StudentDashboardClient({ user }: Props) {
 
   const { student, isHosteller, assignedApprover, latestPermission, hostelPassApprover, mentorNeeded, mentors } = dashboardData;
   const showRejected = state === "REJECTED" && latestPermission && dismissedRejectionId !== latestPermission.id;
+  const hasParentPhone = !!(student.fatherPhone || student.motherPhone || student.guardianPhone);
   const showForm = state === "FORM" || (state === "REJECTED" && !showRejected);
 
   return (
     <>
       <div className="mx-auto w-full max-w-2xl py-1 sm:py-2">
+        {!hasParentPhone && (
+          <Banner
+            tone="warning"
+            keep
+            className="mb-4"
+            action={
+              <Link
+                href="/settings"
+                className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-4 text-sm font-semibold text-white"
+              >
+                {t("Add details")}
+              </Link>
+            }
+          >
+            {t("Add your parents' mobile numbers. Your mentor needs them to approve passes.")}
+          </Banner>
+        )}
         {showRejected && (
           <RejectedView permission={latestPermission} onDone={dismissRejection} />
         )}

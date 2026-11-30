@@ -21,6 +21,7 @@ import { istDateString } from "@/lib/time/ist";
 import { cn, formatTime } from "@/lib/utils";
 import { addSecurityDuty, removeSecurityDuty, saveSecurityDutyRemark } from "@/server/actions/security-duty";
 import { formatInstant } from "./format";
+import { GateTabletPanel } from "./gate-tablet-panel";
 
 type Shift = "A" | "B" | "C";
 const SHIFTS: Shift[] = ["A", "B", "C"];
@@ -297,6 +298,9 @@ export function SecurityDutyView() {
           onSaved={reload}
         />
       )}
+
+      {/* Gate tablet: make this tablet a gate tablet, set guard PINs (Head Security / Admin only) */}
+      {day && <GateTabletPanel />}
 
       </div>
       </div>

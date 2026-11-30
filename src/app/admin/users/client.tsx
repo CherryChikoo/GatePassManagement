@@ -23,7 +23,8 @@ import { forgetGateData, seedGateData, useGateData } from "@/lib/gate-cache";
 import { studyLabel } from "@/lib/students/study";
 
 const USERS_PAGE_SIZE = 15;
-const usersKey = (role: string, page: number) => `users|${role}|${page}`;
+const usersKey = (role: string, page: number, q = "", f: Record<string, string> = {}) =>
+  `users|${role}|${page}` + (q || Object.keys(f).length ? `|${q}|${JSON.stringify(f)}` : "");
 import { AccountSyncPanel } from "./account-sync-panel";
 import { UserEditModal } from "@/components/users/user-edit-modal";
 import { UserCreateModal } from "@/components/users/user-create-modal";
@@ -55,6 +56,10 @@ import { dt, PersonCell, RowActions, IconAction } from "@/components/ui/data-tab
 import { getDepartmentCode, getDepartmentFullName } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { CIVIL_ENGINEER_LIVE, CIVIL_SUPERVISOR_LIVE } from "@/lib/registers/definitions";
+import { FilterSelect } from "@/components/ui/filter-select";
+import { useDebounced } from "@/hooks/use-paged-list";
+import { DEPARTMENTS } from "@/lib/constants";
+import { Rows3, House, UserCheck } from "lucide-react";
 
 interface Props {
   user: { name: string; email: string; role: string };
@@ -81,6 +86,18 @@ export function UserManagementClient({
   const router = useRouter();
   const [usersData, setUsersData] = useState(initialUsers);
   const [searchQuery, setSearchQuery] = useState("");
+  // Search + filters run on the server, over every page (not only the 20 rows on screen)
+  const q = useDebounced(searchQuery);
+  const [filters, setFilters] = useState<Record<string, string>>({});
+  const setFilter = (key: string, value: string) => {
+    setFilters((f) => {
+      const next = { ...f };
+      if (!value || value === "ALL") delete next[key];
+      else next[key] = value;
+      return next;
+    });
+    setPage(1);
+  };
   const [pendingRole, setPendingRole] = useState<string | null>(null);
   // Role tab and page switch in place (no page load): a list seen before shows
   // at once from the browser cache and is fetched again only when older than 15 s
@@ -91,10 +108,16 @@ export function UserManagementClient({
     return 0;
   });
   const list = useGateData<any>(
-    usersKey(role, page),
-    () => callGate("getUsers", [page, USERS_PAGE_SIZE, role === "ALL" ? undefined : role], 30_000),
+    usersKey(role, page, q, filters),
+    () => callGate("getUsers", [page, USERS_PAGE_SIZE, role === "ALL" ? undefined : role, { q, ...filters }], 30_000),
     []
   );
+  // A new search starts at page 1
+  const [lastQ, setLastQ] = useState(q);
+  if (q !== lastQ) {
+    setLastQ(q);
+    setPage(1);
+  }
   useEffect(() => {
     if (!list.data) return;
     setUsersData(list.data);
@@ -143,6 +166,8 @@ export function UserManagementClient({
     setPendingRole(next);
     setRole(next);
     setPage(1);
+    // Filters belong to a login type (a Course filter means nothing for Security)
+    setFilters({});
     // Kept in the address, so a reload (or Back from a user's page) shows the same tab
     window.history.replaceState(null, "", next === "ALL" ? "/admin/users?page=1" : `/admin/users?role=${next}&page=1`);
   }
@@ -283,19 +308,11 @@ export function UserManagementClient({
 
   const ROLES = ["STUDENT", "FACULTY", "FACULTY_ADMIN", "DIRECTOR", "DEAN", "WARDEN", "SECURITY", "SECURITY_SUPERVISOR", "ESTATE_MANAGER", ...(CIVIL_ENGINEER_LIVE ? ["CIVIL_ENGINEER"] : []), ...(CIVIL_SUPERVISOR_LIVE ? ["CIVIL_SUPERVISOR"] : []), "ADMIN"];
 
-  const filteredUsers = usersData.users.filter((u: any) => {
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return true;
-    return (
-      u.name?.toLowerCase().includes(q) ||
-      u.email?.toLowerCase().includes(q) ||
-      u.phone?.toLowerCase().includes(q) ||
-      u.student?.studentRoll?.toLowerCase().includes(q) ||
-      u.faculty?.employeeId?.toLowerCase().includes(q) ||
-      u.warden?.employeeId?.toLowerCase().includes(q) ||
-      u.securityStaff?.employeeId?.toLowerCase().includes(q)
-    );
-  });
+  // Already searched and filtered by the server
+  const filteredUsers: any[] = usersData.users;
+  const studentTab = role === "STUDENT";
+  const deptTab = studentTab || role === "FACULTY" || role === "FACULTY_ADMIN";
+  const anyFilter = Object.keys(filters).length > 0;
 
   // ── Shared visual helpers (markup only) ─────────────────────
   const sectionLabelCls = "flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-zinc-500";
@@ -646,6 +663,77 @@ export function UserManagementClient({
             })}
           </div>
 
+          {/* Filters for the chosen login type (run on the server, over all pages) */}
+          <div className={cn("flex min-w-0 flex-wrap items-center gap-2 transition-opacity", list.loading && "opacity-60")}>
+            {deptTab && (
+              <FilterSelect icon={<Building2 />} label="Department" value={filters.department ?? "ALL"} onChange={(v) => setFilter("department", v)} className="w-full sm:w-56">
+                <option value="ALL">Department</option>
+                {DEPARTMENTS.map((d) => (
+                  <option key={d.code} value={d.code}>
+                    {d.code}
+                  </option>
+                ))}
+              </FilterSelect>
+            )}
+            {studentTab && (
+              <>
+                <FilterSelect icon={<GraduationCap />} label="Course" value={filters.course ?? "ALL"} onChange={(v) => setFilter("course", v)} className="w-[calc(50%-4px)] sm:w-44">
+                  <option value="ALL">Course</option>
+                  <option value="BTECH">B.Tech</option>
+                  <option value="MTECH">M.Tech</option>
+                  <option value="MBA">MBA</option>
+                  <option value="BBA">BBA</option>
+                </FilterSelect>
+                <FilterSelect icon={<CalendarDays />} label="Year" value={filters.year ?? "ALL"} onChange={(v) => setFilter("year", v)} className="w-[calc(50%-4px)] sm:w-44">
+                  <option value="ALL">Year</option>
+                  {[1, 2, 3, 4].map((y) => (
+                    <option key={y} value={String(y)}>
+                      {studyLabel(y, null)}
+                    </option>
+                  ))}
+                </FilterSelect>
+                <FilterSelect icon={<Rows3 />} label="Section" value={filters.section ?? "ALL"} onChange={(v) => setFilter("section", v)} className="w-[calc(50%-4px)] sm:w-44">
+                  <option value="ALL">Section</option>
+                  {["A", "B", "C", "D"].map((s) => (
+                    <option key={s} value={s}>
+                      Section {s}
+                    </option>
+                  ))}
+                  <option value="NONE">No section</option>
+                </FilterSelect>
+                <FilterSelect icon={<House />} label="Type" value={filters.type ?? "ALL"} onChange={(v) => setFilter("type", v)} className="w-[calc(50%-4px)] sm:w-52">
+                  <option value="ALL">Day / Hostel</option>
+                  <option value="DAY_SCHOLAR">Day scholars</option>
+                  <option value="HOSTELLER">Hostellers</option>
+                </FilterSelect>
+                <FilterSelect icon={<UserCheck />} label="Mentor" value={filters.mentor ?? "ALL"} onChange={(v) => setFilter("mentor", v)} className="w-[calc(50%-4px)] sm:w-48">
+                  <option value="ALL">Mentor</option>
+                  <option value="WITH">With mentor</option>
+                  <option value="WITHOUT">No mentor</option>
+                </FilterSelect>
+              </>
+            )}
+            <FilterSelect icon={<CircleCheck />} label="Status" value={filters.status ?? "ALL"} onChange={(v) => setFilter("status", v)} className="w-[calc(50%-4px)] sm:w-44">
+              <option value="ALL">Status</option>
+              <option value="ACTIVE">Active</option>
+              <option value="DISABLED">Disabled</option>
+            </FilterSelect>
+            {anyFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilters({});
+                  setPage(1);
+                }}
+                className="inline-flex h-11 items-center gap-1.5 rounded-full border border-orange-500/25 bg-white px-4 text-sm font-semibold text-[#b4412c] transition-colors hover:bg-orange-500/[0.06]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" /> Clear filters
+              </button>
+            )}
+            <span className="ml-auto rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-semibold tabular-nums text-zinc-300 ring-1 ring-inset ring-zinc-800">
+              {(usersData.total ?? 0).toLocaleString("en-IN")} found
+            </span>
+          </div>
         </div>
 
         {/* Users by role */}

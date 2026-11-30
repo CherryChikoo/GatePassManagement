@@ -13,6 +13,7 @@ import { ParentFields } from "./parent-fields";
 import { MentorPicker, mentorIdsOf } from "./mentor-picker";
 import { PARENT_FIELDS } from "@/lib/students/parents";
 import { StudyFields } from "@/components/users/study-fields";
+import { SetPinButton } from "@/components/registers/gate-tablet-panel";
 
 const ROLE_NAME: Record<string, string> = {
   STUDENT: "Student",
@@ -322,6 +323,12 @@ function EditForm({
             ))}
           </Select>
           <Input label="Designation" name="designation" maxLength={100} defaultValue={user.designation || ""} placeholder="e.g. Gate In-charge" wrapperClassName="sm:col-span-2" />
+          {user.securityStaff?.id && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 px-4 py-3 sm:col-span-2">
+              <span className="text-sm font-medium text-zinc-200">Gate tablet PIN</span>
+              <SetPinButton staffId={user.securityStaff.id} name={user.name} />
+            </div>
+          )}
           <label className="flex items-start gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 px-4 py-3 cursor-pointer sm:col-span-2 hover:border-zinc-700 transition-colors">
             <input type="checkbox" name="isHeadSecurity" defaultChecked={!!user.securityStaff?.isHead} className="mt-0.5 h-4 w-4 accent-orange-500" />
             <span>

@@ -14,6 +14,7 @@ import { actionErrorMessage } from "@/lib/deployment";
 import { DoorOpen, Plus, ArrowLeft, MapPin, Edit, Power } from "lucide-react";
 import Link from "next/link";
 import { BackButton } from "@/components/ui/back-button";
+import { GateTabletPanel } from "@/components/registers/gate-tablet-panel";
 
 interface Props {
   user: { name: string; email: string; role: string };
@@ -105,6 +106,8 @@ export function GatesClient({ user, gates }: Props) {
             </Button>
           </div>
         </div>
+
+        <GateTabletPanel showDevices />
 
         {gatesList.length === 0 ? (
           <Card>

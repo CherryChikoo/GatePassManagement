@@ -195,6 +195,11 @@ function isPublicPath(pathname: string): boolean {
   return (
     pathname === "/login" ||
     pathname === "/api/auth/login" ||
+    // Gate tablet sign-in (guard cards + PIN): the routes check the tablet's own signed cookie
+    pathname === "/gate-login" ||
+    pathname.startsWith("/api/gate-login/") ||
+    // Profile photos: the route checks the login or the gate tablet's cookie itself
+    pathname.startsWith("/avatar/") ||
     pathname === "/api/auth/callback" ||
     pathname === "/api/health" ||
     pathname === "/api/version" ||
@@ -226,7 +231,7 @@ export async function updateSession(request: NextRequest) {
   const isPublic = isPublicPath(pathname);
 
   // Just signed out on this device: signed out for every request, whatever cookies are still there
-  if (pathname !== "/api/auth/login" && pathname !== "/api/auth/callback" && request.cookies.get(LOGGED_OUT_COOKIE)?.value === "1") {
+  if (pathname !== "/api/auth/login" && pathname !== "/api/gate-login/signin" && pathname !== "/api/auth/callback" && request.cookies.get(LOGGED_OUT_COOKIE)?.value === "1") {
     const clearLogin = (res: NextResponse) => {
       for (const c of request.cookies.getAll()) {
         if (c.name.startsWith("sb-") && c.name.includes("auth-token")) res.cookies.set(c.name, "", { path: "/", maxAge: 0 });

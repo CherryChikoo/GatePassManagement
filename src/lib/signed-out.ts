@@ -73,7 +73,7 @@ export const SIGN_OUT_FAILED_MESSAGE = "Could not sign out. Check the connection
 
 let signOutInFlight: Promise<boolean> | null = null;
 
-async function postLogout(pushEndpoint: string | null): Promise<boolean> {
+async function postLogout(pushEndpoint: string | null): Promise<{ ok: boolean; to?: string }> {
   // Twice at most: a plain request with its own timeout (no server-action fallback)
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -84,10 +84,14 @@ async function postLogout(pushEndpoint: string | null): Promise<boolean> {
         body: JSON.stringify({ pushEndpoint }),
         signal: timeoutSignal(8_000),
       });
-      if (res.ok) return true;
+      if (res.ok) {
+        // An enrolled gate tablet is sent back to the guard cards
+        const data = await res.json().catch(() => null);
+        return { ok: true, to: data && typeof data.to === "string" && data.to.startsWith("/") ? data.to : undefined };
+      }
     } catch {}
   }
-  return false;
+  return { ok: false };
 }
 
 /**
@@ -102,6 +106,7 @@ export function signOutEverywhere(to = "/login"): Promise<boolean> {
   signOutInFlight ??= (async () => {
     let store: typeof import("@/stores/app-store") | null = null;
     let done = false;
+    let target = to;
     try {
       // Stand still first: no background sync, no new requests, cancel the ones running — a
       // request still in flight could otherwise renew the login while it is being cleared
@@ -115,7 +120,9 @@ export function signOutEverywhere(to = "/login"): Promise<boolean> {
         const push = await import("@/lib/push/client");
         endpoint = await push.currentPushEndpoint();
       } catch {}
-      done = await postLogout(endpoint);
+      const out = await postLogout(endpoint);
+      done = out.ok;
+      if (out.to && to === "/login") target = out.to;
     } catch {
       // Anything unexpected (e.g. a script chunk that could not load offline) counts as a failed sign-out
       done = false;
@@ -140,7 +147,7 @@ export function signOutEverywhere(to = "/login"): Promise<boolean> {
       store?.useAppStore.getState().reset();
     } catch {}
     // Replace (not push) so Back/swipe cannot return to the signed-in screens
-    window.location.replace(to);
+    window.location.replace(target);
     return true;
   })().finally(() => {
     signOutInFlight = null;

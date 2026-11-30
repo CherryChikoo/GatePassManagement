@@ -4,6 +4,8 @@ import { getAuthUser, invalidateProfileCache } from "@/lib/auth/helpers";
 import { prisma } from "@/lib/db/prisma";
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { z } from "zod";
 import { clearRoleLine, deanTitle } from "@/lib/auth/titles";
 import { checkRateLimit, resetRateLimit } from "@/lib/auth/rate-limiter";
@@ -121,7 +123,8 @@ export async function updateProfileSettings(formData: FormData) {
   try {
     const before = await prisma.profile.findUnique({ where: { id: user.id }, select: { name: true, phone: true, email: true } });
     const { error: authError } = await getAdminSupabase().auth.admin.updateUserById(user.userId, {
-      user_metadata: { name, full_name: name, display_name: name, phone },
+      // A password chosen here is their own: the "starting password" reminder ends
+      user_metadata: { name, full_name: name, display_name: name, phone, ...(password ? { must_change_password: false } : {}) },
       ...(password ? { password } : {}),
       ...(newEmail ? { email: newEmail, email_confirm: true } : {}),
     });
@@ -162,7 +165,18 @@ export async function updateProfileSettings(formData: FormData) {
     revalidatePath("/settings");
     revalidatePath("/", "layout");
 
-    return { success: true, updatedUser: { name, phone, email: newEmail ?? user.email } };
+    if (password) {
+      // This device gets a fresh login at once (its old one still said "starting password")
+      try {
+        const supabase = await createServerSupabaseClient();
+        await supabase.auth.refreshSession();
+      } catch {
+        // the next hourly renewal clears it anyway
+      }
+      (await cookies()).set("gp_pw_start", "", { path: "/", maxAge: 0 });
+    }
+
+    return { success: true, passwordChanged: !!password, updatedUser: { name, phone, email: newEmail ?? user.email } };
   } catch (err: any) {
     console.error("[updateProfileSettings] Error:", err?.message);
     if (err?.code === "P2002") return { error: "That email or Employee ID is already in use" };

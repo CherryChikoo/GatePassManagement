@@ -220,8 +220,43 @@ model SecurityStaff {
   movements  Movement[]
   gate       Gate?      @relation(fields: [gateId], references: [id])
   profile    Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// Gate-tablet PIN (kept in its own table so no other query ever selects the hash)
+  pin        SecurityPin?
 
   @@map("security_staff")
+}
+
+/// A guard's 4-digit gate-tablet PIN: only a salted scrypt hash, with the wrong-PIN counter
+/// and lock (kept in the database so they hold across serverless instances)
+model SecurityPin {
+  staffId     String        @id @map("staff_id")
+  pinHash     String        @map("pin_hash")
+  failedCount Int           @default(0) @map("failed_count")
+  lockedUntil DateTime?     @map("locked_until")
+  updatedAt   DateTime      @default(now()) @map("updated_at")
+  staff       SecurityStaff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@map("security_pins")
+}
+
+/// A shared tablet enrolled for the gate sign-in (card page). The browser holds a signed token
+/// naming this row; revoking the row (revokedAt) switches the tablet off.
+model SecurityDevice {
+  id               String    @id @default(uuid())
+  name             String
+  gateId           String    @map("gate_id")
+  createdById      String    @map("created_by_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  lastUsedAt       DateTime? @map("last_used_at")
+  revokedAt        DateTime? @map("revoked_at")
+  /// Wrong PINs on this tablet in the current window; too many pauses the tablet
+  failedCount      Int       @default(0) @map("failed_count")
+  failWindowStart  DateTime? @map("fail_window_start")
+  pausedUntil      DateTime? @map("paused_until")
+  gate             Gate      @relation(fields: [gateId], references: [id], onDelete: Cascade)
+
+  @@index([gateId])
+  @@map("security_devices")
 }
 
 model Permission {
@@ -341,6 +376,7 @@ model Gate {
   createdAt     DateTime        @default(now()) @map("created_at")
   movements     Movement[]
   securityStaff SecurityStaff[]
+  devices       SecurityDevice[]
 
   @@map("gates")
 }

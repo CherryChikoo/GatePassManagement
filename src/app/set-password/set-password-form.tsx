@@ -39,6 +39,12 @@ export function SetPasswordForm({ home }: { home: string }) {
       const data = await res.json().catch(() => null);
       if (data && typeof data.redirectUrl === "string") {
         resetActivity();
+        // The home screen says it is done
+        try {
+          sessionStorage.setItem("gp_pw_saved", "1");
+        } catch {
+          // ignore
+        }
         // Full page load: the app starts fresh on the new login
         hardNavigate(data.redirectUrl);
         return;

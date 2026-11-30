@@ -1,0 +1,191 @@
+"use server";
+
+/**
+ * Gate tablets and guard PINs (Security card sign-in at /gate-login).
+ * - Admin and Head Security enrol the tablet in their hands ("Make this a gate tablet");
+ *   Admin lists and revokes tablets.
+ * - Admin (any guard) and Head Security (guards of their gate) set PINs; a guard changes their own
+ *   PIN by entering the old one (that counts toward the same 5-wrong-PIN lock).
+ * PINs are stored only as a salted scrypt hash in security_pins (see src/lib/auth/gate-pin.ts).
+ */
+
+import { prisma } from "@/lib/db/prisma";
+import { requireRole } from "@/lib/auth/helpers";
+import { getGateDevice, gateManager, setDeviceCookie } from "@/lib/auth/gate-device";
+import { clearPinAttempts, hashPin, pinLockMinutes, pinProblem, takePinAttempt, verifyPin } from "@/lib/auth/gate-pin";
+
+const ID_RE = /^[0-9a-f-]{36}$/i;
+const NO_TABLE = "Gate tablet sign-in is not set up yet. Ask the administrator.";
+
+/** What the tablet panel shows: may this person manage, which gate, and is this browser a gate tablet */
+export async function getGateTabletInfo() {
+  const mgr = await gateManager();
+  if (!mgr) return { canManage: false as const };
+  const [gates, mine, own] = await Promise.all([
+    mgr.isAdmin ? prisma.gate.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : Promise.resolve([]),
+    getGateDevice(),
+    mgr.gateId ? prisma.gate.findUnique({ where: { id: mgr.gateId }, select: { id: true, name: true } }) : Promise.resolve(null),
+  ]);
+  return {
+    canManage: true as const,
+    isAdmin: mgr.isAdmin,
+    gates,
+    gate: own,
+    thisTablet: mine ? { name: mine.name, gateName: mine.gateName } : null,
+  };
+}
+
+/** Turns the browser in hand into a gate tablet (Admin: chosen gate; Head Security: their own gate) */
+export async function enrollGateDevice(input: { gateId?: string; name?: string }) {
+  const mgr = await gateManager();
+  if (!mgr) return { error: "Only Admin or Head Security can set up a gate tablet" };
+  const gateId = mgr.isAdmin ? input?.gateId : mgr.gateId;
+  if (typeof gateId !== "string" || !ID_RE.test(gateId)) return { error: mgr.isAdmin ? "Choose the gate" : "Your account has no gate" };
+  const gate = await prisma.gate.findFirst({ where: { id: gateId, active: true }, select: { id: true, name: true } });
+  if (!gate) return { error: "Gate not found" };
+
+  try {
+    const existing = await getGateDevice();
+    if (existing && existing.gateId === gate.id) return { success: true, already: true, name: existing.name };
+
+    const count = await prisma.securityDevice.count({ where: { gateId: gate.id } });
+    const typed = typeof input?.name === "string" ? input.name.trim().slice(0, 60) : "";
+    const device = await prisma.securityDevice.create({
+      data: { name: typed || `${gate.name} · Tab ${count + 1}`, gateId: gate.id, createdById: mgr.user.profileId },
+      select: { id: true, name: true },
+    });
+    if (!(await setDeviceCookie(device.id))) {
+      await prisma.securityDevice.delete({ where: { id: device.id } }).catch(() => {});
+      return { error: "Could not set up this tablet" };
+    }
+    return { success: true, name: device.name };
+  } catch (err: any) {
+    console.error("[enrollGateDevice] failed:", err?.message);
+    return { error: NO_TABLE };
+  }
+}
+
+/** Admin: every enrolled tablet */
+export async function listGateDevices() {
+  await requireRole("ADMIN");
+  try {
+    const rows = await prisma.securityDevice.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 200,
+      select: { id: true, name: true, createdAt: true, lastUsedAt: true, revokedAt: true, createdById: true, gate: { select: { name: true } } },
+    });
+    const people = await prisma.profile.findMany({
+      where: { id: { in: [...new Set(rows.map((r) => r.createdById))] } },
+      select: { id: true, name: true },
+    });
+    const nameOf = new Map(people.map((p) => [p.id, p.name]));
+    return {
+      success: true,
+      devices: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        gate: r.gate.name,
+        createdBy: nameOf.get(r.createdById) ?? "",
+        createdAt: r.createdAt.toISOString(),
+        lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
+        revoked: !!r.revokedAt,
+      })),
+    };
+  } catch {
+    return { success: true, devices: [] as never[], notReady: true };
+  }
+}
+
+/** Admin: switch a tablet off (its token stops working at once) */
+export async function revokeGateDevice(id: string) {
+  await requireRole("ADMIN");
+  if (typeof id !== "string" || !ID_RE.test(id)) return { error: "Tablet not found" };
+  try {
+    await prisma.securityDevice.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: new Date() } });
+  } catch {
+    return { error: "Could not revoke. Please try again." };
+  }
+  return { success: true };
+}
+
+/** Head Security: guards of their gate with whether a PIN is set */
+export async function getGatePinList() {
+  const mgr = await gateManager();
+  if (!mgr || mgr.isAdmin) return { error: "Only Head Security can see this" };
+  if (!mgr.gateId) return { error: "Your account has no gate" };
+  try {
+    const staff = await prisma.securityStaff.findMany({
+      where: { gateId: mgr.gateId, profile: { active: true, role: "SECURITY" } },
+      take: 200,
+      select: { id: true, profile: { select: { name: true } }, pin: { select: { updatedAt: true } } },
+    });
+    return {
+      success: true,
+      guards: staff.map((s) => ({ id: s.id, name: s.profile.name, hasPin: !!s.pin })).sort((a, b) => a.name.localeCompare(b.name)),
+    };
+  } catch {
+    return { error: NO_TABLE };
+  }
+}
+
+/** Whether one guard has a PIN (Admin's user screen) */
+export async function getGuardPinStatus(staffId: string) {
+  await requireRole("ADMIN");
+  if (typeof staffId !== "string" || !ID_RE.test(staffId)) return { error: "Staff member not found" };
+  try {
+    const pin = await prisma.securityPin.findUnique({ where: { staffId }, select: { updatedAt: true } });
+    return { success: true, hasPin: !!pin };
+  } catch {
+    return { success: true, hasPin: false, notReady: true };
+  }
+}
+
+/** Admin (any guard) or Head Security (guards of their gate) sets or replaces a guard's PIN; also clears a lock */
+export async function setGuardPin(staffId: string, pin: string) {
+  const mgr = await gateManager();
+  if (!mgr) return { error: "Only Admin or Head Security can set a PIN" };
+  if (typeof staffId !== "string" || !ID_RE.test(staffId)) return { error: "Staff member not found" };
+  const problem = pinProblem(pin);
+  if (problem) return { error: problem };
+  const staff = await prisma.securityStaff.findFirst({
+    where: { id: staffId, profile: { role: "SECURITY", active: true }, ...(mgr.isAdmin ? {} : { gateId: mgr.gateId ?? "none" }) },
+    select: { id: true },
+  });
+  if (!staff) return { error: "Staff member not found" };
+  try {
+    const pinHash = await hashPin(pin);
+    await prisma.securityPin.upsert({
+      where: { staffId },
+      create: { staffId, pinHash },
+      update: { pinHash, failedCount: 0, lockedUntil: null, updatedAt: new Date() },
+    });
+  } catch (err: any) {
+    console.error("[setGuardPin] failed:", err?.message);
+    return { error: NO_TABLE };
+  }
+  return { success: true };
+}
+
+/** A guard changes their own PIN: the old one is checked first (and counts toward the lock) */
+export async function changeMyPin(oldPin: string, newPin: string) {
+  const user = await requireRole("SECURITY");
+  if (typeof oldPin !== "string" || !/^\d{4}$/.test(oldPin)) return { error: "Wrong PIN" };
+  const problem = pinProblem(newPin);
+  if (problem) return { error: problem };
+  try {
+    const me = await prisma.securityStaff.findUnique({ where: { profileId: user.profileId }, select: { id: true, pin: { select: { pinHash: true } } } });
+    if (!me?.pin) return { error: "No PIN is set yet. Ask Head Security to set it" };
+    const used = await takePinAttempt(me.id);
+    if (used === null) return { error: "Locked", lockedMinutes: (await pinLockMinutes(me.id)) || 15 };
+    if (!(await verifyPin(oldPin, me.pin.pinHash))) return { error: "Wrong PIN" };
+    await prisma.securityPin.update({
+      where: { staffId: me.id },
+      data: { pinHash: await hashPin(newPin), failedCount: 0, lockedUntil: null, updatedAt: new Date() },
+    });
+    await clearPinAttempts(me.id);
+  } catch (err: any) {
+    console.error("[changeMyPin] failed:", err?.message);
+    return { error: NO_TABLE };
+  }
+  return { success: true };
+}

@@ -20,6 +20,18 @@ export default async function SettingsPage() {
     }
   }
 
+  // A student's parents / guardian (their own card in Settings)
+  if (user.role === "STUDENT") {
+    const st = await prisma.student.findUnique({
+      where: { profileId: user.id },
+      select: {
+        fatherName: true, fatherPhone: true, motherName: true, motherPhone: true,
+        guardianName: true, guardianRelation: true, guardianPhone: true, homeAddress: true,
+      },
+    });
+    if (st) extraData.parents = st;
+  }
+
   // Fetch phone number from profile
   const profile = await prisma.profile.findUnique({
     where: { id: user.id },
