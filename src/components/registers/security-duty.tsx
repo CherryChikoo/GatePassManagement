@@ -595,12 +595,7 @@ function DutyPanel({
   const thumb = "h-10 w-10 shrink-0 overflow-hidden rounded-lg object-cover [&>button]:block [&>button]:h-full [&>button]:w-full";
 
   return (
-    <div
-      className={cn(
-        "space-y-3 border-l-[6px] p-4",
-        shown === "on" ? "border-l-emerald-500" : shown === "paused" ? "border-l-blue-500" : "border-l-zinc-700"
-      )}
-    >
+    <div className="space-y-3 p-4">
       {/* Name, rank, status */}
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-500/10 text-base font-bold text-orange-600" aria-hidden="true">
