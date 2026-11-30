@@ -16,7 +16,6 @@ import { PAGE_FOOTER_SLOT_ID } from "@/components/ui/pager-bar";
 import { PasswordChangedNotice } from "@/components/users/password-changed-notice";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { AutoHideAlerts } from "@/components/providers/auto-hide-alerts";
-import { PullToRefresh } from "@/components/ui/pull-to-refresh";
 import {
   UserCheck,
   LayoutDashboard,
@@ -600,7 +599,7 @@ export function DashboardLayout({
           data-centred={simpleBar ? "" : undefined}
           // Solid page colour behind the scrolling content: Chrome can then scroll it on the
           // graphics card (a see-through scroll area is re-drawn by the processor instead)
-          className="scrollbar-none flex-1 min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain bg-zinc-950 px-3 sm:px-4 lg:px-6"
+          className="scrollbar-none flex-1 min-w-0 max-w-full overflow-y-auto overflow-x-hidden bg-zinc-950 px-3 sm:px-4 lg:px-6"
           style={{
             // Before the first measurement: the usual bar sizes
             paddingTop: "calc(var(--bar-top, 4.75rem) + 1.25rem)",
@@ -618,7 +617,6 @@ export function DashboardLayout({
         </div>
 
         {/* Phones / tablets: pull down at the very top to reload (Chrome's own cannot, the page scrolls in a box) */}
-        <PullToRefresh scrollRef={scrollRef} />
 
         {/* Pagination bars (PagerBar) dock here: floating just above the bottom bar */}
         <div
