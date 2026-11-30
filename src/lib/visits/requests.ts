@@ -288,7 +288,7 @@ export async function lookupVisitStudent(token: unknown, query: unknown): Promis
     if (!r) return { ok: false, error: BAD_ROLL };
     find = findStudentForVisit(r).then((s) => (s ? [s] : []));
   } else {
-    if (q.replace(/[^\p{L}]/gu, "").length < NAME_MIN) return { ok: false, error: SHORT_NAME };
+    if (q.replace(/[^\p{L}\p{M}]/gu, "").length < NAME_MIN) return { ok: false, error: SHORT_NAME };
     find = prisma.student.findMany({
       where: { profile: { active: true, name: { contains: q, mode: "insensitive" } } },
       select: STUDENT_FOR_VISIT_SELECT,

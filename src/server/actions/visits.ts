@@ -1,11 +1,12 @@
 "use server";
 
 /**
- * Meeting codes (see src/lib/visits/passes.ts):
+ * Meetings (see src/lib/visits/passes.ts):
  * - the faculty / staff list Security picks "Meeting" from,
- * - "My visitors" for the person being met (with the codes to give out),
- * - "Meeting done" for that person.
+ * - "My visitors" for the person being met,
+ * - "Meeting completed" for that person (Security sees it live).
  */
+import { notifyLive } from "@/lib/realtime/notify";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/helpers";
 import { createSignedPhotoUrls } from "@/lib/storage/storage-admin";
@@ -62,13 +63,10 @@ export type MyVisit = {
   vehicleNumber: string | null;
   photoUrl: string | null;
   status: "INSIDE" | "MET" | "EXITED";
-  /** Only while the visitor is still inside */
-  code: string | null;
   arrivedAt: string;
   metAt: string | null;
   exitedAt: string | null;
   exitMethod: string | null;
-  overrideReason: string | null;
 };
 
 const MY_VISITS_PAGE_SIZE = 15;
@@ -111,8 +109,8 @@ export async function listMyVisits(params?: { view?: "here" | "day"; date?: stri
       skip: (page - 1) * MY_VISITS_PAGE_SIZE,
       take: MY_VISITS_PAGE_SIZE,
       select: {
-        id: true, register: true, visitorName: true, visitorPhone: true, purpose: true, code: true, status: true,
-        createdAt: true, metAt: true, exitedAt: true, exitMethod: true, overrideReason: true,
+        id: true, register: true, visitorName: true, visitorPhone: true, purpose: true, status: true,
+        createdAt: true, metAt: true, exitedAt: true, exitMethod: true,
         outsider: { select: { category: true, vehicleNumber: true, photoUrl: true } },
       },
     }),
@@ -131,12 +129,10 @@ export async function listMyVisits(params?: { view?: "here" | "day"; date?: stri
       vehicleNumber: r.outsider?.vehicleNumber ?? null,
       photoUrl: r.outsider?.photoUrl ? photos.get(r.outsider.photoUrl) ?? null : null,
       status: (r.status === "MET" || r.status === "EXITED" ? r.status : "INSIDE") as MyVisit["status"],
-      code: r.status === "EXITED" ? null : r.code,
       arrivedAt: r.createdAt.toISOString(),
       metAt: r.metAt?.toISOString() ?? null,
       exitedAt: r.exitedAt?.toISOString() ?? null,
       exitMethod: r.exitMethod,
-      overrideReason: r.overrideReason,
     })),
     total,
     page,
@@ -146,15 +142,19 @@ export async function listMyVisits(params?: { view?: "here" | "day"; date?: stri
   };
 }
 
-/** "Meeting done" (optional, for the host's own list). */
+/** "Meeting completed": who (the host, by login) and when are saved; Security's screens update live. */
 export async function markVisitMet(id: string) {
   const user = await requireRole(...HOST_ROLES);
   if (typeof id !== "string" || !id) return { error: "Visit not found" };
+  const pass = await prisma.visitPass.findFirst({ where: { id, hostProfileId: user.profileId }, select: { register: true, status: true } });
+  if (!pass) return { error: "Visit not found" };
+  if (pass.status !== "INSIDE") return { error: "This visit was already updated." };
   const done = await prisma.visitPass.updateMany({
     where: { id, hostProfileId: user.profileId, status: "INSIDE" },
     data: { status: "MET", metAt: new Date() },
   });
   if (done.count !== 1) return { error: "This visit was already updated." };
   void notifyHost(user.profileId);
+  notifyLive(pass.register === "VISITORS" ? "visitors" : `reg:${pass.register}`);
   return { success: true };
 }

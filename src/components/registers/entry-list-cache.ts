@@ -17,7 +17,7 @@ import { goToSignIn } from "@/lib/signed-out";
 import { timeoutSignal } from "@/lib/timeout-signal";
 
 export type EntryListParams = { register: string; date: string; q: string; page: number; shift: string; id?: string };
-export type EntryListData = { entries: any[]; total: number; pageSize: number; canOverrideVisit?: boolean };
+export type EntryListData = { entries: any[]; total: number; pageSize: number };
 
 /** at: when its request started (a change reported after that makes it stale) */
 type Hit = { data: EntryListData; at: number };
@@ -90,7 +90,7 @@ export function fetchEntryList(p: EntryListParams, useCache = false): Promise<En
     .then(async (res) => {
       const body = await res.json().catch(() => null);
       if (!res.ok || !body || body.error) throw Object.assign(new Error(body?.error || "Could not load the register."), { status: res.status });
-      const data: EntryListData = { entries: body.entries, total: body.total, pageSize: body.pageSize, canOverrideVisit: !!body.canOverrideVisit };
+      const data: EntryListData = { entries: body.entries, total: body.total, pageSize: body.pageSize };
       if (cache.size >= MAX_KEYS && !cache.has(key)) cache.delete(cache.keys().next().value!);
       cache.set(key, { data, at: startedAt });
       return data;

@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { callGate } from "@/lib/gate-call";
 import { actionErrorMessage } from "@/lib/deployment";
 import { compressPhoto } from "@/lib/images/compress-photo";
-import { formatTime } from "@/lib/utils";
+import { formatTime, upperLatin } from "@/lib/utils";
 import { REGISTER_BY_KEY, type EntryRegister } from "@/lib/registers/definitions";
 import type { Arrival } from "@/server/actions/visit-requests";
 
@@ -234,7 +234,7 @@ export function ArrivalReview({
                   id="arrival-vehicle"
                   wrapperClassName="min-w-0 flex-1"
                   value={vehicle === ON_FOOT ? t(ON_FOOT) : vehicle}
-                  onChange={(e) => setVehicle(e.target.value.toUpperCase())}
+                  onChange={(e) => setVehicle(upperLatin(e.target.value))}
                   onFocus={() => vehicle === ON_FOOT && setVehicle("")}
                   autoComplete="off"
                   autoCapitalize="characters"

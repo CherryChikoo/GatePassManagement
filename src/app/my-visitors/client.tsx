@@ -1,18 +1,18 @@
 "use client";
 
 /**
- * "My visitors": people Security registered as coming to meet me. While they
- * are inside, each shows its 4-digit meeting code — I tell it to the visitor
- * when our meeting is over, and Security lets them out with it. Rows like the
- * Students list; tap a row for the full details. Updates live when a visitor
- * arrives or leaves.
+ * "My visitors": people Security registered as coming to meet me. When our
+ * meeting is over I press "Meeting completed"; Security sees it and lets the
+ * visitor out. Rows like the Students list; tap a row for the full details.
+ * Updates live when a visitor arrives or leaves.
  */
 import { Banner } from "@/components/ui/banner";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, ChevronDown, Clock, KeyRound, Loader2, Phone, ShieldAlert, UserRound } from "lucide-react";
+import { CheckCircle2, ChevronDown, Clock, Loader2, Phone, UserRound } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { dt, RowActions, IconAction } from "@/components/ui/data-table";
 import { cn, formatDateTime, formatTime } from "@/lib/utils";
+import { useT } from "@/components/providers/language-provider";
 import { useOwnLive } from "@/lib/realtime/live";
 import { markVisitMet, type MyVisit, type MyVisitsPage } from "@/server/actions/visits";
 import { callGate } from "@/lib/gate-call";
@@ -39,20 +39,32 @@ function Avatar({ v, size = "sm" }: { v: MyVisit; size?: "sm" | "lg" }) {
 }
 
 function StatusChip({ v }: { v: MyVisit }) {
+  const t = useT();
   const [label, cls] =
     v.status === "INSIDE"
       ? ["Inside", "bg-orange-500/10 text-orange-500"]
       : v.status === "MET"
-      ? ["Met — leaving", "bg-emerald-500/10 text-emerald-600"]
+      ? ["Meeting completed", "bg-emerald-600 text-white"]
       : ["Left", "bg-zinc-900 text-zinc-500 border border-zinc-800"];
-  return <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap", cls)}>{label}</span>;
+  return <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap", cls)}>{t(label)}</span>;
 }
 
-function CodeChip({ code }: { code: string }) {
+/** The big button: the meeting is over (shown while the visitor is still inside and it is not marked yet) */
+function CompleteButton({ busy, onClick, className }: { busy: boolean; onClick: () => void; className?: string }) {
+  const t = useT();
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-orange-500/30 bg-orange-500/5 px-2.5 py-0.5 font-mono text-sm font-semibold tracking-[0.2em] text-zinc-100">
-      <KeyRound className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" /> {code}
-    </span>
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      className={cn(
+        "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] hover:brightness-105 disabled:opacity-60",
+        className
+      )}
+    >
+      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+      {t("Meeting completed")}
+    </button>
   );
 }
 
@@ -60,6 +72,7 @@ function CodeChip({ code }: { code: string }) {
 const NO_VISITS: MyVisitsPage = { rows: [], total: 0, page: 1, pageSize: 10, hereCount: 0, date: "" };
 
 export function MyVisitorsClient() {
+  const t = useT();
   // Who came on this day: today, or a day picked on the calendar
   const [date, setDate] = useState(() => istDateString());
   const [page, setPage] = useState(1);
@@ -95,7 +108,7 @@ export function MyVisitorsClient() {
     }
   }
 
-  /** Everything about the visit, shown when its row is opened: three tiles (visitor, visit, meeting code) */
+  /** Everything about the visit, shown when its row is opened: three tiles (visitor, visit, meeting) */
   const details = (v: MyVisit) => {
     const tile = "min-w-0 space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4";
     const tileLabel = "flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500";
@@ -103,7 +116,7 @@ export function MyVisitorsClient() {
       ["Purpose", v.purpose],
       ["Vehicle", v.vehicleNumber],
       ["Arrived", formatDateTime(v.arrivedAt)],
-      ["Meeting done", v.metAt ? formatTime(v.metAt) : null],
+      [t("Meeting completed"), v.metAt ? formatTime(v.metAt) : null],
       ["Left", v.exitedAt ? formatDateTime(v.exitedAt) : null],
     ];
     return (
@@ -149,38 +162,16 @@ export function MyVisitorsClient() {
           </dl>
         </section>
 
-        {/* Meeting code */}
-        <section className={cn(tile, v.code && "border-orange-500/30 bg-orange-500/5")}>
-          <p className={cn(tileLabel, v.code && "text-orange-500")}>
-            <KeyRound className="h-3.5 w-3.5" /> Meeting code
+        {/* Meeting */}
+        <section className={cn(tile, v.status === "INSIDE" && "border-orange-500/30 bg-orange-500/5")}>
+          <p className={cn(tileLabel, v.status === "INSIDE" && "text-orange-500")}>
+            <CheckCircle2 className="h-3.5 w-3.5" /> {t("Meeting")}
           </p>
-          {v.code ? (
-            <>
-              <p className="font-mono text-3xl font-semibold tracking-[0.3em] text-zinc-100 tabular-nums">{v.code}</p>
-              <p className="text-xs text-zinc-500">Tell the visitor this code when your meeting is over.</p>
-              {v.status === "INSIDE" ? (
-                <button
-                  type="button"
-                  onClick={() => done(v.id)}
-                  disabled={busyId === v.id}
-                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 text-sm font-medium text-zinc-200 hover:bg-zinc-950 disabled:opacity-60"
-                >
-                  {busyId === v.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
-                  Meeting done
-                </button>
-              ) : (
-                <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-600">
-                  <CheckCircle2 className="h-4 w-4" /> Meeting done — waiting to leave
-                </p>
-              )}
-            </>
-          ) : v.exitMethod === "OVERRIDE" ? (
-            <p className="flex items-start gap-1.5 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-700">
-              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Let out without your code{v.overrideReason ? `: ${v.overrideReason}` : ""}
-            </p>
+          {v.status === "INSIDE" ? (
+            <CompleteButton busy={busyId === v.id} onClick={() => done(v.id)} className="w-full" />
           ) : (
-            <p className="flex items-center gap-1.5 text-sm text-zinc-400">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Left with your code
+            <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-600">
+              <CheckCircle2 className="h-4 w-4" /> {t("Meeting completed")}
             </p>
           )}
         </section>
@@ -264,11 +255,15 @@ export function MyVisitorsClient() {
                           </span>
                           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <StatusChip v={v} />
-                            {v.code && <CodeChip code={v.code} />}
                           </span>
                         </span>
                         <ChevronDown className={cn("h-5 w-5 shrink-0 text-zinc-500 transition-transform", open && "rotate-180")} />
                       </button>
+                      {v.status === "INSIDE" && (
+                        <div className="px-4 pb-3.5">
+                          <CompleteButton busy={busyId === v.id} onClick={() => done(v.id)} className="w-full" />
+                        </div>
+                      )}
                       <Collapse open={open}>
                         <div className="px-4 pb-4">{details(v)}</div>
                       </Collapse>
@@ -286,7 +281,7 @@ export function MyVisitorsClient() {
                       <th className={dt.th}>Purpose</th>
                       <th className={dt.th}>Arrived</th>
                       <th className={dt.th}>Status</th>
-                      <th className={dt.th}>Code / Left</th>
+                      <th className={dt.th}>{t("Meeting completed")} / {t("Left")}</th>
                       <th className={dt.thRight}>
                         <span className="sr-only">Details</span>
                       </th>
@@ -325,9 +320,9 @@ export function MyVisitorsClient() {
                             <td className={dt.td}>
                               <StatusChip v={v} />
                             </td>
-                            <td className={dt.td}>
-                              {v.code ? (
-                                <CodeChip code={v.code} />
+                            <td className={dt.td} onClick={(e) => e.stopPropagation()}>
+                              {v.status === "INSIDE" ? (
+                                <CompleteButton busy={busyId === v.id} onClick={() => done(v.id)} className="h-10 px-4" />
                               ) : (
                                 <span className="text-xs text-zinc-500 tabular-nums">{v.exitedAt ? formatDateTime(v.exitedAt) : "—"}</span>
                               )}

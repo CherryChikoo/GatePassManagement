@@ -6,18 +6,18 @@ import { LoadingPill } from "@/components/ui/loading-pill";
 import { useT } from "@/components/providers/language-provider";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BadgeCheck, Wallet, Paperclip, Receipt, CheckCircle2, ShieldCheck, Timer, ChevronDown, ChevronRight, Info, Clock, Eye, FilePlus2, FileText, History, KeyRound, Loader2, LogIn, LogOut, MapPin, PencilLine, Phone, Power, Trash2, Users, XCircle, AlertCircle } from "lucide-react";
+import { BadgeCheck, Wallet, Paperclip, Receipt, CheckCircle2, ShieldCheck, Timer, ChevronDown, ChevronRight, Info, Clock, Eye, FilePlus2, FileText, History, Loader2, LogIn, LogOut, MapPin, PencilLine, Phone, Power, Trash2, Users, XCircle, AlertCircle, AlertTriangle } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/alert-dialog";
 import { Modal } from "@/components/ui/primitives";
 import { Card } from "@/components/ui/card";
 import { dt, IconAction, RowActions } from "@/components/ui/data-table";
 import { PagerBar } from "@/components/ui/pager-bar";
-import { cn, withTimeout } from "@/lib/utils";
+import { cn, formatTime, withTimeout } from "@/lib/utils";
 import type { EntryRegister, FieldDef } from "@/lib/registers/definitions";
 import { isCoolieBook, coolieListOfBook, coolieListOfRow, type CoolieList, pendingActions, updatableFields, yesNoWords, ESTATE_BOOKS, detailEditFields, estateEditFields, ESTATE_CHANGE_HOURS, BILL_PAY_MODES, billStateOf } from "@/lib/registers/definitions";
 import { adminDeleteRegisterEntry, adminUpdateRegisterEntry, verifyRegisterEntry } from "@/server/actions/registers";
 import { fetchEntryList, invalidateEntryLists, markEntryListsStale, peekEntryList } from "./entry-list-cache";
-import { visitExitMessage } from "@/components/visits/visit-code";
+import { exitedWithoutHost, visitExitMessage } from "@/components/visits/visit-exit";
 import { useLiveTopics } from "@/lib/realtime/live";
 import { actionErrorMessage } from "@/lib/deployment";
 import { AdminEditForm, CloseRecordForm, MovementForm, PhotoInput, RegisterForm, restoreRegisterDraft, takeRegisterDraft, wasFormOpen, type StaffOption, MultiPhotoInput, photoList } from "./register-form";
@@ -59,14 +59,13 @@ type Entry = {
   original: Record<string, any>;
   current: Record<string, any>;
   supplements: Supplement[];
-  /** Came to meet a faculty / staff member (meeting code needed to go out while open) */
+  /** Came to meet a faculty / staff member (the host marks the meeting completed) */
   visit?: {
     hostName: string;
     open: boolean;
     met: boolean;
-    locked: boolean;
+    metAt: string | null;
     exitMethod: string | null;
-    overrideReason: string | null;
     exitedByName: string | null;
   } | null;
 };
@@ -129,7 +128,7 @@ export function EntryRegisterView({
 }) {
   const t = useT();
   const filters = useRegisterFilters(single?.date);
-  const [data, setData] = useState<{ entries: Entry[]; total: number; pageSize: number; canOverrideVisit?: boolean } | null>(null);
+  const [data, setData] = useState<{ entries: Entry[]; total: number; pageSize: number } | null>(null);
   const insideTotal = insideOnly ? data?.total : undefined;
   useEffect(() => {
     if (insideTotal !== undefined) onInsideTotal?.(insideTotal);
@@ -231,7 +230,7 @@ export function EntryRegisterView({
       }
       // A page seen before shows at once; the fresh copy replaces it quietly
       const kept = fresh || silent ? null : peekInsideEntries(def.key, filters.page);
-      if (kept) setData({ entries: kept.entries, total: kept.total, pageSize: kept.pageSize, canOverrideVisit: kept.canOverrideVisit });
+      if (kept) setData({ entries: kept.entries, total: kept.total, pageSize: kept.pageSize });
       if (!silent) {
         setLoading(!kept);
         setError(null);
@@ -241,7 +240,7 @@ export function EntryRegisterView({
         const res = await tries(() => withTimeout(fetchInsideEntries(def, !fresh && !silent, filters.page)));
         if (!current()) return;
         applied();
-        setData({ entries: res.entries, total: res.total, pageSize: res.pageSize, canOverrideVisit: res.canOverrideVisit });
+        setData({ entries: res.entries, total: res.total, pageSize: res.pageSize });
         // The page's last records just went out: its last page was sent instead
         if (res.page !== filters.page) filters.setPage(res.page);
         if (silent) setError(null);
@@ -401,10 +400,10 @@ export function EntryRegisterView({
   async function quickRecord(e: Entry) {
     const next = pendingActions(def, e.current).next;
     if (!next || quickId) return;
-    // A reading, a meeting code or counts to enter: the small form instead of one tap
+    // A reading, a missing host confirmation or counts to enter: the small form instead of one tap
     if (
       next.readingKey ||
-      (e.visit?.open && next.direction === "OUT") ||
+      (e.visit?.open && !e.visit.met && next.direction === "OUT") ||
       ((def.movement?.exitCounts || def.movement?.outReasonKey) && next.direction === "OUT")
     ) {
       openMode("record", e);
@@ -1085,7 +1084,7 @@ export function EntryRegisterView({
             def={def}
             entry={selected}
             onRecord={canCreate && pendingActions(def, selected.current).any ? () => openMode("record") : undefined}
-            // Someone with an open meeting code leaves through Out (with the code), not "Close record"
+            // Someone with an open meeting leaves through Out (host confirmation is checked there), not "Close record"
             onCloseRecord={canCreate && pendingActions(def, selected.current).next && !selected.visit?.open ? () => openMode("close") : undefined}
             onEdit={canAdminEdit || canEdit ? () => openMode("edit") : undefined}
             onDelete={canAdminEdit ? () => setConfirmDelete(true) : undefined}
@@ -1168,7 +1167,6 @@ export function EntryRegisterView({
             def={def}
             current={selected.current}
             visit={selected.visit ?? null}
-            canOverrideVisit={!!data?.canOverrideVisit}
             busy={busy}
             onSubmit={(payload) => run(() => callGate("completeRegisterEntry", [selected.id, payload, token]), t("Saved."))}
           />
@@ -2490,39 +2488,49 @@ function UpdatableSection({
 
 type Visit = NonNullable<Entry["visit"]>;
 
-/** "Meeting: Dr X" chip; amber while the meeting code is still needed to go out. */
+/** "Meeting: Dr X" with a green "Meeting completed" chip once the host marked it. */
 function MeetingChip({ visit }: { visit: Visit }) {
   const t = useT();
+  const unconfirmed = !visit.open && exitedWithoutHost(visit.exitMethod);
   return (
-    <span
-      className={cn(
-        "mt-1 inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
-        visit.open ? "bg-orange-500/10 text-orange-500" : "bg-zinc-900 text-zinc-500"
-      )}
-    >
-      <KeyRound className="h-3 w-3 shrink-0" aria-hidden="true" />
-      <span className="truncate">{t("Meeting: {name}", { name: visit.hostName })}</span>
+    <span className="mt-1 flex max-w-full flex-wrap items-center gap-1.5">
+      <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-zinc-900 px-2.5 py-0.5 text-[12px] font-semibold text-zinc-200">
+        <Users className="h-3 w-3 shrink-0 text-orange-500" aria-hidden="true" />
+        <span className="truncate">{t("Meeting: {name}", { name: visit.hostName })}</span>
+      </span>
+      {visit.met || (!visit.open && !unconfirmed) ? (
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[12px] font-semibold text-white">
+          <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+          {t("Meeting completed")}
+        </span>
+      ) : unconfirmed ? (
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[12px] font-semibold text-amber-800">
+          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+          {t("Left without host confirmation")}
+        </span>
+      ) : null}
     </span>
   );
 }
 
-/** Who they came to meet, and how they left (code / let out by Head Security). */
+/** Who they came to meet, whether the host marked it completed, and how they left. */
 function MeetingSection({ visit }: { visit: Visit }) {
   const t = useT();
+  const unconfirmed = !visit.open && exitedWithoutHost(visit.exitMethod);
   return (
     <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4 space-y-1.5">
       <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-zinc-500">
-        <KeyRound className="h-3.5 w-3.5" /> {t("Meeting")}
+        <Users className="h-3.5 w-3.5" /> {t("Meeting")}
       </h3>
       <p className="text-sm font-medium text-zinc-100">{visit.hostName}</p>
-      <p className="text-sm text-zinc-400">
-        {visit.open
-          ? visit.locked
-            ? t("Code locked after 5 wrong tries — Head Security can let the visitor out.")
-            : t("Meeting code needed to record Out.")
-          : visit.exitMethod === "OVERRIDE"
-          ? t("Let out without the code by {name}: {reason}", { name: visit.exitedByName ?? "—", reason: visit.overrideReason ?? "—" })
-          : t("Left with the meeting code.")}
+      <p className={cn("text-sm font-medium", unconfirmed ? "text-amber-700" : visit.met || !visit.open ? "text-emerald-700" : "text-zinc-300")}>
+        {unconfirmed
+          ? t("Left without {name}'s confirmation. Exit marked by {by}.", { name: visit.hostName, by: visit.exitedByName ?? "—" })
+          : visit.met || !visit.open
+          ? visit.metAt
+            ? t("Meeting completed by {name} at {time}", { name: visit.hostName, time: formatTime(visit.metAt) })
+            : t("Meeting completed")
+          : t("{name} has not marked the meeting completed", { name: visit.hostName })}
       </p>
     </section>
   );

@@ -10,12 +10,12 @@ import { outsiderSchema } from "@/lib/validation/schemas";
 import { isSafeStoragePath } from "@/lib/storage/storage-admin";
 import type { Prisma } from "@prisma/client";
 import { parsePageParam } from "@/lib/time/ist";
-import { canOverrideVisitExit, checkVisitExit, closeVisitPass, newVisitCode, notifyHost, resolveHost } from "@/lib/visits/passes";
+import { NO_CODE, checkVisitExit, closeVisitPass, notifyHost, resolveHost } from "@/lib/visits/passes";
 import { isVisitorCategory, missingVisitorDetail } from "@/lib/visits/visitor-categories";
 import { notifyVisitorForHost } from "@/lib/realtime/notify";
 
-/** What Security sees about a visitor's meeting (never the code itself) */
-const MEETING_SELECT = { select: { hostName: true, status: true, attempts: true, exitMethod: true } } as const;
+/** What Security sees about a visitor's meeting */
+const MEETING_SELECT = { select: { hostName: true, status: true, metAt: true, exitMethod: true } } as const;
 
 
 // No in-memory copies of these lists: several server instances run at once,
@@ -70,7 +70,7 @@ export async function registerOutsider(data: Record<string, unknown>) {
     if (missing) return { success: false, error: missing };
   }
 
-  // Meeting a faculty / staff member: they get a code to give the visitor after the meeting
+  // Meeting a faculty / staff member: they mark "Meeting completed" when it is over
   const host = input.hostProfileId ? await resolveHost(input.hostProfileId) : null;
   if (input.hostProfileId && !host) return { success: false, error: "Choose the faculty / staff member from the list" };
 
@@ -89,7 +89,7 @@ export async function registerOutsider(data: Record<string, unknown>) {
     });
     if (recent) return { success: true, outsiderId: recent.id, duplicate: true };
 
-    // The visitor and their meeting code are saved together
+    // The visitor and their meeting are saved together
     const outsider = await prisma.$transaction(async (tx) => {
       const created = await tx.outsider.create({
         data: {
@@ -121,7 +121,7 @@ export async function registerOutsider(data: Record<string, unknown>) {
             visitorName: input.name!.trim(),
             visitorPhone: input.phone || null,
             purpose: input.purpose || null,
-            code: newVisitCode(),
+            code: NO_CODE,
           },
         });
       }
@@ -147,23 +147,23 @@ export async function registerOutsider(data: Record<string, unknown>) {
 }
 
 /**
- * Visitor leaves. If they came to meet a faculty / staff member, the meeting
- * code they got is needed (`code`), or a reason from Head Security / Main
- * Admin (`overrideReason`). A wrong code answers with needsCode / triesLeft.
+ * Visitor leaves. If they came to meet a faculty / staff member who has not
+ * marked the meeting completed, the answer is `needsConfirm` until Security
+ * chooses "Mark exit anyway" (`withoutHost`); that exit is saved as made
+ * without the host's confirmation.
  */
-export async function markOutsiderExited(id: string, opts?: { code?: string; overrideReason?: string }) {
+export async function markOutsiderExited(id: string, opts?: { withoutHost?: boolean }) {
   const user = await requireRole("SECURITY", "ADMIN");
   if (typeof id !== "string" || !id) return { success: false, error: "Invalid visitor" };
 
-  const canOverride = await canOverrideVisitExit(user);
   const result = await prisma.$transaction(async (tx) => {
     const visitor = await tx.outsider.findUnique({
       where: { id },
-      select: { status: true, visitPass: { select: { id: true, code: true, status: true, attempts: true, hostName: true, hostProfileId: true } } },
+      select: { status: true, visitPass: { select: { id: true, status: true, hostName: true, hostProfileId: true } } },
     });
     if (!visitor || visitor.status !== "INSIDE") return { success: false as const, error: "Visitor not found or already marked as exited." };
-    const check = await checkVisitExit(visitor.visitPass, opts ?? {}, canOverride, tx);
-    if (!check.ok) return { success: false as const, error: check.error, needsCode: true, locked: check.locked, triesLeft: check.triesLeft, canOverride };
+    const check = checkVisitExit(visitor.visitPass, opts?.withoutHost);
+    if (!check.ok) return { success: false as const, error: check.error, needsConfirm: true as const, hostName: check.hostName };
     const updated = await tx.outsider.updateMany({ where: { id, status: "INSIDE" }, data: { status: "EXITED", exitTime: new Date() } });
     if (updated.count !== 1) return { success: false as const, error: "Visitor not found or already marked as exited." };
     await closeVisitPass(tx, check, user);
@@ -217,14 +217,12 @@ export async function getOutsiders(params?: { q?: string; page?: number }) {
     let page = requested;
     let inside: Awaited<ReturnType<typeof findPage>>;
     let total: number;
-    // Who may let a visitor out without the meeting code: per guard
-    let canOverrideVisit: boolean;
     if (page === 1) {
       // Usually everyone fits on the first page: then no count query
-      [inside, canOverrideVisit] = await Promise.all([findPage(1), canOverrideVisitExit(user)]);
+      inside = await findPage(1);
       total = inside.length < INSIDE_PAGE_SIZE ? inside.length : await prisma.outsider.count({ where });
     } else {
-      [inside, total, canOverrideVisit] = await Promise.all([findPage(page), prisma.outsider.count({ where }), canOverrideVisitExit(user)]);
+      [inside, total] = await Promise.all([findPage(page), prisma.outsider.count({ where })]);
       // The page's last visitors just left: the last page instead
       const last = Math.max(1, Math.ceil(total / INSIDE_PAGE_SIZE));
       if (page > last) {
@@ -233,7 +231,7 @@ export async function getOutsiders(params?: { q?: string; page?: number }) {
       }
     }
 
-    return { success: true, page, pageSize: INSIDE_PAGE_SIZE, total, inside, canOverrideVisit };
+    return { success: true, page, pageSize: INSIDE_PAGE_SIZE, total, inside };
   } catch (error: any) {
     console.error("Failed to fetch outsiders:", error?.message);
     return { success: false, error: "Failed to fetch outsiders." };

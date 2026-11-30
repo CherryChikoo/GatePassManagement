@@ -31,7 +31,7 @@ import { ThemedSelect } from "@/components/ui/themed-select";
 import { DepartmentSelect } from "@/components/ui/department-select";
 import { REGISTER_BY_KEY, type EntryRegister, type FieldDef } from "@/lib/registers/definitions";
 import { DEPARTMENTS, PATTERNS, departmentLabel, listedDepartmentCode } from "@/lib/constants";
-import { cn } from "@/lib/utils";
+import { cn, upperLatin } from "@/lib/utils";
 import {
   COMING_FOR,
   COMING_FOR_KEYS,
@@ -359,7 +359,7 @@ export function CheckInForm({ token }: { token: string }) {
     const q = searchText(parent.roll);
     setFindError(null);
     setError(null);
-    if (isRollSearch(q) ? !PATTERNS.STUDENT_ROLL.test(q) : q.replace(/[^\p{L}]/gu, "").length < 3) {
+    if (isRollSearch(q) ? !PATTERNS.STUDENT_ROLL.test(q) : q.replace(/[^\p{L}\p{M}]/gu, "").length < 3) {
       setFindError(t(isRollSearch(q) ? "Enter a valid roll number" : "Type at least 3 letters of the student's name"));
       return;
     }
@@ -641,7 +641,7 @@ export function CheckInForm({ token }: { token: string }) {
                       autoCapitalize="characters"
                       placeholder={visitors.onFoot ? t("No vehicle") : undefined}
                       value={visitors.onFoot ? "" : visitors.vehicleNumber}
-                      onChange={(e) => setV({ vehicleNumber: e.target.value.toUpperCase() })}
+                      onChange={(e) => setV({ vehicleNumber: upperLatin(e.target.value) })}
                       className="text-base disabled:opacity-60"
                     />
                     <button
@@ -773,7 +773,7 @@ function ParentPart({
                   onRollTyped();
                   const v = e.target.value;
                   // Roll numbers in CAPITALS as typed; names as typed. A new search hides the old list
-                  setParent((p) => ({ ...p, roll: isRollSearch(v) ? v.toUpperCase() : v, matches: [] }));
+                  setParent((p) => ({ ...p, roll: isRollSearch(v) ? upperLatin(v) : v, matches: [] }));
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
@@ -1042,9 +1042,6 @@ function HostPicker({
           </ThemedSelect>
         </div>
       )}
-      <p className="text-xs leading-relaxed text-zinc-500">
-        {t("After the meeting, they give you a 4-digit code. Tell it to the security officer when you leave.")}
-      </p>
     </div>
   );
 }
@@ -1133,9 +1130,6 @@ function MeetingChoice({
               </ThemedSelect>
             </div>
           )}
-          <p className="text-xs leading-relaxed text-zinc-500">
-            {t("After the meeting, they give you a 4-digit code. Tell it to the security officer when you leave.")}
-          </p>
         </div>
       )}
 

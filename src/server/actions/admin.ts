@@ -1479,8 +1479,8 @@ export async function getActivityData(
           orderBy: [{ entryTime: "desc" }, { id: "desc" }],
           skip: (current - 1) * pageSize,
           take: pageSize,
-          // Meeting a faculty / staff member (the code itself is never sent)
-          include: { visitPass: { select: { hostName: true, status: true, attempts: true } } },
+          // Meeting a faculty / staff member (host, completed time, how they left)
+          include: { visitPass: { select: { hostName: true, status: true, metAt: true, exitMethod: true, exitedByName: true } } },
         })
       : [];
     return { stats, counts, tab, rows, total, page: current, pageSize };

@@ -58,7 +58,7 @@ export function VisitSent({ sent, onAnother }: { sent: SentVisit; onAnother: () 
         <div className="flex items-start gap-3 rounded-3xl border border-orange-500/30 bg-orange-500/5 p-5">
           <KeyRound className="mt-0.5 h-6 w-6 shrink-0 text-orange-500" aria-hidden="true" />
           <p className="text-base font-medium leading-relaxed text-zinc-200">
-            {t("When you leave, tell the security officer the 4-digit code {name} gives you.", { name: sent.hostName })}
+            {t("The security officer will mark your exit.")}
           </p>
         </div>
       ) : (

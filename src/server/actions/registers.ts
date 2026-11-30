@@ -69,7 +69,7 @@ import { coolieKey } from "@/lib/registers/inside-key";
 import { getEntryRegister } from "@/lib/registers/catalog";
 import { checkRateLimit } from "@/lib/auth/rate-limiter";
 import { notifyLive, notifyPassHolder, notifyVisitorForHost } from "@/lib/realtime/notify";
-import { canOverrideVisitExit, checkVisitExit, closeVisitPass, newVisitCode, notifyHost, resolveHost } from "@/lib/visits/passes";
+import { NO_CODE, checkVisitExit, closeVisitPass, notifyHost, resolveHost } from "@/lib/visits/passes";
 import {
   REGISTER_PAGE_SIZE,
   REGISTER_VIEW_ROLES,
@@ -326,7 +326,7 @@ export async function createRegisterEntry(registerKey: string, payload: RawPaylo
   if (def.key === "KEYS") await fillKeyHolder(result.data);
   const host = def.visitHost && visitHost ? await resolveHost(visitHost) : null;
   if (def.visitHost && visitHost && !host) return { error: "Choose the faculty / staff member from the list" };
-  // A meeting code only for someone coming in (not a record that starts with Out)
+  // A meeting only for someone coming in (not a record that starts with Out)
   const meeting = host && result.data.direction !== "OUT" ? host : null;
 
   try {
@@ -341,7 +341,7 @@ export async function createRegisterEntry(registerKey: string, payload: RawPaylo
       ...recorder,
     };
     // Most records: one insert (a transaction costs extra round trips to the
-    // database on every save). With a meeting code, both are saved together.
+    // database on every save). With a meeting, both are saved together.
     const entry = !(meeting && def.visitHost)
       ? await prisma.registerEntry.create({ data: record, select: { id: true } })
       : await prisma.$transaction(async (tx) => {
@@ -358,7 +358,7 @@ export async function createRegisterEntry(registerKey: string, payload: RawPaylo
             visitorName: text(v.visitorField) ?? "Visitor",
             visitorPhone: text(v.phoneField),
             purpose: text(v.purposeField),
-            code: newVisitCode(),
+            code: NO_CODE,
           },
         });
       }
@@ -391,8 +391,7 @@ export async function completeRegisterEntry(entryId: string, payload: Completion
   if (typeof entryId !== "string" || !entryId) return { error: "Record not found" };
   if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
   if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
-  // Both answers kept in memory for a minute; looked up together when not
-  const [access, canOverride] = await Promise.all([getRegisterAccess(user), canOverrideVisitExit(user)]);
+  const access = await getRegisterAccess(user);
   let metHost: string | null = null;
 
   try {
@@ -414,18 +413,18 @@ export async function completeRegisterEntry(entryId: string, payload: Completion
       const checked = await validateCompletion(def, current, payload, new Date(), user.name);
       if ("error" in checked) return { error: checked.error };
 
-      // Leaving (Out, or closing the record) after meeting a faculty / staff member: the meeting code
+      // Leaving (Out, or closing the record) after meeting a faculty / staff member: the host's "Meeting completed" (or Security's "Mark exit anyway")
       const next = pendingActions(def, current).next;
       const leaving = (!!payload?.markMovement && next?.direction === "OUT") || !!payload?.close;
       let visitCheck: Awaited<ReturnType<typeof checkVisitExit>> | null = null;
       if (leaving) {
         const pass = await tx.visitPass.findUnique({
           where: { registerEntryId: original.id },
-          select: { id: true, code: true, status: true, attempts: true, hostName: true, hostProfileId: true },
+          select: { id: true, status: true, hostName: true, hostProfileId: true },
         });
-        visitCheck = await checkVisitExit(pass, { code: payload?.visitCode, overrideReason: payload?.visitOverride }, canOverride, tx);
+        visitCheck = checkVisitExit(pass, payload?.visitWithoutHost);
         if (!visitCheck.ok) {
-          return { error: visitCheck.error, needsCode: true as const, locked: visitCheck.locked, triesLeft: visitCheck.triesLeft, canOverride };
+          return { error: visitCheck.error, needsConfirm: true as const, hostName: visitCheck.hostName };
         }
         if (visitCheck.passId) metHost = pass?.hostProfileId ?? null;
       }

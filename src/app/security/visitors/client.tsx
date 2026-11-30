@@ -5,13 +5,13 @@ import { actionErrorMessage } from "@/lib/deployment";
 
 import { useState, useEffect, useRef } from "react";
 import { HostPicker, loadHosts } from "@/components/visits/host-picker";
-import { VisitExitDialog } from "@/components/visits/visit-code";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { dt, PersonCell } from "@/components/ui/data-table";
 import { PagerBar } from "@/components/ui/pager-bar";
-import { cn, formatDateTime, formatTime } from "@/lib/utils";
+import { cn, formatDateTime, formatTime, upperLatin } from "@/lib/utils";
+import { exitedWithoutHost } from "@/components/visits/visit-exit";
 import { AlertCircle, BellRing, CalendarRange, CheckCircle2, History, KeyRound, Loader2, LogOut, MapPin, PencilLine, Phone, RotateCcw, Search, UserPlus, Users } from "lucide-react";
 import { callGate } from "@/lib/gate-call";
 import { loadGateData, prefetchGateData, seedGateData, useGateData } from "@/lib/gate-cache";
@@ -140,8 +140,6 @@ export function OutsidersClient() {
   const insidePage: { rows: any[]; total: number; pageSize: number; page: number } | null = insideList.data?.success
     ? { rows: insideList.data.inside ?? [], total: insideList.data.total, pageSize: insideList.data.pageSize, page: insideList.data.page }
     : null;
-  /** Head Security: may let a visitor out without the meeting code */
-  const canOverrideVisit = !!insideList.data?.canOverrideVisit;
   // The page's last visitors left: the server sent the last page; show it under its own number
   const servedPage = insidePage?.page;
   useEffect(() => {
@@ -166,7 +164,7 @@ export function OutsidersClient() {
   const [onFoot, setOnFoot] = useState(false);
   // Bumped after each registration so the department picker clears too
   const [formNonce, setFormNonce] = useState(0);
-  // hostProfileId: faculty / staff they came to meet (meeting code)
+  // hostProfileId: faculty / staff they came to meet (meeting)
   const [formData, setFormData] = useState(EMPTY_VISITOR);
 
 
@@ -325,25 +323,25 @@ export function OutsidersClient() {
     }
   };
 
-  // Visitor who came to meet a faculty / staff member: the meeting code is asked for first
+  // Visitor who came to meet a faculty / staff member who has not marked the meeting completed: asked first
   const [exitFor, setExitFor] = useState<any | null>(null);
   // The visitor being marked exited (the buttons wait meanwhile, so a double tap sends one request)
   const [exitingId, setExitingId] = useState<string | null>(null);
-  // Visitor waiting for "Exit?" (no meeting code involved)
+  // Visitor waiting for "Exit?"
   const [confirmExit, setConfirmExit] = useState<any | null>(null);
   const handleMarkExited = (person: any) => {
     if (exitingId) return;
-    if (person.visitPass && person.visitPass.status !== "EXITED") {
+    if (person.visitPass?.status === "INSIDE") {
       setExitFor(person);
       return;
     }
     setConfirmExit(person);
   };
-  const doMarkExited = async (person: any) => {
+  const doMarkExited = async (person: any, withoutHost = false) => {
     if (exitingId) return;
     setExitingId(person.id);
     try {
-      const res: any = await callGate("markOutsiderExited", [person.id], 20_000);
+      const res: any = await callGate("markOutsiderExited", [person.id, withoutHost ? { withoutHost: true } : {}], 20_000);
       if (res?.success) {
         setSuccess(t("Marked as exited")); setTimeout(() => setSuccess(null), 3000);
         reloadLists();
@@ -681,7 +679,7 @@ export function OutsidersClient() {
                         maxLength={30}
                         placeholder={onFoot ? t("No vehicle") : undefined}
                         value={onFoot ? "" : formData.vehicleNumber}
-                        onChange={(e) => setFormData({ ...formData, vehicleNumber: e.target.value.toUpperCase() })}
+                        onChange={(e) => setFormData({ ...formData, vehicleNumber: upperLatin(e.target.value) })}
                         className={`w-full text-base sm:text-sm disabled:opacity-60`}
                       />
                       <button
@@ -767,6 +765,7 @@ export function OutsidersClient() {
             <ul className="space-y-2.5">
               {paginatedInside.map((person) => {
                 const meeting = person.visitPass && person.visitPass.status !== "EXITED" ? person.visitPass : null;
+                const completed = meeting?.status === "MET";
                 return (
                   <li key={person.id} className="min-w-0">
                     <PersonCard
@@ -775,9 +774,17 @@ export function OutsidersClient() {
                       details={meeting ? undefined : person.purpose ? t(person.purpose) : undefined}
                       chips={
                         meeting && (
-                          <span className="inline-flex max-w-full items-start gap-1.5 text-sm text-zinc-500">
-                            <KeyRound className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-500" aria-hidden="true" />
-                            <span className="min-w-0 break-words">{t("Meeting {name}", { name: meeting.hostName })}</span>
+                          <span className="flex max-w-full flex-wrap items-center gap-2 text-sm font-medium text-zinc-200">
+                            <span className="inline-flex min-w-0 items-start gap-1.5">
+                              <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-500" aria-hidden="true" />
+                              <span className="min-w-0 break-words">{t("Meeting {name}", { name: meeting.hostName })}</span>
+                            </span>
+                            {completed && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white">
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                {t("Meeting completed")}
+                              </span>
+                            )}
                           </span>
                         )
                       }
@@ -990,7 +997,15 @@ export function OutsidersClient() {
                 {
                   label: t("Meeting (faculty / staff)"),
                   value: selectedOutsider.visitPass?.hostName
-                    ? `${selectedOutsider.visitPass.hostName}${selectedOutsider.visitPass.status !== "EXITED" ? ` · ${t("code needed to exit")}` : ""}`
+                    ? `${selectedOutsider.visitPass.hostName} · ${
+                        selectedOutsider.visitPass.status === "MET"
+                          ? t("Meeting completed")
+                          : selectedOutsider.visitPass.status === "EXITED"
+                          ? exitedWithoutHost(selectedOutsider.visitPass.exitMethod)
+                            ? t("Left without host confirmation")
+                            : t("Meeting completed")
+                          : t("Meeting not marked completed")
+                      }`
                     : null,
                   wide: true,
                 },
@@ -1024,7 +1039,7 @@ export function OutsidersClient() {
         )}
       </Modal>
 
-      {/* Plain exit (no meeting code): a quick confirmation */}
+      {/* Plain exit: a quick confirmation */}
       <ConfirmDialog
         open={!!confirmExit}
         onClose={() => setConfirmExit(null)}
@@ -1035,28 +1050,16 @@ export function OutsidersClient() {
         onConfirm={() => confirmExit && doMarkExited(confirmExit)}
       />
 
-      {/* Meeting code at the gate (visitor came to meet a faculty / staff member) */}
-      {exitFor && (
-        <VisitExitDialog
-          key={exitFor.id}
-          open
-          onClose={() => setExitFor(null)}
-          visitorName={exitFor.name || "—"}
-          hostName={exitFor.visitPass?.hostName ?? ""}
-          locked={(exitFor.visitPass?.attempts ?? 0) >= 5}
-          canOverride={canOverrideVisit}
-          onSubmit={async (input) => {
-            const res: any = await callGate("markOutsiderExited", [exitFor.id, input], 20_000).catch((err: any) => ({
-              error: err?.message || "Failed to mark exited",
-            }));
-            if (res.success) {
-              setSuccess(t("Marked as exited")); setTimeout(() => setSuccess(null), 3000);
-              reloadLists();
-            }
-            return res;
-          }}
-        />
-      )}
+      {/* The host has not marked the meeting completed: Security may still mark the exit */}
+      <ConfirmDialog
+        open={!!exitFor}
+        onClose={() => setExitFor(null)}
+        title={t("{name} has not marked the meeting completed", { name: exitFor?.visitPass?.hostName ?? "" })}
+        description={exitFor ? `${exitFor.name || "—"} · ${t("In")} ${formatTime(exitFor.entryTime)}` : ""}
+        confirmText={t("Mark exit anyway")}
+        cancelText={t("Cancel")}
+        onConfirm={() => exitFor && doMarkExited(exitFor, true)}
+      />
     </div>
   );
 

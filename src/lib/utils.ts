@@ -115,3 +115,11 @@ export function withTimeout<T>(promise: Promise<T>, ms = 20_000): Promise<T> {
     );
   });
 }
+
+/**
+ * Capitals for roll / vehicle boxes while typing. Text with any non-Latin letter (Telugu…)
+ * is returned untouched, so a phone keyboard's half-typed word is never rewritten.
+ */
+export function upperLatin(v: string): string {
+  return /[^\x00-\x7F]/.test(v) ? v : v.toUpperCase();
+}

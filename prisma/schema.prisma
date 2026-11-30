@@ -587,15 +587,15 @@ model VisitPass {
   visitorName     String         @map("visitor_name")
   visitorPhone    String?        @map("visitor_phone")
   purpose         String?
-  /// 4 digits; never shown to Security
+  /// No longer used (meeting codes were removed); always empty, kept because the column is NOT NULL
   code            String
-  /// INSIDE -> MET (host pressed "Meeting done", optional) -> EXITED
+  /// INSIDE -> MET (host pressed "Meeting completed"; met_at = when) -> EXITED
   status          String         @default("INSIDE")
-  /// Wrong codes tried at the gate; locked at 5
+  /// No longer used (wrong-code counter)
   attempts        Int            @default(0)
   metAt           DateTime?      @map("met_at")
   exitedAt        DateTime?      @map("exited_at")
-  /// CODE | OVERRIDE
+  /// HOST_CONFIRMED | NO_CONFIRMATION (Security chose "Mark exit anyway"); older rows: CODE | OVERRIDE
   exitMethod      String?        @map("exit_method")
   overrideReason  String?        @map("override_reason")
   exitedByName    String?        @map("exited_by_name")

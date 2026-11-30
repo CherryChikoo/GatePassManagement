@@ -115,13 +115,13 @@ export function PersonCard({
       <PersonAvatar name={name} />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-words text-base font-semibold leading-snug text-zinc-100 sm:text-lg">{name || "—"}</span>
-        {phone && <span className="block truncate text-sm text-zinc-400 tabular-nums">{phone}</span>}
-        {details && <span className="line-clamp-2 break-words text-sm text-zinc-500">{details}</span>}
+        {phone && <span className="block truncate text-sm font-medium text-zinc-200 tabular-nums">{phone}</span>}
+        {details && <span className="line-clamp-2 break-words text-sm font-medium text-zinc-300">{details}</span>}
         {chips && <span className="mt-1 flex flex-wrap items-center gap-1.5">{chips}</span>}
         {(time || since) && (
           <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
             {time && (
-              <span className="inline-flex items-center gap-1 text-zinc-500 tabular-nums">
+              <span className="inline-flex items-center gap-1 font-medium text-zinc-300 tabular-nums">
                 <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 {time}
               </span>

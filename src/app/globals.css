@@ -620,13 +620,13 @@ html::-webkit-scrollbar {
    variables, so this enlarges every text-xs … text-3xl on the page and in
    the popups drawn over it (line heights are ratios, so they follow). */
 .security-text {
-  --text-xs: 0.875rem; /* 12 → 14px */
-  --text-sm: 1rem; /* 14 → 16px */
-  --text-base: 1.125rem; /* 16 → 18px */
-  --text-lg: 1.25rem; /* 18 → 20px */
-  --text-xl: 1.375rem; /* 20 → 22px */
-  --text-2xl: 1.625rem; /* 24 → 26px */
-  --text-3xl: 2rem; /* 30 → 32px */
+  --text-xs: 0.9375rem; /* 12 → 15px */
+  --text-sm: 1.0625rem; /* 14 → 17px */
+  --text-base: 1.1875rem; /* 16 → 19px */
+  --text-lg: 1.3125rem; /* 18 → 21px */
+  --text-xl: 1.4375rem; /* 20 → 23px */
+  --text-2xl: 1.6875rem; /* 24 → 27px */
+  --text-3xl: 2.0625rem; /* 30 → 33px */
 }
 /* Fixed-pixel captions: enlarged directly */
 .security-text .text-\[9px\] {

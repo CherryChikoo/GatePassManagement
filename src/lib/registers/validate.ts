@@ -33,10 +33,8 @@ export type CompletionPayload = {
   groupMarks?: Record<string, unknown>;
   /** Coolie books: why the ticked coolies go out now (optional for Security, required for the Civil Engineer) */
   workerRemark?: unknown;
-  /** Meeting code the visitor got from the person they met (registers with a "Meeting" picker) */
-  visitCode?: unknown;
-  /** Head Security / Main Admin: let out without the code, with this reason */
-  visitOverride?: unknown;
+  /** Security chose "Mark exit anyway": the host has not marked the meeting completed (registers with a "Meeting" picker) */
+  visitWithoutHost?: unknown;
 };
 
 export type StaffSnapshot = { id: string; name: string; employeeId: string | null };

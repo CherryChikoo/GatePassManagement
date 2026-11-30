@@ -45,7 +45,8 @@ import {
   LogOut,
 } from "lucide-react";
 import { PagerBar } from "@/components/ui/pager-bar";
-import { VisitExitDialog } from "@/components/visits/visit-code";
+import { ConfirmDialog } from "@/components/ui/alert-dialog";
+import { exitedWithoutHost } from "@/components/visits/visit-exit";
 import { dt, PersonCell, RowActions, IconAction } from "@/components/ui/data-table";
 
 interface Props {
@@ -241,21 +242,21 @@ export function ActivityClient({ user }: Props) {
     }
   }
 
-  // Mark outsider as exited (persisted). A visitor with a meeting code: the code popup first
+  // Mark outsider as exited (persisted). A visitor whose host has not marked the meeting completed: a warning first
   const [exitFor, setExitFor] = useState<any | null>(null);
   // The visitor being marked exited: the buttons wait, so a double tap sends one request
   const [exitingId, setExitingId] = useState<string | null>(null);
-  async function handleMarkExited(id: string) {
+  async function handleMarkExited(id: string, withoutHost = false) {
     if (exitingId) return;
     setActionError(null);
     const person: any = (outsiders || []).find((o) => o.id === id);
-    if (person?.visitPass && person.visitPass.status !== "EXITED") {
+    if (!withoutHost && person?.visitPass?.status === "INSIDE") {
       setExitFor(person);
       return;
     }
     setExitingId(id);
     try {
-      const res = await markOutsiderExited(id);
+      const res = await markOutsiderExited(id, withoutHost ? { withoutHost: true } : {});
       if (!res?.success) {
         setActionError(res?.error || "Failed to mark visitor as exited.");
         return;
@@ -1109,6 +1110,20 @@ export function ActivityClient({ user }: Props) {
                   <p className="mt-0.5 text-sm text-zinc-200 break-words">{selectedRecord.student.studentRoll}</p>
                 </div>
               )}
+              {selectedRecord.visitPass?.hostName && (
+                <div className="sm:col-span-2">
+                  <p className="text-[11px] uppercase tracking-wider text-zinc-500">Meeting</p>
+                  <p className="mt-0.5 text-sm text-zinc-200 break-words">
+                    {selectedRecord.visitPass.hostName}
+                    {" · "}
+                    {selectedRecord.visitPass.status === "EXITED" && exitedWithoutHost(selectedRecord.visitPass.exitMethod)
+                      ? `Left without host confirmation${selectedRecord.visitPass.exitedByName ? ` (exit marked by ${selectedRecord.visitPass.exitedByName})` : ""}`
+                      : selectedRecord.visitPass.status === "INSIDE"
+                      ? "Meeting not marked completed"
+                      : `Meeting completed by host${selectedRecord.visitPass.metAt ? ` at ${formatDateTime(selectedRecord.visitPass.metAt)}` : ""}`}
+                  </p>
+                </div>
+              )}
               {selectedRecord.gate?.name ? (
                 <div>
                   <p className="text-[11px] uppercase tracking-wider text-zinc-500">Gate</p>
@@ -1164,23 +1179,15 @@ export function ActivityClient({ user }: Props) {
         )}
       </Modal>
 
-      {/* Visitor with a meeting code: enter it, or let them out with a reason (Main Admin) */}
-      {exitFor && (
-        <VisitExitDialog
-          key={exitFor.id}
-          open
-          onClose={() => setExitFor(null)}
-          visitorName={exitFor.name || "—"}
-          hostName={exitFor.visitPass?.hostName ?? ""}
-          locked={(exitFor.visitPass?.attempts ?? 0) >= 5}
-          canOverride
-          onSubmit={async (input) => {
-            const res: any = await markOutsiderExited(exitFor.id, input);
-            if (res?.success) await reloadData(date);
-            return res;
-          }}
-        />
-      )}
+      {/* The host has not marked the meeting completed: Main Admin may still mark the exit */}
+      <ConfirmDialog
+        open={!!exitFor}
+        onClose={() => setExitFor(null)}
+        title={`${exitFor?.visitPass?.hostName ?? "The host"} has not marked the meeting completed`}
+        description={exitFor?.name || ""}
+        confirmText="Mark exit anyway"
+        onConfirm={() => exitFor && void handleMarkExited(exitFor.id, true)}
+      />
     </>
   );
 }

@@ -1,20 +1,18 @@
 /**
- * Meeting codes for visitors / admission people (server only).
+ * Meetings for visitors / admission people (server only).
  *
  * Security records someone coming to meet a faculty / staff member (the
- * "host") -> a 4-digit code is made and shown only to the host ("My visitors").
- * After the meeting the host tells the visitor the code; at the gate Security
- * marks the exit only with it. After 5 wrong codes it locks; Head Security or
- * Main Admin can then let the visitor out with a written reason.
+ * "host"). When the meeting is over the host presses "Meeting completed" on
+ * "My visitors" (status MET, metAt); Security sees it and marks the exit. If
+ * the host has not pressed it, Security is warned first and can still mark the
+ * exit; that exit is saved as "without the host's confirmation".
  *
  * Used by the Visitors Book (outsiders.ts) and registers with a "Meeting"
  * picker, e.g. the Admission Book (registers.ts).
  */
-import { randomInt, timingSafeEqual } from "crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import type { AuthUser } from "@/lib/auth/helpers";
-import { getRegisterAccess } from "@/lib/registers/access";
 import { notifyTopic } from "@/lib/realtime/notify";
 import { personalTopic } from "@/lib/realtime/topics";
 
@@ -22,11 +20,6 @@ type Db = PrismaClient | Prisma.TransactionClient;
 
 /** Who can be picked as the person being met */
 export const HOST_ROLES = ["FACULTY", "FACULTY_ADMIN", "DEAN", "DIRECTOR", "WARDEN", "ADMIN", "SECURITY_SUPERVISOR"] as const;
-export const MAX_CODE_TRIES = 5;
-
-export function newVisitCode(): string {
-  return String(randomInt(0, 10_000)).padStart(4, "0");
-}
 
 /** The picked host, if it is an active staff account that can be met. */
 export async function resolveHost(profileId: unknown, db: Db = prisma) {
@@ -36,61 +29,31 @@ export async function resolveHost(profileId: unknown, db: Db = prisma) {
   return { id: p.id, name: p.name };
 }
 
-/** Head Security and Main Admin may let a visitor out without the code (with a reason). */
-export async function canOverrideVisitExit(user: AuthUser): Promise<boolean> {
-  if (user.role === "ADMIN") return true;
-  if (user.role !== "SECURITY") return false;
-  // Head Security is kept for a minute (lib/registers/access.ts): no database wait on most taps
-  return (await getRegisterAccess(user)).isHeadSecurity;
-}
+/** exit_method values saved on the pass (older rows may still say CODE / OVERRIDE) */
+export const EXIT_CONFIRMED = "HOST_CONFIRMED";
+export const EXIT_UNCONFIRMED = "NO_CONFIRMATION";
 
-type OpenPass = { id: string; code: string; status: string; attempts: number; hostName: string };
+/** The pass column `code` is required by the table; meetings no longer use it. */
+export const NO_CODE = "";
+
+type OpenPass = { id: string; status: string; hostName: string };
 
 export type VisitExitResult =
-  | { ok: true; passId: string | null; method?: "CODE" | "OVERRIDE"; reason?: string }
-  | { ok: false; error: string; needsCode: true; locked: boolean; triesLeft: number };
-
-function sameCode(a: string, b: string) {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-}
+  | { ok: true; passId: string | null; confirmed: boolean }
+  | { ok: false; error: string; needsConfirm: true; hostName: string };
 
 /**
- * May this visitor leave? No open meeting code -> yes. Otherwise the right
- * code, or a reason from someone allowed to override. A wrong code is counted
- * (on `db`, so inside a transaction it is saved with it).
+ * May this visitor leave now? No meeting, or the host marked it completed -> yes.
+ * Otherwise only after Security chose "Mark exit anyway" (`withoutHost`).
  */
-export async function checkVisitExit(
-  pass: OpenPass | null,
-  input: { code?: unknown; overrideReason?: unknown },
-  canOverride: boolean,
-  db: Db = prisma
-): Promise<VisitExitResult> {
-  if (!pass || pass.status === "EXITED") return { ok: true, passId: null };
-  const triesLeft = Math.max(0, MAX_CODE_TRIES - pass.attempts);
-  const fail = (error: string, left = triesLeft): VisitExitResult => ({ ok: false, error, needsCode: true, locked: left <= 0, triesLeft: left });
-
-  const reason = typeof input.overrideReason === "string" ? input.overrideReason.trim().slice(0, 300) : "";
-  if (reason) {
-    if (!canOverride) return fail("Only Head Security or Main Admin can let a visitor out without the code.");
-    if (reason.length < 5) return fail("Write a short reason (at least 5 letters).");
-    return { ok: true, passId: pass.id, method: "OVERRIDE", reason };
-  }
-  if (triesLeft <= 0) return fail("Code locked after 5 wrong tries. Head Security can let the visitor out with a reason.", 0);
-
-  const code = typeof input.code === "string" ? input.code.replace(/\D/g, "") : "";
-  if (code.length !== 4) return fail("Enter the 4-digit meeting code.");
-  if (!sameCode(code, pass.code)) {
-    await db.visitPass.update({ where: { id: pass.id }, data: { attempts: { increment: 1 } } });
-    const left = triesLeft - 1;
-    // Fixed phrases (translated on screen); the screen adds how many tries are left
-    return fail(left > 0 ? "Wrong code." : "Wrong code. The code is now locked: Head Security can let the visitor out with a reason.", left);
-  }
-  return { ok: true, passId: pass.id, method: "CODE" };
+export function checkVisitExit(pass: OpenPass | null, withoutHost: unknown): VisitExitResult {
+  if (!pass || pass.status === "EXITED") return { ok: true, passId: null, confirmed: true };
+  if (pass.status === "MET") return { ok: true, passId: pass.id, confirmed: true };
+  if (withoutHost === true) return { ok: true, passId: pass.id, confirmed: false };
+  return { ok: false, error: "The host has not marked the meeting completed.", needsConfirm: true, hostName: pass.hostName };
 }
 
-/** Marks the meeting code as used (the visitor has left). */
+/** Marks the meeting as over for good (the visitor has left). */
 export async function closeVisitPass(db: Db, check: Extract<VisitExitResult, { ok: true }>, user: AuthUser) {
   if (!check.passId) return;
   await db.visitPass.update({
@@ -98,8 +61,7 @@ export async function closeVisitPass(db: Db, check: Extract<VisitExitResult, { o
     data: {
       status: "EXITED",
       exitedAt: new Date(),
-      exitMethod: check.method ?? "CODE",
-      overrideReason: check.method === "OVERRIDE" ? check.reason ?? null : null,
+      exitMethod: check.confirmed ? EXIT_CONFIRMED : EXIT_UNCONFIRMED,
       exitedByName: user.name,
     },
   });
