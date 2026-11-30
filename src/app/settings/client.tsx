@@ -128,7 +128,8 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
   // Security guards only keep their name and phone up to date here (login details are managed by the admin)
   const nameAndPhoneOnly = user.role === "SECURITY";
   // Students' passwords are set by their HOD, warden or the admin
-  const canChangePassword = !nameAndPhoneOnly && user.role !== "STUDENT";
+  // Everyone except Security (they use a PIN at the gate) can change their own password any time
+  const canChangePassword = !nameAndPhoneOnly;
 
   const roleLabelMap: Record<string, { title: string; color: string }> = {
     DIRECTOR: {
@@ -387,13 +388,6 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
                       />
                     )}
                   </Part>
-                )}
-
-                {user.role === "STUDENT" && (
-                  <p className="flex items-center gap-2 rounded-2xl border border-zinc-800/80 bg-zinc-950 px-4 py-3 text-sm text-zinc-500">
-                    <Lock className="h-4 w-4 shrink-0" />
-                    {t("To change your password, ask your HOD or warden.")}
-                  </p>
                 )}
 
                 {canChangePassword && (

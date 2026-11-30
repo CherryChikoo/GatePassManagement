@@ -87,9 +87,9 @@ export async function updateProfileSettings(formData: FormData) {
   if (user.role === "SECURITY" && (password || newEmail)) {
     return { error: "Ask the administrator to change your email or password." };
   }
-  // Students' passwords are set by their HOD, warden or the admin
-  if (user.role === "STUDENT" && (password || newEmail)) {
-    return { error: "To change your password, ask your HOD or warden." };
+  // Students change their own password any time (current password required below); their email stays as the college set it
+  if (user.role === "STUDENT" && newEmail) {
+    return { error: "Your email is set by the college." };
   }
   if (password && password.length < 8) return { error: "New password must be at least 8 characters" };
   if (password || newEmail) {
