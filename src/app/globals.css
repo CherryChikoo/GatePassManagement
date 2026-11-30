@@ -220,11 +220,21 @@ html.security-text .glass:not(.loading-pill) {
 }
 
 /* Security: card, row and box edges clearly visible against the white (light grey edges vanish on tablets) */
-.security-text :is(.border-zinc-800, .border-zinc-800/80, .border-zinc-800/70, .border-zinc-800/60) {
-  border-color: #d4d4d8;
+.security-text .border-zinc-800,
+.security-text .border-zinc-800\/80,
+.security-text .border-zinc-800\/70,
+.security-text .border-zinc-800\/60 {
+  border-color: #b4b4bb;
 }
-.security-text :is(.divide-zinc-800, .divide-zinc-800/80, .divide-zinc-800/70) > :not(:last-child) {
-  border-color: #dedee2;
+.security-text .divide-zinc-800 > :not(:last-child),
+.security-text .divide-zinc-800\/80 > :not(:last-child),
+.security-text .divide-zinc-800\/70 > :not(:last-child) {
+  border-color: #cfcfd4;
+}
+/* Cards (rounded-3xl panels) get a firmer edge too */
+.security-text .glass-card,
+.security-text .rounded-3xl.shadow-card {
+  border-color: #b4b4bb;
 }
 
 /* Security: list rows on phones as separate cards with a gap (other logins keep plain lines) */
