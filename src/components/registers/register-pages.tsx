@@ -301,7 +301,8 @@ export function RegistersHub({
       {(only
         ? // One tab = one list of its books (coloured like their usual group, no group heading)
           [{ title: REGISTER_GROUPS.find((g) => g.keys.includes(only.keys[0]))?.title ?? OTHER_GROUP, keys: only.keys }]
-        : [...REGISTER_GROUPS, { title: OTHER_GROUP, keys: [] as string[] }]
+        : // Security: the Staff books (only Head Security has them) come first
+          [...(isSecurity ? [...REGISTER_GROUPS.filter((g) => g.title === "Staff"), ...REGISTER_GROUPS.filter((g) => g.title !== "Staff")] : REGISTER_GROUPS), { title: OTHER_GROUP, keys: [] as string[] }]
       ).map((group) => {
         const known = new Set(REGISTER_GROUPS.flatMap((g) => g.keys));
         const rows = list.filter((r) => (group.title === OTHER_GROUP ? !known.has(r.key) : group.keys.includes(r.key)));
