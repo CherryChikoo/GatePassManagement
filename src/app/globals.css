@@ -219,6 +219,14 @@ html.security-text .glass:not(.loading-pill) {
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
 }
 
+/* Security: card, row and box edges clearly visible against the white (light grey edges vanish on tablets) */
+.security-text :is(.border-zinc-800, .border-zinc-800/80, .border-zinc-800/70, .border-zinc-800/60) {
+  border-color: #d4d4d8;
+}
+.security-text :is(.divide-zinc-800, .divide-zinc-800/80, .divide-zinc-800/70) > :not(:last-child) {
+  border-color: #dedee2;
+}
+
 /* Security: list rows on phones as separate cards with a gap (other logins keep plain lines) */
 .security-text .dt-cards {
   padding: 0.625rem;

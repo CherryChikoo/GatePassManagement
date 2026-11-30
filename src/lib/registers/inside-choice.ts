@@ -11,7 +11,8 @@ import type { EntryRegister } from "./definitions";
  */
 export function hasInsideChoice(def: { key: string; movement?: EntryRegister["movement"] }): boolean {
   const m = def.movement;
-  return !!m && !m.single && m.firstDirections.length === 1 && def.key !== "ADMISSION";
+  // Staff attendance is not people inside the campus: it opens straight to its records
+  return !!m && !m.single && m.firstDirections.length === 1 && def.key !== "ADMISSION" && def.key !== "SECURITY_ATTENDANCE";
 }
 
 /** The book starts with Out (e.g. Returnable): its open records are "Not back yet", not "Still inside" */

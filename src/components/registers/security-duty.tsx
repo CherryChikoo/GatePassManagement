@@ -21,7 +21,6 @@ import { istDateString } from "@/lib/time/ist";
 import { cn, formatTime } from "@/lib/utils";
 import { addSecurityDuty, removeSecurityDuty, saveSecurityDutyRemark } from "@/server/actions/security-duty";
 import { formatInstant } from "./format";
-import { GateTabletPanel } from "./gate-tablet-panel";
 
 type Shift = "A" | "B" | "C";
 const SHIFTS: Shift[] = ["A", "B", "C"];
@@ -192,7 +191,7 @@ export function SecurityDutyView() {
               onClick={() => setShift(x)}
               className={cn(
                 "flex min-h-14 flex-col items-center justify-center rounded-2xl border-2 px-2 py-1.5 shadow-card transition-[background-color,border-color,color,transform] active:scale-[0.98]",
-                on ? "border-orange-500 bg-orange-500/10 text-orange-600" : "border-transparent bg-zinc-900 text-zinc-300 hover:border-zinc-800"
+                on ? "border-orange-500 bg-orange-500/10 text-orange-600" : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-orange-500/40"
               )}
             >
               <span className="text-base font-bold">{t("Shift {s}", { s: x })}</span>
@@ -300,7 +299,6 @@ export function SecurityDutyView() {
       )}
 
       {/* Gate tablet: make this tablet a gate tablet, set guard PINs (Head Security / Admin only) */}
-      {day && <GateTabletPanel />}
 
       </div>
       </div>

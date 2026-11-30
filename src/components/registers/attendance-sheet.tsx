@@ -182,6 +182,18 @@ export function AttendanceSheetView() {
   const count = (staffId: string, statuses: string[]) =>
     Object.values(data?.cells[staffId] ?? {}).filter((c) => c.mark && statuses.includes(c.mark)).length;
   const unmarkedToday = todayDay && data ? data.rows.filter((r) => !data.cells[r.id]?.[todayDay]?.mark).length : 0;
+  // Opened (or the month changed): the sheet scrolls so today's column is in view, near the totals
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    const box = sheetRef.current;
+    if (!box || !data || !todayDay || scrolledFor.current === shownMonth) return;
+    const th = box.querySelector<HTMLElement>(`[data-day="${todayDay}"]`);
+    if (!th) return;
+    scrolledFor.current = shownMonth;
+    box.scrollLeft = Math.max(0, th.offsetLeft + th.offsetWidth - box.clientWidth + 96);
+  }, [data, todayDay, shownMonth]);
+  const todayLong = new Date(`${today}T00:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
 
   const selectedRow = cell && data ? data.rows.find((r) => r.id === cell.staffId) : null;
   const selectedCell = cell && data ? data.cells[cell.staffId]?.[cell.day] : undefined;
@@ -189,6 +201,20 @@ export function AttendanceSheetView() {
   return (
     <div className="space-y-4">
       <LoadingPill active={loading} />
+
+      {/* Today's date, big and first */}
+      <div className="flex items-center gap-3 rounded-3xl border-[1.5px] border-orange-500/40 bg-white px-4 py-3.5 shadow-card">
+        <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[0_6px_14px_-8px_rgba(210,52,32,0.7)]">
+          <span className="text-lg font-bold leading-none tabular-nums">{+today.slice(8, 10)}</span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-orange-600">{t("Today")}</span>
+          <span className="block truncate text-lg font-bold text-zinc-100">{todayLong}</span>
+        </span>
+        {data?.canMark && isCurrentMonth && unmarkedToday > 0 && (
+          <span className="shrink-0 rounded-full bg-amber-100 px-3 py-1 text-sm font-bold tabular-nums text-amber-800 ring-1 ring-inset ring-amber-300">{unmarkedToday}</span>
+        )}
+      </div>
 
       {/* Month + quick actions */}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
@@ -222,7 +248,7 @@ export function AttendanceSheetView() {
 
       {/* Simple guide: letter – meaning, then the one rule */}
       <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900 px-4 py-3 shadow-card">
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm text-zinc-300 sm:grid-cols-3 lg:grid-cols-6">
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm font-medium text-zinc-200 sm:grid-cols-3 lg:grid-cols-6">
           {MARKS.map((m) => (
             <li key={m.status} className="flex items-center gap-2">
               <span className="w-7 shrink-0 text-base font-bold">
@@ -233,7 +259,7 @@ export function AttendanceSheetView() {
             </li>
           ))}
         </ul>
-        <p className="mt-2.5 flex items-center gap-1.5 border-t border-zinc-800/70 pt-2.5 text-sm text-zinc-500">
+        <p className="mt-2.5 flex items-center gap-1.5 border-t border-zinc-800/70 pt-2.5 text-sm font-medium text-zinc-300">
           <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
           {data?.isAdmin ? t("Main Admin can change any day.") : t("Only 2 days can be changed: today and yesterday.")}
         </p>
@@ -259,11 +285,11 @@ export function AttendanceSheetView() {
 
       {/* The sheet */}
       {data && (
-        <div className={cn("overflow-x-auto rounded-3xl border border-zinc-800/80 bg-zinc-900 shadow-card transition-opacity", loading && "pointer-events-none opacity-60")}>
+        <div ref={sheetRef} className={cn("overflow-x-auto overscroll-x-contain rounded-3xl border border-zinc-800/80 bg-zinc-900 shadow-card transition-opacity", loading && "pointer-events-none opacity-60")}>
           <table className="border-separate border-spacing-0 text-sm">
             <thead>
               <tr>
-                <th className="sticky left-0 z-20 min-w-[9.5rem] sm:min-w-[13rem] border-b border-r border-zinc-800 bg-zinc-950 px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                <th className="sticky left-0 z-20 min-w-[9.5rem] sm:min-w-[13rem] border-b border-r border-zinc-800 bg-zinc-950 px-3 py-2.5 text-left text-xs font-semibold text-zinc-300">
                   {t("S.No")} · {t("Name")}
                 </th>
                 <th className="border-b border-r border-zinc-800 bg-zinc-950 px-2 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{t("Rank")}</th>
@@ -271,26 +297,30 @@ export function AttendanceSheetView() {
                   const isToday = d === todayDay;
                   const future = dateOf(d) > today;
                   return (
-                    <th key={d} className={cn("border-b border-r border-zinc-800 p-0", isToday ? "bg-orange-500/10" : "bg-zinc-950")}>
+                    <th key={d} data-day={d} className={cn("border-b border-r border-zinc-800 p-0", isToday ? "bg-orange-500/10" : "bg-zinc-950")}>
                       <button
                         type="button"
                         disabled={future}
                         onClick={() => setDayOpen(d)}
                         aria-label={dayLabel(d)}
                         className={cn(
-                          "relative flex h-10 w-9 items-center justify-center text-xs font-semibold tabular-nums transition-colors disabled:opacity-40",
-                          isToday ? "text-orange-500" : "text-zinc-500 hover:text-zinc-100"
+                          "relative flex h-12 w-11 items-center justify-center text-sm font-bold tabular-nums transition-colors disabled:opacity-40",
+                          isToday ? "text-orange-600" : "text-zinc-300 hover:text-zinc-100"
                         )}
                       >
-                        {d}
+                        {isToday ? (
+                          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[0_4px_10px_-4px_rgba(210,52,32,0.7)]">{d}</span>
+                        ) : (
+                          d
+                        )}
                         {data.remarks[d] && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-orange-500" aria-hidden="true" />}
                         {data.canMark && !future && dateOf(d) < data.editableFrom && !data.isAdmin && <Lock className="absolute bottom-0.5 h-2.5 w-2.5 text-zinc-600" aria-hidden="true" />}
                       </button>
                     </th>
                   );
                 })}
-                <th className="border-b border-r border-zinc-800 bg-zinc-950 px-2 py-2.5 text-[11px] font-semibold text-zinc-500">P</th>
-                <th className="border-b border-zinc-800 bg-zinc-950 px-2 py-2.5 text-[11px] font-semibold text-zinc-500">L</th>
+                <th className="border-b border-r border-zinc-800 bg-zinc-950 px-2.5 py-2.5 text-sm font-bold text-zinc-300">P</th>
+                <th className="border-b border-zinc-800 bg-zinc-950 px-2.5 py-2.5 text-sm font-bold text-zinc-300">L</th>
               </tr>
             </thead>
             <tbody>
@@ -298,10 +328,10 @@ export function AttendanceSheetView() {
                 <tr key={r.id}>
                   <td className="sticky left-0 z-10 border-b border-r border-zinc-800 bg-zinc-900 px-3 py-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="w-5 shrink-0 text-right text-xs tabular-nums text-zinc-500">{i + 1}</span>
+                      <span className="w-5 shrink-0 text-right text-xs font-medium tabular-nums text-zinc-400">{i + 1}</span>
                       <span className="min-w-0">
-                        <span className="block truncate font-medium text-zinc-100 max-w-[7rem] sm:max-w-[11rem]">{r.name}</span>
-                        {r.employeeId && <span className="block truncate text-[11px] text-zinc-500">{r.employeeId}</span>}
+                        <span className="block truncate text-base font-semibold text-zinc-100 max-w-[7.5rem] sm:max-w-[11rem]">{r.name}</span>
+                        {r.employeeId && <span className="block truncate text-xs font-medium text-zinc-300">{r.employeeId}</span>}
                       </span>
                     </div>
                   </td>
@@ -327,7 +357,7 @@ export function AttendanceSheetView() {
                           onClick={() => setCell({ staffId: r.id, day: d })}
                           aria-label={`${r.name} — ${dayLabel(d)}${c?.mark ? ` — ${t(markOf(c.mark)?.label ?? c.mark)}` : ""}`}
                           className={cn(
-                            "flex h-11 w-9 items-center justify-center text-sm font-bold transition-colors",
+                            "flex h-12 w-11 items-center justify-center text-base font-bold transition-colors",
                             editable ? "hover:bg-orange-500/10 cursor-pointer" : "cursor-default",
                             saving.has(`${r.id}:${d}`) && "animate-pulse opacity-60",
                             future && "bg-zinc-950/40"
@@ -338,10 +368,10 @@ export function AttendanceSheetView() {
                       </td>
                     );
                   })}
-                  <td className="border-b border-r border-zinc-800 px-2 text-center text-xs font-semibold tabular-nums text-zinc-100">
+                  <td className="border-b border-r border-zinc-800 px-2.5 text-center text-sm font-bold tabular-nums text-zinc-100">
                     {count(r.id, ["Present", "Double Duty", "Late"]) + count(r.id, ["Half Day"]) * 0.5}
                   </td>
-                  <td className="border-b border-zinc-800 px-2 text-center text-xs font-semibold tabular-nums text-red-500">{count(r.id, ["On Leave"])}</td>
+                  <td className="border-b border-zinc-800 px-2.5 text-center text-sm font-bold tabular-nums text-red-600">{count(r.id, ["On Leave"])}</td>
                 </tr>
               ))}
               {data.rows.length === 0 && (

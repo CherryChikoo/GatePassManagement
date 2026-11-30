@@ -123,7 +123,8 @@ export async function getGatePinList() {
       success: true,
       guards: staff.map((s) => ({ id: s.id, name: s.profile.name, hasPin: !!s.pin })).sort((a, b) => a.name.localeCompare(b.name)),
     };
-  } catch {
+  } catch (err: any) {
+    console.error("[getGatePinList] failed:", err?.message);
     return { error: NO_TABLE };
   }
 }
