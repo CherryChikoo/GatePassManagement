@@ -36,14 +36,14 @@ export function AppToast() {
   return (
     <div
       className={cn(
-        "pointer-events-none fixed inset-x-0 z-[310] flex justify-center px-4",
+        "pointer-events-none fixed inset-x-0 z-[310] flex justify-center overflow-hidden px-4",
         top ? "top-0 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-5" : "bottom-0 pb-[max(1rem,env(safe-area-inset-bottom))]"
       )}
     >
       <div
         role={error ? "alert" : "status"}
         className={cn(
-          "pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl border bg-white py-2.5 pl-2.5 pr-2.5 shadow-[0_10px_30px_-8px_rgba(16,24,40,0.18),0_2px_6px_rgba(16,24,40,0.06)]",
+          "pointer-events-auto flex w-full max-w-md items-center gap-3 overflow-hidden rounded-2xl border bg-white py-2.5 pl-2.5 pr-2.5 shadow-[0_10px_30px_-8px_rgba(16,24,40,0.18),0_2px_6px_rgba(16,24,40,0.06)]",
           top ? "animate-[toastDown_260ms_cubic-bezier(0.22,1,0.36,1)]" : "animate-scale-in",
           error ? "border-red-500/25" : success ? "border-emerald-500/25" : "border-zinc-800/80"
         )}

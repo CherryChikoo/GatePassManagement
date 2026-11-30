@@ -234,8 +234,9 @@ export function BulkMentors({ admin }: { admin: boolean }) {
 
       <PagerBar page={data?.page ?? page} pageSize={data?.pageSize ?? 50} total={total} onPageChange={setPage} itemLabel={t("students")} />
 
+      {/* Floats just above the page arrows at the bottom (never hidden behind them) */}
       {count > 0 && (
-        <div className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4">
+        <div className="fixed inset-x-0 z-40 flex justify-center px-4 animate-[toastDown_220ms_ease-out]" style={{ bottom: "calc(var(--bar-bottom, 0px) + 0.75rem)" }}>
           <div className="glass-card flex w-full max-w-2xl items-center gap-2 rounded-full p-2 pl-5 shadow-[0_18px_40px_-18px_rgba(16,24,40,0.45)]">
             <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-zinc-100">{t("{n} selected", { n: count })}</span>
             <button type="button" onClick={clearSelection} aria-label={t("Clear")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:text-zinc-100">

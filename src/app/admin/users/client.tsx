@@ -514,7 +514,7 @@ export function UserManagementClient({
                 {u.student?.department || "General Department"}
               </p>
               <p className="text-sm font-medium text-zinc-400">
-                {u.student?.year ? studyLabel(u.student.year, u.student.semester) : "Year N/A"}
+                {u.student?.year ? studyLabel(u.student.year, null) : "Year N/A"}
                 {u.student?.section ? ` • Section ${u.student.section}` : ""}
               </p>
             </div>
@@ -849,7 +849,7 @@ export function UserManagementClient({
                     const yc = role === "STUDENT" && st?.year ? YEAR_COLOR[(st.year - 1) % YEAR_COLOR.length] : null;
                     const second =
                       role === "STUDENT"
-                        ? [getDepartmentCode(st?.department) || st?.department, st?.semester ? `Sem ${st.semester}` : null, st?.section ? `Sec ${st.section}` : null]
+                        ? [getDepartmentCode(st?.department) || st?.department, st?.section ? `Sec ${st.section}` : null]
                         : [getDepartmentCode(u.faculty?.department) || u.faculty?.department || u.designation || u.faculty?.designation];
                     return (
                       <TapRow
@@ -1098,8 +1098,8 @@ export function UserManagementClient({
         user={editingUser}
         onClose={() => setEditingUser(null)}
         onSaved={(message) => {
+          // The window stays open (more to fill, or Close when done); the list updates under it
           setSuccess(message);
-          setEditingUser(null);
           refreshInPlace();
         }}
         faculty={faculty}

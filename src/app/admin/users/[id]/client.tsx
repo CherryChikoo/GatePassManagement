@@ -6,6 +6,7 @@ import { ThemedSelect } from "@/components/ui/themed-select";
 import { DateField } from "@/components/ui/date-field";
 import { ResetPasswordButton } from "@/components/users/reset-password-button";
 import { UserEditModal } from "@/components/users/user-edit-modal";
+import { showToast } from "@/lib/toast";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { dt } from "@/components/ui/data-table";
 import { PassFullDetails, prefetchPassDetails } from "@/components/passes/pass-full-details";
@@ -1118,10 +1119,9 @@ export function UserDetailClient({
         user={editOpen ? user : null}
         onClose={() => setEditOpen(false)}
         onSaved={(message) => {
-          setEditOpen(false);
-          setSuccess(message);
+          // The window stays open; a notice at the top says it is saved
+          showToast({ id: "user-edit", message, tone: "success", durationMs: 4000 });
           router.refresh();
-          setTimeout(() => setSuccess(null), 4000);
         }}
         faculty={faculty}
         wardens={wardens}

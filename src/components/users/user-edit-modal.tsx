@@ -121,7 +121,8 @@ function EditForm({
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const formData = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const formData = new FormData(form);
     const get = (k: string) => (formData.get(k) as string | null) ?? "";
     const newPassword = get("newPassword");
     if (newPassword && newPassword.length < 8) {
@@ -183,6 +184,9 @@ function EditForm({
           return;
         }
       }
+      // Saved: the window stays open where it was; a new password is not left in the box
+      const pwBox = form.elements.namedItem("newPassword");
+      if (pwBox instanceof HTMLInputElement) pwBox.value = "";
       onSaved(newPassword ? "Details and password updated." : "Details updated.");
     } catch (err) {
       setError(actionErrorMessage(err, "Could not save the changes. Please try again."));
