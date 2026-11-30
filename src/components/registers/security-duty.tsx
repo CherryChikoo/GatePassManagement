@@ -213,8 +213,15 @@ export function SecurityDutyView() {
               )}
             >
               <span className="text-base font-bold">{t("Shift {s}", { s: x })}</span>
-              <span className={cn("text-xs font-medium tabular-nums", on ? "text-orange-600/80" : "text-zinc-500")}>
-                {count > 0 ? <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" aria-hidden="true" />{count}</span> : "—"}
+              {/* How many are in this shift: a clear number badge (0 too) */}
+              <span
+                className={cn(
+                  "mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums",
+                  on ? "bg-orange-600 text-white" : count > 0 ? "bg-zinc-950 text-zinc-100 ring-1 ring-inset ring-zinc-700" : "bg-zinc-950 text-zinc-400"
+                )}
+              >
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                {count}
               </span>
             </button>
           );
