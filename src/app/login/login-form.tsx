@@ -207,8 +207,9 @@ export function LoginForm() {
                 placeholder={t("Email")}
                 required
                 onKeyDown={(e) => {
-                  // Enter in the email box goes to the password box (signs in only when both are filled)
-                  if (e.key !== "Enter") return;
+                  // Enter in the email box goes to the password box only once an email is typed
+                  // (empty: the box asks for it; both filled: signs in)
+                  if (e.key !== "Enter" || !e.currentTarget.value.trim()) return;
                   const pw = document.getElementById("login-password") as HTMLInputElement | null;
                   if (pw && !pw.value) {
                     e.preventDefault();
