@@ -137,10 +137,10 @@ export function ParentSearch({
     return (
       <>
         <span className="block break-words text-lg font-bold leading-snug text-zinc-100">{s.name}</span>
-        <span className="mt-1 inline-block break-all rounded-lg border border-orange-500/40 bg-orange-500/10 px-2 py-0.5 text-sm font-bold tracking-wide text-orange-500">
+        <span className="mt-1 inline-block whitespace-nowrap rounded-lg border border-orange-500/40 bg-orange-500/10 px-2 py-0.5 text-sm font-bold tracking-wide text-orange-600">
           {s.roll}
         </span>
-        {details && <span className="mt-1 block break-words text-sm leading-snug text-zinc-400">{details}</span>}
+        {details && <span className="mt-1 block break-words text-sm font-medium leading-snug text-zinc-300">{details}</span>}
       </>
     );
   };
@@ -285,7 +285,11 @@ export function ParentSearch({
                   >
                     {avatar(s)}
                     <span className="min-w-0 flex-1">{studentText(s)}</span>
-                    <span className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-orange-500 px-4 text-base font-bold text-white">
+                    {/* Phones: a round coral arrow (the whole row is the button), so the name gets the room */}
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white sm:hidden" aria-hidden="true">
+                      <ChevronRight className="h-6 w-6" />
+                    </span>
+                    <span className="hidden h-11 shrink-0 items-center gap-1 rounded-full bg-orange-500 px-4 text-base font-bold text-white sm:flex">
                       {t("Select")}
                       <ChevronRight className="h-5 w-5" aria-hidden="true" />
                     </span>
