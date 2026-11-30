@@ -526,7 +526,8 @@ export function Modal({ open, onClose, title, children, className, scrollTopKey,
             content (tiles, shadows, photos) on the main processor — the lag in long popups */}
         <div
           ref={bodyRef}
-          className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-b-3xl bg-inherit p-4 scroll-pb-32 will-change-scroll sm:p-6"
+          // No title bar: the body rounds all four corners itself
+          className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-inherit p-4 scroll-pb-32 will-change-scroll sm:p-6", title ? "rounded-b-3xl" : "rounded-3xl")}
         >
           {children}
         </div>
