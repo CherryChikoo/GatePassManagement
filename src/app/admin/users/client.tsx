@@ -862,6 +862,7 @@ export function UserManagementClient({
                           <span className="min-w-0 flex-1">
                             <span className="flex min-w-0 items-center gap-2">
                               <span className="min-w-0 truncate text-sm font-semibold text-zinc-100">{u.name}</span>
+                              {u.securityStaff?.isHead && <span className="shrink-0 rounded-full bg-orange-500/10 px-2 py-0.5 text-[10px] font-semibold text-[#b4412c] ring-1 ring-inset ring-orange-300/70">Head Security</span>}
                               {!u.active && <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700 ring-1 ring-inset ring-red-300/70">Disabled</span>}
                             </span>
                             <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-zinc-300">
