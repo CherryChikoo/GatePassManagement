@@ -227,6 +227,8 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
 
       <div className="mx-auto max-w-6xl space-y-6 pb-16">
         {user.role === "STUDENT" && <GoBackButton href="/student" />}
+        {/* Security: back to the tab they came from */}
+        {user.role === "SECURITY" && <GoBackButton />}
         <div>
           <h1 className="text-2xl sm:text-3xl font-light tracking-tight text-zinc-100">{t("Account Settings")}</h1>
         </div>
