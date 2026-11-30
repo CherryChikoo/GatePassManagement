@@ -8,7 +8,7 @@ import { PrismaClient } from "@prisma/client";
  */
 function withSocketTimeout(url: string | undefined): string | undefined {
   if (!url || /[?&]socket_timeout=/.test(url)) return url;
-  return `${url}${url.includes("?") ? "&" : "?"}socket_timeout=8`;
+  return `${url}${url.includes("?") ? "&" : "?"}socket_timeout=5`;
 }
 
 const globalForPrisma = globalThis as unknown as {
@@ -36,7 +36,8 @@ export const prisma =
 // server instance, a sleeping laptop) the pooled connections are often dead
 // without the server knowing, and the next query would hang on one. So the
 // first query after such a pause reconnects first (~0.3 s, once) instead.
-const IDLE_RESET_MS = 4 * 60_000;
+// 1 minute: a reload after reading a page for a while never waits on a dead connection
+const IDLE_RESET_MS = 60_000;
 const IDLE_FLAG = Symbol.for("gatepass.prisma.idleReset");
 const withIdleFlag = prisma as unknown as Record<symbol, boolean>;
 if (!withIdleFlag[IDLE_FLAG]) {
