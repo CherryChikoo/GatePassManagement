@@ -10,12 +10,15 @@ import { useT } from "@/components/providers/language-provider";
  *
  * The page scrolls inside a box of its own (overscroll-contain), so Chrome's
  * built-in pull-to-refresh never starts. Here: only on touch screens, only
- * when that box is scrolled to the very top, a pull of more than 80 px shows a
+ * when that box has been resting at the very top, a long firm pull (160 px) shows a
  * small pill and letting go reloads the page. It stays out of the way of
  * horizontal swipes, inner lists that scroll, open pop-ups, form fields, text
  * selection and the camera. Listeners are passive (they never block scrolling).
  */
-const TRIGGER_PX = 80;
+/** A deliberate, long pull (finger travel) — a normal swipe never reloads */
+const TRIGGER_PX = 160;
+/** The page must have been resting at the top this long before the pull starts (not a scroll that just reached it) */
+const REST_MS = 450;
 const MAX_SHOW_PX = 72;
 /** Pages that must never be reloaded by a pull (the camera is on) */
 const SKIP_PATHS = ["/security/scan"];
@@ -57,6 +60,11 @@ export function PullToRefresh({ scrollRef }: { scrollRef: RefObject<HTMLElement 
     let tracking = false;
     let decided = false;
     let pull = 0;
+    // When the page last moved (a fling that ends at the top is not a pull)
+    let lastScrollAt = 0;
+    const onScroll = () => {
+      lastScrollAt = Date.now();
+    };
 
     const set = (p: Phase) => {
       if (phaseRef.current === p) return;
@@ -82,7 +90,13 @@ export function PullToRefresh({ scrollRef }: { scrollRef: RefObject<HTMLElement 
     };
 
     const onStart = (e: TouchEvent) => {
-      if (phaseRef.current === "refreshing" || e.touches.length !== 1 || root.scrollTop > 0 || blocked(e.target, root)) {
+      if (
+        phaseRef.current === "refreshing" ||
+        e.touches.length !== 1 ||
+        root.scrollTop > 0 ||
+        Date.now() - lastScrollAt < REST_MS ||
+        blocked(e.target, root)
+      ) {
         tracking = false;
         return;
       }
@@ -101,8 +115,9 @@ export function PullToRefresh({ scrollRef }: { scrollRef: RefObject<HTMLElement 
       const dx = e.touches[0].clientX - startX;
       if (!decided) {
         // Wait for a clear direction: sideways or upwards is not ours
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-        if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        // Clearly straight down only
+        if (dy <= 0 || Math.abs(dx) * 1.5 > dy) {
           tracking = false;
           return;
         }
@@ -110,7 +125,8 @@ export function PullToRefresh({ scrollRef }: { scrollRef: RefObject<HTMLElement 
       }
       if (dy <= 0) return reset();
       pull = dy;
-      place(Math.min(MAX_SHOW_PX, dy * 0.5));
+      // Heavier the further it goes (feels like a firm pull)
+      place(Math.min(MAX_SHOW_PX, dy * 0.4));
       set(dy > TRIGGER_PX ? "ready" : "pulling");
     };
     const onEnd = () => {
@@ -126,11 +142,13 @@ export function PullToRefresh({ scrollRef }: { scrollRef: RefObject<HTMLElement 
       setTimeout(() => window.location.reload(), 250);
     };
 
+    root.addEventListener("scroll", onScroll, { passive: true });
     root.addEventListener("touchstart", onStart, { passive: true });
     root.addEventListener("touchmove", onMove, { passive: true });
     root.addEventListener("touchend", onEnd, { passive: true });
     root.addEventListener("touchcancel", reset, { passive: true });
     return () => {
+      root.removeEventListener("scroll", onScroll);
       root.removeEventListener("touchstart", onStart);
       root.removeEventListener("touchmove", onMove);
       root.removeEventListener("touchend", onEnd);
