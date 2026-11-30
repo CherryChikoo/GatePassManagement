@@ -3,7 +3,8 @@ import { DateField } from "@/components/ui/date-field";
 import { useT } from "@/components/providers/language-provider";
 import { useSecurityLook } from "@/lib/ui/security-look";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { revealBelow } from "@/lib/ui/scroll-top";
 import { CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { istDateString } from "@/lib/time/ist";
 
@@ -62,6 +63,8 @@ export function RegisterToolbar({ filters, action, searchPlaceholder = "Searchâ€
   const t = useT();
   // Security (tablets): the date and New entry on one line, the search on its own full line under them
   const security = useSecurityLook();
+  // The toolbar: after a date tap the records under it glide into view
+  const rootRef = useRef<HTMLDivElement>(null);
   const dates = (
     <div className="flex min-w-0 items-center gap-2">
       <DateField
@@ -69,14 +72,20 @@ export function RegisterToolbar({ filters, action, searchPlaceholder = "Searchâ€
         value={filters.date}
         max={istDateString()}
         disabled={filters.allDates}
-        onChange={(e) => filters.setDate(e.target.value)}
+        onChange={(e) => {
+          filters.setDate(e.target.value);
+          revealBelow(rootRef.current);
+        }}
         className="h-12 min-w-0 flex-1 sm:flex-none rounded-full border-[1.5px] border-zinc-600 bg-zinc-950 px-4 text-base font-semibold text-zinc-100 [color-scheme:light] outline-none transition-colors hover:border-zinc-500 focus:border-orange-500 focus:bg-zinc-900 focus:ring-4 focus:ring-orange-500/15 disabled:opacity-40"
       />
       {/* A clear toggle (no small checkbox): on = solid blue with âœ“ */}
       <button
         type="button"
         aria-pressed={filters.allDates}
-        onClick={() => filters.setAllDates(!filters.allDates)}
+        onClick={() => {
+          filters.setAllDates(!filters.allDates);
+          revealBelow(rootRef.current);
+        }}
         className={`inline-flex h-12 shrink-0 select-none items-center gap-2 rounded-full border-[1.5px] px-4 text-base font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] active:scale-[0.98] ${
           // Its own colour (blue): off light blue; selected solid blue with white text
           filters.allDates
@@ -105,7 +114,7 @@ export function RegisterToolbar({ filters, action, searchPlaceholder = "Searchâ€
 
   if (security) {
     return (
-      <div className="space-y-2.5 sm:space-y-3">
+      <div ref={rootRef} className="space-y-2.5 sm:space-y-3">
         {/* Phones: New entry on its own full line first (nothing squeezed) */}
         {action && <div className="sm:hidden [&>*]:h-12 [&>*]:w-full">{action}</div>}
         {/* The date and All dates; from tablets up New entry joins this line */}
@@ -119,7 +128,7 @@ export function RegisterToolbar({ filters, action, searchPlaceholder = "Searchâ€
     );
   }
   return (
-    <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+    <div ref={rootRef} className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
       {/* Primary action first on phones (full width), at the end of the row on larger screens */}
       {action && <div className="order-first sm:order-last sm:ml-auto [&>*]:w-full sm:[&>*]:w-auto">{action}</div>}
       {dates}

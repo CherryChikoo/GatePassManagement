@@ -44,3 +44,24 @@ export function rememberScroll(): () => void {
     else window.scrollTo({ top });
   };
 }
+
+/**
+ * After a filter tap (All dates, a new date): if the records start low on the screen, the page
+ * glides down a little so they come into view (never a jump, never upwards).
+ */
+export function revealBelow(el: HTMLElement | null) {
+  if (!el || typeof window === "undefined") return;
+  setTimeout(() => {
+    const area = pageArea();
+
+    const viewTop = area ? area.getBoundingClientRect().top : 0;
+    const viewH = area ? area.clientHeight : window.innerHeight;
+    const below = el.getBoundingClientRect().bottom - viewTop;
+    // Records already start in the top half: leave the page alone
+    if (below < viewH * 0.45) return;
+    const by = Math.min(below - viewH * 0.25, viewH * 0.5);
+    if (by <= 8) return;
+    (area ?? window).scrollBy({ top: by, behavior: "smooth" });
+
+  }, 80);
+}
