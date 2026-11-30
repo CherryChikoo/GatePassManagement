@@ -2,6 +2,7 @@
 
 import { lockPageScroll } from "@/lib/ui/scroll-lock";
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useSecurityLook } from "@/lib/ui/security-look";
 import { AlertCircle, CheckCircle2, XCircle, Info, X } from "lucide-react";
 
@@ -70,7 +71,9 @@ export function AlertDialog({
   };
   const gloss = "shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]";
 
-  return (
+  // Drawn on top of the whole page (never cut off by a card or list it was opened from)
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
@@ -133,6 +136,8 @@ export function AlertDialog({
         </div>
       </div>
     </div>
+    ,
+    document.body
   );
 }
 
