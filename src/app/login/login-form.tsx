@@ -203,8 +203,18 @@ export function LoginForm() {
                 type="email"
                 inputMode="email"
                 autoComplete="email"
+                enterKeyHint="next"
                 placeholder={t("Email")}
                 required
+                onKeyDown={(e) => {
+                  // Enter in the email box goes to the password box (signs in only when both are filled)
+                  if (e.key !== "Enter") return;
+                  const pw = document.getElementById("login-password") as HTMLInputElement | null;
+                  if (pw && !pw.value) {
+                    e.preventDefault();
+                    pw.focus();
+                  }
+                }}
                 className="h-12 w-full rounded-2xl border border-transparent bg-[#eef0f3] pl-11 pr-4 text-base sm:text-[15px] text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors focus:border-orange-500/50 focus:bg-white focus:ring-4 focus:ring-orange-500/10"
               />
             </div>
@@ -217,6 +227,7 @@ export function LoginForm() {
                 name="password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
+                enterKeyHint="go"
                 placeholder={t("Password")}
                 required
                 className="h-12 w-full rounded-2xl border border-transparent bg-[#eef0f3] pl-11 pr-12 text-base sm:text-[15px] text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors focus:border-orange-500/50 focus:bg-white focus:ring-4 focus:ring-orange-500/10"
