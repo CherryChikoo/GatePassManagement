@@ -751,69 +751,52 @@ export function UserManagementClient({
                   </h2>
                 </div>
 
-                {/* Phone & tablet: stacked rows */}
-                <ul className="lg:hidden divide-y divide-zinc-800/70 px-5 sm:px-6 pb-3">
+                {/* Phone & tablet: one light two-line row each; tap opens the details and actions */}
+                <ul className="lg:hidden divide-y divide-zinc-800/70">
                   {roleUsers.map((u) => {
                     const isExpanded = expandedUserId === u.id;
+                    const st = u.student;
+                    const second =
+                      role === "STUDENT"
+                        ? [st?.studentRoll, getDepartmentCode(st?.department) || st?.department, st?.year ? studyLabel(st.year, st.semester) : null, st?.section ? `Sec ${st.section}` : null]
+                        : [employeeIdOf(u) !== "N/A" ? employeeIdOf(u) : null, getDepartmentCode(u.faculty?.department) || u.faculty?.department || u.designation || u.faculty?.designation];
                     return (
-                      <li key={u.id} className="py-3">
+                      <li key={u.id} className={cn("transition-colors", isExpanded && "bg-orange-500/[0.03]")}>
                         <button
                           type="button"
                           onClick={() => setExpandedUserId(isExpanded ? null : u.id)}
                           aria-expanded={isExpanded}
-                          className="w-full flex items-center gap-3 text-left rounded-2xl px-2 -mx-2 py-1 hover:bg-zinc-950 transition-colors"
-                          title={isExpanded ? "Collapse details" : "Click to view full details"}
+                          className="flex w-full min-w-0 items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-950/70 sm:px-5"
                         >
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-400 text-sm font-semibold">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-sm font-semibold text-[#d23420]">
                             {initials(u.name)}
                           </span>
-                          <span className="flex-1 min-w-0">
-                            <span className="block text-sm font-medium text-zinc-100 truncate">
-                              {u.name}
-                              {role === "STUDENT" && u.student?.studentRoll && (
-                                <span className="font-normal text-zinc-500"> · {u.student.studentRoll}</span>
-                              )}
-                            </span>
-                            <span className="block text-xs text-zinc-500 truncate">{u.email}</span>
-                            {role === "STUDENT" ? (
-                              u.phone && (
-                                <span className="flex items-center gap-1 text-xs text-zinc-500 truncate">
-                                  <Phone className="h-3 w-3" />
-                                  {u.phone}
-                                </span>
-                              )
-                            ) : (
-                              <span className="block text-xs text-zinc-500 truncate">
-                                <span className="font-mono">{employeeIdOf(u)}</span>
-                                {u.phone ? ` · ${u.phone}` : ""}
-                              </span>
-                            )}
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-zinc-100">{u.name}</span>
+                            <span className="mt-0.5 block truncate text-xs font-medium text-zinc-300">{second.filter(Boolean).join(" · ") || u.email}</span>
                           </span>
-                          <span className="flex flex-col items-end gap-1.5 shrink-0">
-                            <Badge variant={u.active ? "success" : "danger"}>
+                          <span className="flex shrink-0 items-center gap-2">
+                            <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset", u.active ? "bg-emerald-50 text-emerald-700 ring-emerald-300/70" : "bg-red-50 text-red-700 ring-red-300/70")}>
+                              <span className={cn("h-1.5 w-1.5 rounded-full", u.active ? "bg-emerald-500" : "bg-red-500")} />
                               {u.active ? "Active" : "Disabled"}
-                            </Badge>
-                            {u.role !== "ADMIN" && (
-                              <ChevronDown className={`h-4 w-4 text-zinc-500 transition-transform duration-200 ${isExpanded ? "rotate-180 text-orange-400" : ""}`} />
-                            )}
+                            </span>
+                            <ChevronDown className={cn("h-4 w-4 text-zinc-500 transition-transform duration-200", isExpanded && "rotate-180 text-orange-500")} aria-hidden="true" />
                           </span>
                         </button>
 
-                        {role !== "STUDENT" && (
-                          <div className="mt-2 pl-14 text-xs">{renderAssignment(u, role)}</div>
-                        )}
-
-                        {u.role !== "ADMIN" ? (
-                          <div className="mt-2 flex justify-end">
-                            {renderActions(u)}
-                          </div>
-                        ) : (
-                          u.email !== user.email && <div className="mt-2 flex justify-end">{renderAdminActions(u)}</div>
-                        )}
-
                         <Collapse open={isExpanded}>
-                          <div className="mt-3 rounded-2xl bg-zinc-950 p-4">
-                            {renderExpanded(u, role)}
+                          <div className="space-y-3 px-4 pb-4 sm:px-5">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl bg-zinc-950 px-4 py-3 text-xs font-medium text-zinc-300">
+                              <span className="inline-flex min-w-0 items-center gap-1.5"><Mail className="h-3.5 w-3.5 shrink-0 text-orange-500" aria-hidden="true" /><span className="truncate">{u.email}</span></span>
+                              {u.phone && <span className="inline-flex items-center gap-1.5 tabular-nums"><Phone className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" />{u.phone}</span>}
+                            </div>
+                            {role !== "STUDENT" && <div className="text-xs">{renderAssignment(u, role)}</div>}
+                            {u.role !== "ADMIN" && <div className="rounded-2xl bg-zinc-950 p-4">{renderExpanded(u, role)}</div>}
+                            {u.role !== "ADMIN" ? (
+                              <div className="flex justify-end">{renderActions(u)}</div>
+                            ) : (
+                              u.email !== user.email && <div className="flex justify-end">{renderAdminActions(u)}</div>
+                            )}
                           </div>
                         </Collapse>
                       </li>
