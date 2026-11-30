@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { getCourseOptions } from "@/server/actions/promotion";
 import { semestersOfYear, yearLabel } from "@/lib/students/study";
+import { ThemedSelect } from "@/components/ui/themed-select";
 
 const box =
   "h-11 w-full rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 text-sm text-zinc-100 focus:outline-none focus:ring-2 focus:ring-orange-500/40";
@@ -45,7 +46,7 @@ export function StudyFields({
     <>
       <label className="block space-y-1.5">
         <span className="text-sm font-medium text-zinc-300">Course</span>
-        <select
+        <ThemedSelect
           name="course"
           value={course}
           onChange={(e) => {
@@ -65,11 +66,11 @@ export function StudyFields({
             </option>
           ))}
           {course && !courses.some((c) => c.code === course) && <option value={course}>{course}</option>}
-        </select>
+        </ThemedSelect>
       </label>
       <label className="block space-y-1.5">
         <span className="text-sm font-medium text-zinc-300">Year</span>
-        <select
+        <ThemedSelect
           name="year"
           value={year}
           onChange={(e) => {
@@ -86,18 +87,18 @@ export function StudyFields({
               {yearLabel(y)}
             </option>
           ))}
-        </select>
+        </ThemedSelect>
       </label>
       <label className="block space-y-1.5">
         <span className="text-sm font-medium text-zinc-300">Semester</span>
-        <select name="semester" value={semester} onChange={(e) => setSemester(e.target.value ? Number(e.target.value) : "")} className={box} disabled={!sems}>
+        <ThemedSelect name="semester" value={semester} onChange={(e) => setSemester(e.target.value ? Number(e.target.value) : "")} className={box} disabled={!sems}>
           <option value="">{sems ? "Choose…" : "Choose the year first"}</option>
           {sems?.map((s) => (
             <option key={s} value={s}>
               Sem {s}
             </option>
           ))}
-        </select>
+        </ThemedSelect>
       </label>
     </>
   );

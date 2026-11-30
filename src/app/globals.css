@@ -343,6 +343,16 @@ html.security-text .glass:not(.loading-pill) {
   outline-offset: 3px;
 }
 
+/* Touch: a tap acts at once (the browser no longer waits to see if it is a double-tap zoom;
+   pinch zoom still works), and no grey flash box on tap */
+html,
+:where(a, button, input, select, textarea, label, summary, [role="button"], [role="tab"], [role="option"], [role="menuitem"]) {
+  touch-action: manipulation;
+}
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* Signed out: the old screen never shows again (Back / swipe snapshots stay blank) */
 html.signed-out body {
   visibility: hidden !important;
@@ -431,7 +441,7 @@ html.signed-out body {
 }
 
 @keyframes collapseLite {
-  from { opacity: 0; transform: translateY(-6px); }
+  from { opacity: 0.35; transform: translateY(-4px); }
   to { opacity: 1; transform: translateY(0); }
 }
 

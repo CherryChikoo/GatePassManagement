@@ -22,6 +22,30 @@ import { MentorPicker, mentorNames, mentorIdsOf } from "@/components/users/mento
 import { forgetGateData, prefetchGateData, seedGateData, useGateData } from "@/lib/gate-cache";
 import { ordinal, studyLabel } from "@/lib/students/study";
 
+/**
+ * Phone / tablet user row. It keeps its own open state, so a tap redraws only this row,
+ * at once — not the whole Users page. The details are built only while open.
+ */
+function TapRow({ head, details }: { head: React.ReactNode; details: () => React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className={cn(open && "bg-orange-500/[0.03]")}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full min-w-0 items-center gap-3 px-4 py-3.5 text-left active:bg-zinc-950 sm:px-5 [@media(hover:hover)]:hover:bg-zinc-950/70"
+      >
+        {head}
+        <span className="flex shrink-0 items-center">
+          <ChevronDown className={cn("h-4 w-4 text-zinc-500", open && "rotate-180 text-orange-500")} aria-hidden="true" />
+        </span>
+      </button>
+      {open && <div className="animate-[collapseLite_140ms_ease-out]">{details()}</div>}
+    </li>
+  );
+}
+
 /** One colour per study year, so a list of students reads by year at a glance */
 const YEAR_COLOR = [
   { tile: "bg-sky-500/10 text-sky-700", pill: "bg-sky-50 text-sky-800 ring-sky-300/70" },
@@ -663,7 +687,7 @@ export function UserManagementClient({
             />
           </div>
           {/* Phone: one line to swipe; tablet and up: every type visible, wrapping */}
-          <div className="-mx-3 flex min-w-0 gap-2 overflow-x-auto px-3 pb-1 scrollbar-none sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" role="tablist" aria-label="Filter users by role">
+          <div className="-mx-3 -my-1.5 flex min-w-0 gap-2 overflow-x-auto px-3 py-1.5 scrollbar-none sm:mx-0 sm:my-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:py-0" role="tablist" aria-label="Filter users by role">
             {ROLES.map((tabRole) => {
               // The tapped tab is the chosen one at once; its list (usually fetched on hover) fades in below
               const warm = () =>
@@ -802,7 +826,6 @@ export function UserManagementClient({
                 {/* Phone & tablet: one light two-line row each; tap opens the details and actions */}
                 <ul className="lg:hidden divide-y divide-zinc-800">
                   {roleUsers.map((u) => {
-                    const isExpanded = expandedUserId === u.id;
                     const st = u.student;
                     const code = role === "STUDENT" ? st?.studentRoll : employeeIdOf(u) !== "N/A" ? employeeIdOf(u) : null;
                     const yc = role === "STUDENT" && st?.year ? YEAR_COLOR[(st.year - 1) % YEAR_COLOR.length] : null;
@@ -811,13 +834,10 @@ export function UserManagementClient({
                         ? [getDepartmentCode(st?.department) || st?.department, st?.semester ? `Sem ${st.semester}` : null, st?.section ? `Sec ${st.section}` : null]
                         : [getDepartmentCode(u.faculty?.department) || u.faculty?.department || u.designation || u.faculty?.designation];
                     return (
-                      <li key={u.id} className={cn("transition-colors", isExpanded && "bg-orange-500/[0.03]")}>
-                        <button
-                          type="button"
-                          onClick={() => setExpandedUserId(isExpanded ? null : u.id)}
-                          aria-expanded={isExpanded}
-                          className="flex w-full min-w-0 items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-950/70 sm:px-5"
-                        >
+                      <TapRow
+                        key={u.id}
+                        head={
+                          <>
                           <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-semibold", yc ? yc.tile : "bg-orange-500/10 text-[#d23420]")}>
                             {initials(u.name)}
                           </span>
@@ -832,12 +852,9 @@ export function UserManagementClient({
                               <span className="min-w-0 truncate">{second.filter(Boolean).join(" · ") || (code ? "" : u.email)}</span>
                             </span>
                           </span>
-                          <span className="flex shrink-0 items-center">
-                            <ChevronDown className={cn("h-4 w-4 text-zinc-500 transition-transform duration-200", isExpanded && "rotate-180 text-orange-500")} aria-hidden="true" />
-                          </span>
-                        </button>
-
-                        <Collapse open={isExpanded} lite>
+                          </>
+                        }
+                        details={() => (
                           <div className="space-y-3 px-4 pb-4 sm:px-5">
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl bg-zinc-950 px-4 py-3 text-xs font-medium text-zinc-300">
                               <span className="inline-flex min-w-0 items-center gap-1.5"><Mail className="h-3.5 w-3.5 shrink-0 text-orange-500" aria-hidden="true" /><span className="truncate">{u.email}</span></span>
@@ -851,8 +868,8 @@ export function UserManagementClient({
                               u.email !== user.email && <div className="flex justify-end">{renderAdminActions(u)}</div>
                             )}
                           </div>
-                        </Collapse>
-                      </li>
+                        )}
+                      />
                     );
                   })}
                 </ul>

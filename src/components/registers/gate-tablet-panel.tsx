@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { actionErrorMessage } from "@/lib/deployment";
 import { formatInstant } from "./format";
+import { ThemedSelect } from "@/components/ui/themed-select";
 import {
   changeMyPin,
   enrollGateDevice,
@@ -240,7 +241,7 @@ export function GateTabletPanel({ showDevices = false }: { showDevices?: boolean
             </div>
           </div>
           {info.isAdmin && (
-            <select
+            <ThemedSelect
               value={gateId}
               onChange={(e) => setGateId(e.target.value)}
               aria-label={t("Gate")}
@@ -250,7 +251,7 @@ export function GateTabletPanel({ showDevices = false }: { showDevices?: boolean
               {info.gates.map((g) => (
                 <option key={g.id} value={g.id}>{g.name}</option>
               ))}
-            </select>
+            </ThemedSelect>
           )}
           {error && <p role="alert" className="text-sm font-semibold text-red-600">{error}</p>}
           <Button type="button" className="h-14 w-full text-base" loading={busy} disabled={needGate || (!info.isAdmin && !info.gate)} onClick={enroll}>
