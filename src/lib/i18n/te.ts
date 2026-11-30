@@ -2135,7 +2135,7 @@ export const te: Record<string, string> = {
   "Choose the gate": "గేట్‌ను ఎంచుకోండి",
   "Make this a gate tablet": "దీన్ని గేట్ టాబ్లెట్‌గా చేయండి",
   "Guard PINs": "గార్డుల PINలు",
-  "Guard PIN Book": "గార్డు PIN పుస్తకం",
+  "Security Passwords": "సెక్యూరిటీ పాస్‌వర్డ్‌లు",
   "Every guard PIN change, with the reason.": "ప్రతి గార్డు PIN మార్పు, కారణంతో.",
   "No guards found": "గార్డులు కనిపించలేదు",
   "PIN changes": "PIN మార్పులు",

@@ -814,7 +814,7 @@ export const REGISTERS: RegisterDef[] = [
     kind: "entry",
     key: "GUARD_PINS",
     number: 23,
-    title: "Guard PIN Book",
+    title: "Security Passwords",
     description: "Every guard PIN change, with the reason.",
     required: [],
     listFields: ["staff", "remarks"],
