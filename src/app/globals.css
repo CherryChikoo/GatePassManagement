@@ -628,21 +628,41 @@ html::-webkit-scrollbar {
   --text-2xl: 1.6875rem; /* 24 → 27px */
   --text-3xl: 2.0625rem; /* 30 → 33px */
 }
+/* Telugu letters look smaller than English at the same size: one step more in Telugu */
+html[lang="te"].security-text,
+html[lang="te"] .security-text {
+  --text-xs: 1rem; /* 16px */
+  --text-sm: 1.125rem; /* 18px */
+  --text-base: 1.25rem; /* 20px */
+  --text-lg: 1.375rem; /* 22px */
+  --text-xl: 1.5rem; /* 24px */
+  --text-2xl: 1.75rem; /* 28px */
+  --text-3xl: 2.125rem; /* 34px */
+}
 /* Fixed-pixel captions: enlarged directly */
 .security-text .text-\[9px\] {
-  font-size: 0.6875rem; /* 11px */
-}
-.security-text .text-\[10px\] {
   font-size: 0.75rem; /* 12px */
 }
-.security-text .text-\[11px\] {
+.security-text .text-\[10px\] {
   font-size: 0.8125rem; /* 13px */
 }
-.security-text .text-\[13px\] {
+.security-text .text-\[11px\] {
+  font-size: 0.875rem; /* 14px */
+}
+.security-text .text-\[12px\] {
   font-size: 0.9375rem; /* 15px */
 }
-.security-text .text-\[15px\] {
+.security-text .text-\[13px\] {
+  font-size: 1rem; /* 16px */
+}
+.security-text .text-\[14px\] {
   font-size: 1.0625rem; /* 17px */
+}
+.security-text .text-\[15px\] {
+  font-size: 1.125rem; /* 18px */
+}
+.security-text .text-\[17px\] {
+  font-size: 1.25rem; /* 20px */
 }
 /* Form field names above each box ("Parent / Guardian Name *"): 18px */
 .security-text .field-label {
@@ -676,6 +696,30 @@ html::-webkit-scrollbar {
 /* Typing boxes: the biggest text (what guards read and fill most) — 19px */
 .security-text :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
   font-size: 1.1875rem;
+}
+/* Security: every typing / choosing box stands out clearly from the white card (darker edge, grey
+   fill, dark words); the one being typed in turns white with a coral edge. Labels darker. */
+.security-text :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="range"]), textarea, select, button[role="combobox"]) {
+  border-width: 1.5px;
+  border-color: #a1a1aa;
+  background-color: #f1f1f4;
+  color: #18181b;
+}
+.security-text :is(input, textarea)::placeholder {
+  color: #52525b;
+}
+.security-text :is(input, textarea, select, button[role="combobox"]):focus,
+.security-text button[role="combobox"][aria-expanded="true"] {
+  border-color: #f2492f;
+  background-color: #ffffff;
+}
+.security-text :is(input, textarea, select, button[role="combobox"]):disabled {
+  border-color: #d4d4d8;
+}
+.security-text label,
+.security-text .field-label {
+  color: #18181b;
+  font-weight: 600;
 }
 
 /* ── Clearer register forms (every register form: [data-look="clear"]) ──

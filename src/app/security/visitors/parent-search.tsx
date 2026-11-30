@@ -237,7 +237,7 @@ export function ParentSearch({
             )}
           </div>
 
-          {!key && <p className="px-1 text-base text-zinc-400">{t("Type a roll number (even last digits) or any part of the name")}</p>}
+          {!key && <p className="px-1 text-base font-medium text-zinc-200">{t("Type a roll number (even last digits) or any part of the name")}</p>}
 
           {failed && (
             <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-red-500/50 bg-red-500/10 p-3">
