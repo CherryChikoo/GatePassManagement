@@ -1006,7 +1006,7 @@ export function HostelOutingView({ hostel }: { hostel: "BOYS" | "LADIES" }) {
                       : formatDay(selected.requestedFrom),
                 },
                 { label: t("Mobile"), value: selected.mobile },
-                { label: t("Year & Semester"), value: studyLabel(selected.year, selected.semester, t) || null },
+                { label: t("Year"), value: studyLabel(selected.year, selected.semester, t) || null },
               ]}
             />
             <FactList
@@ -1608,7 +1608,7 @@ export function MovementDetails({ id }: { id: string }) {
           [person?.kind === "Faculty" ? "Faculty Name" : "Student Name", person?.name],
           [person?.kind === "Faculty" ? "Employee ID" : "Roll Number", person?.id],
           ["Department", person?.department],
-          [person?.kind === "Faculty" ? "Designation" : "Year / Semester", person?.detail],
+          [person?.kind === "Faculty" ? "Designation" : "Year", person?.detail],
           ["Type", person?.type ? t(person.type) : null],
           ["Phone", person?.phone],
           ["Gate", m.gate],

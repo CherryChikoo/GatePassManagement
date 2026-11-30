@@ -52,7 +52,7 @@ import {
 import { istDateString, istDateToInstant, istDayRangeFromParam, parseDateParam, parsePageParam } from "@/lib/time/ist";
 import { delayMinutes, formatDelay, returnDueAt } from "@/lib/passes/return-scan";
 import { closeSupersededTrips } from "@/lib/passes/close-trips";
-import { semLabel, yearLabel } from "@/lib/students/study";
+import { yearLabel } from "@/lib/students/study";
 
 /**
  * Delayed return for a pass's row: minutes late of the recorded return, or of
@@ -2206,7 +2206,6 @@ export async function getMovementDetails(movementId: string) {
         department: m.student.department,
         detail: [
           m.student.year && yearLabel(m.student.year),
-          m.student.semester && semLabel(m.student.semester),
           m.student.section && `Section ${m.student.section}`,
         ].filter(Boolean).join(" • "),
         type:

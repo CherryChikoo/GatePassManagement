@@ -2,11 +2,11 @@
 
 /**
  * Admin → Promotion: courses (how many years each takes), moving students on
- * to the next semester / year, graduating the final semester, undoing the last
+ * to the next year, graduating the final year, undoing the last
  * promotion, and removing graduates.
  *
- * One "Promote" = the next semester for every chosen student (Sem 3 → Sem 4;
- * Sem 4 → 3rd Year Sem 5; the course's last semester → Graduated). Graduates
+ * One "Promote" = the next year for every chosen student (2nd Year → 3rd Year;
+ * the course's final year → Graduated). Semesters are not used. Graduates
  * can no longer sign in; their records stay until an admin removes them.
  */
 import { revalidatePath } from "next/cache";
@@ -14,7 +14,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole, invalidateProfileCache } from "@/lib/auth/helpers";
-import { fittedSemester, nextStep, studyLabel } from "@/lib/students/study";
+import { nextStep, studyLabel } from "@/lib/students/study";
 import { deleteAvatarAdmin } from "@/lib/storage/storage-admin";
 
 const UNDO_DAYS = 7;
@@ -132,7 +132,7 @@ export async function listPromotionStudents(f: PromotionFilter, page = 1, q = ""
       name: s.profile.name,
       course: s.course,
       department: s.department,
-      study: studyLabel(s.year, s.year ? fittedSemester(s.year, s.semester) : s.semester),
+      study: studyLabel(s.year),
     })),
   };
 }
@@ -173,12 +173,12 @@ async function plan(f: PromotionFilter): Promise<{ planned: Planned[]; courseNam
     if (!years) return { ...base, step: null, skip: "noCourse" };
     if (!s.year || s.year < 1) return { ...base, step: null, skip: "noYear" };
     // A year above the course's length (typed by mistake): treated as its final year
-    return { ...base, step: nextStep(Math.min(s.year, years), s.semester, years) };
+    return { ...base, step: nextStep(Math.min(s.year, years), years) };
   });
   return { planned, courseName: new Map(courses.map((c) => [c.code, c.name])) };
 }
 
-/** What a Promote would do: counts by course and move ("2nd Year · Sem 4 → 3rd Year · Sem 5: 120") */
+/** What a Promote would do: counts by course and move ("2nd Year → 3rd Year: 120") */
 export async function previewPromotion(f: PromotionFilter) {
   await requireRole("ADMIN");
   const { planned, courseName } = await plan(f);
@@ -189,8 +189,8 @@ export async function previewPromotion(f: PromotionFilter) {
     if (p.skip === "noCourse") noCourse++;
     if (p.skip === "noYear") noYear++;
     if (!p.step || !p.year) continue;
-    const from = studyLabel(p.year, fittedSemester(p.year, p.semester));
-    const to = p.step.kind === "graduate" ? "Graduated" : studyLabel(p.step.year, p.step.semester);
+    const from = studyLabel(p.year);
+    const to = p.step.kind === "graduate" ? "Graduated" : studyLabel(p.step.year);
     const key = `${p.course}|${from}`;
     const g = groups.get(key) ?? {
       course: courseName.get(p.course ?? "") ?? p.course ?? "",
@@ -198,7 +198,7 @@ export async function previewPromotion(f: PromotionFilter) {
       to,
       graduate: p.step.kind === "graduate",
       n: 0,
-      order: p.year * 10 + fittedSemester(p.year, p.semester),
+      order: p.year,
     };
     g.n++;
     groups.set(key, g);
@@ -225,21 +225,17 @@ export async function promoteStudents(f: PromotionFilter, expected: { moving: nu
   }
   if (!doing.length) return { error: "No students to promote" };
 
-  // Same new year / semester → one update for all of them
-  const byTarget = new Map<string, string[]>();
+  // Same new year → one update for all of them (any old semester is cleared: not used)
+  const byTarget = new Map<number, string[]>();
   for (const p of moving) {
-    const s = p.step as { year: number; semester: number };
-    const key = `${s.year}|${s.semester}`;
-    byTarget.set(key, [...(byTarget.get(key) ?? []), p.id]);
+    const y = (p.step as { year: number }).year;
+    byTarget.set(y, [...(byTarget.get(y) ?? []), p.id]);
   }
   const now = new Date();
   try {
     await prisma.$transaction(
       [
-        ...[...byTarget].map(([key, ids]) => {
-          const [year, semester] = key.split("|").map(Number);
-          return prisma.student.updateMany({ where: { id: { in: ids } }, data: { year, semester } });
-        }),
+        ...[...byTarget].map(([year, ids]) => prisma.student.updateMany({ where: { id: { in: ids } }, data: { year, semester: null } })),
         ...(graduating.length
           ? [
               prisma.student.updateMany({ where: { id: { in: graduating.map((g) => g.id) } }, data: { graduatedAt: now } }),
@@ -420,15 +416,12 @@ export async function getCourseOptions() {
   return prisma.course.findMany({ orderBy: { name: "asc" }, select: { code: true, name: true, years: true } });
 }
 
-/** A student's course / year / semester that do not fit together, or null */
-export async function studyProblem(course: string | null | undefined, year: number | null | undefined, semester: number | null | undefined): Promise<string | null> {
+/** A student's course and year that do not fit together, or null */
+export async function studyProblem(course: string | null | undefined, year: number | null | undefined): Promise<string | null> {
   if (course) {
     const c = await prisma.course.findUnique({ where: { code: course }, select: { years: true, name: true } });
     if (!c) return "Choose the course from the list";
     if (year && year > c.years) return `${c.name} has ${c.years} years`;
-  }
-  if (year && semester && semester !== year * 2 - 1 && semester !== year * 2) {
-    return `${studyLabel(year, null)}: the semester is Sem ${year * 2 - 1} or Sem ${year * 2}`;
   }
   return null;
 }

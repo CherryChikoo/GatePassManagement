@@ -173,7 +173,7 @@ export function WardenScanClient({ autoStart = false }: { autoStart?: boolean })
                 ["Student", verified.student.name],
                 ["Roll Number", verified.student.roll],
                 ["Branch", verified.student.department],
-                ["Year & Semester", studyLabel(verified.student.year, verified.student.semester)],
+                ["Year", studyLabel(verified.student.year, verified.student.semester)],
                 ["Room", [verified.student.room, verified.student.block && `Block ${verified.student.block}`].filter(Boolean).join(" • ")],
                 ["Phone", verified.student.phone],
                 ["Purpose", verified.pass.purpose],

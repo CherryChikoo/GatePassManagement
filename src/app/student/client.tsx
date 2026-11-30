@@ -1266,7 +1266,7 @@ function HostelOutingFields({
     { k: "Roll Number", v: student?.studentRoll },
     { k: "Branch", v: student?.department },
     {
-      k: "Year & Semester",
+      k: "Year",
       v: [studyLabel(student?.year, student?.semester) || null]
         .filter(Boolean)
         .join(" • "),

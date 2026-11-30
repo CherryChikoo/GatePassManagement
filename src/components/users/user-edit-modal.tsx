@@ -147,7 +147,6 @@ function EditForm({
           department,
           course: get("course"),
           year: get("year") ? Number(get("year")) : null,
-          semester: get("semester") ? Number(get("semester")) : null,
           section: get("section"),
           studentType: get("studentType"),
           hostelType: get("studentType") === "HOSTELLER" ? get("hostelType") || null : null,
@@ -238,7 +237,7 @@ function EditForm({
           <Part no={next()} title="College" hint="Class details">
             <Input label="Roll number" name="studentRoll" defaultValue={user.student?.studentRoll || ""} required className="font-mono" />
             {departmentSelect}
-            <StudyFields course={user.student?.course} year={user.student?.year} semester={user.student?.semester} />
+            <StudyFields course={user.student?.course} year={user.student?.year} />
             <Input label="Section" name="section" defaultValue={user.student?.section ?? ""} />
           </Part>
 

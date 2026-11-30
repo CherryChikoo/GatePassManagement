@@ -199,7 +199,7 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
               person.kind === "STUDENT"
                 ? [
                     [t("Department"), person.department],
-                    [t("Year / Semester"), [studyLabel(person.year, person.semester, t) || null, person.section && `${t("Sec")} ${person.section}`].filter(Boolean).join(" · ")],
+                    [t("Year"), [studyLabel(person.year, person.semester, t) || null, person.section && `${t("Sec")} ${person.section}`].filter(Boolean).join(" · ")],
                     [t("Type"), t(PERSON_TYPE[person.studentType] ?? person.studentType)],
                     [t("Hostel"), person.hostelType ? [t(HOSTEL[person.hostelType] ?? person.hostelType), person.hostelBlock, person.roomNumber && `${t("Room")} ${person.roomNumber}`].filter(Boolean).join(" · ") : null],
                     [t("Phone"), person.phone],

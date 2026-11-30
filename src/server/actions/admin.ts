@@ -124,7 +124,6 @@ export async function createUser(formData: FormData) {
     department: (formData.get("department") as string) || "",
     course: (formData.get("course") as string) || "",
     year: formData.get("year") ? Number(formData.get("year")) : undefined,
-    semester: formData.get("semester") ? Number(formData.get("semester")) : undefined,
     section: (formData.get("section") as string) || "",
     studentType: (formData.get("studentType") as string) || undefined,
     hostelType: (formData.get("hostelType") as string) || undefined,
@@ -159,8 +158,8 @@ export async function createUser(formData: FormData) {
     const code = listedDepartmentCode(data.department);
     if (!code) return { error: "Choose the student's department from the list." };
     data.department = code;
-    // Course, year and semester must fit together (2nd Year → Sem 3 or 4)
-    const study = await studyProblem(data.course || null, data.year ?? null, data.semester ?? null);
+    // Course and year must fit together
+    const study = await studyProblem(data.course || null, data.year ?? null);
     if (study) return { error: study };
     // A new student needs a parent (name + mobile) and the home address
     const parentProblem = parentDetailsProblem(data, true);
@@ -242,7 +241,7 @@ export async function createUser(formData: FormData) {
             department: data.department || null,
             course: data.course || null,
             year: data.year || null,
-            semester: data.semester || null,
+            semester: null,
             section: data.section || null,
             studentType: (data.studentType as any) || "DAY_SCHOLAR",
             hostelType: data.studentType === "HOSTELLER" ? data.hostelType || null : null,
@@ -793,11 +792,10 @@ export async function updateStudentDetails(studentId: string, data: Record<strin
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const input = parsed.data as Record<string, any>;
 
-  // Course, year and semester must fit together (2nd Year → Sem 3 or 4)
+  // Course and year must fit together
   const study = await studyProblem(
     input.course !== undefined ? input.course || null : student.course,
-    input.year !== undefined ? input.year : student.year,
-    input.semester !== undefined ? input.semester : student.semester
+    input.year !== undefined ? input.year : student.year
   );
   if (study) return { error: study };
 
@@ -905,7 +903,8 @@ export async function updateStudentDetails(studentId: string, data: Record<strin
           ...(input.department !== undefined ? { department: input.department || null } : {}),
           ...(input.course !== undefined ? { course: input.course || null } : {}),
           ...(input.year !== undefined ? { year: input.year ?? null } : {}),
-          ...(input.semester !== undefined ? { semester: input.semester ?? null } : {}),
+          // Semesters are not used: a saved year clears any old one
+          ...(input.year !== undefined ? { semester: null } : {}),
           ...(input.section !== undefined ? { section: input.section || null } : {}),
           ...(input.studentType ? { studentType: input.studentType } : {}),
           ...(input.hostelType !== undefined ? { hostelType: input.hostelType || null } : {}),
