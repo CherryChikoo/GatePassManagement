@@ -699,7 +699,11 @@ export function UserManagementClient({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               enterKeyHint="search"
-              onFocus={(e) => liftToTop(e.currentTarget)}
+              onFocus={(e) => {
+                // Phones: the open filters fold away so the results sit right under the box
+                setShowFilters(false);
+                liftToTop(e.currentTarget);
+              }}
               onKeyDown={(e) => {
                 // Search pressed: the keyboard goes away, the results are in full view
                 if (e.key === "Enter") e.currentTarget.blur();
@@ -812,6 +816,7 @@ export function UserManagementClient({
               <option value="ALL">Status</option>
               <option value="ACTIVE">Active</option>
               <option value="DISABLED">Disabled</option>
+              {(role === "STUDENT" || role === "ALL") && <option value="GRADUATED">Graduated</option>}
             </FilterSelect>
             {anyFilter && (
               <button

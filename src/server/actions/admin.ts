@@ -1802,7 +1802,13 @@ function usersWhere(roleFilter: string | undefined, filters: UserListFilters | u
   if (mentor === "WITH") and.push({ student: { facultyId: { not: null } } });
   else if (mentor === "WITHOUT") and.push({ student: { facultyId: null } });
   const status = str(f.status, 10);
-  if (status === "ACTIVE") and.push({ active: true });
-  else if (status === "DISABLED") and.push({ active: false });
+  if (status === "GRADUATED") {
+    and.push({ student: { is: { graduatedAt: { not: null } } } });
+  } else {
+    // Graduates live under "Graduated"; every other list shows the current people only
+    and.push({ OR: [{ student: { is: null } }, { student: { is: { graduatedAt: null } } }] });
+    if (status === "ACTIVE") and.push({ active: true });
+    else if (status === "DISABLED") and.push({ active: false });
+  }
   return and.length ? { AND: and } : {};
 }

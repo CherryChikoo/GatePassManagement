@@ -62,6 +62,8 @@ export async function getExecutiveStudents(params: {
   department?: string;
   year?: string;
   studentType?: string;
+  /** "GRADUATED": the students who finished their course (default: current students) */
+  standing?: string;
 }) {
   const user = await requireRole("DIRECTOR", "DEAN", "SECURITY_SUPERVISOR", "ADMIN", "FACULTY_ADMIN", "FACULTY", "WARDEN");
   const scope = await studentScope(user);
@@ -73,6 +75,8 @@ export async function getExecutiveStudents(params: {
   const year = typeof params?.year === "string" && /^\d{1,2}$/.test(params.year) ? Number(params.year) : null;
   const studentType =
     params?.studentType === "HOSTELLER" || params?.studentType === "DAY_SCHOLAR" ? params.studentType : null;
+  // Current students by default; "GRADUATED" lists the ones who finished their course
+  const graduated = params?.standing === "GRADUATED";
 
   const where: Prisma.StudentWhereInput = {
     AND: [
@@ -80,6 +84,7 @@ export async function getExecutiveStudents(params: {
       department ? { department } : {},
       year !== null ? { year } : {},
       studentType ? { studentType } : {},
+      graduated ? { graduatedAt: { not: null } } : { graduatedAt: null },
       q
         ? {
             OR: [

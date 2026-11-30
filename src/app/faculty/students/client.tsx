@@ -82,7 +82,8 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
   // One page at a time from the server (search runs in the database; only this
   // faculty member's / HOD's own students). A page seen before shows at once.
   const debouncedSearch = useDebounced(search);
-  const params = { page: currentPage, pageSize, q: debouncedSearch };
+  const [standing, setStanding] = useState<"CURRENT" | "GRADUATED">("CURRENT");
+  const params = { page: currentPage, pageSize, q: debouncedSearch, standing };
   const list = usePagedList<StudentsPage>("my-students", params, () => callGate("getExecutiveStudents", [params], 15_000));
 
   async function handleBatchGrant(e: React.FormEvent<HTMLFormElement>) {
@@ -341,6 +342,29 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
               className="h-10 rounded-full pl-10 pr-4 text-base sm:text-sm focus:ring-4 focus:ring-orange-500/10"
             />
           </div>
+        </div>
+
+        {/* Current students or the ones who graduated */}
+        <div role="tablist" aria-label="Students" className="inline-flex w-full rounded-full border border-zinc-800 bg-zinc-900 p-1 shadow-card sm:w-auto">
+          {(["CURRENT", "GRADUATED"] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              role="tab"
+              aria-selected={standing === s}
+              onClick={() => {
+                setStanding(s);
+                setCurrentPage(1);
+              }}
+              className={`h-10 flex-1 rounded-full px-5 text-sm font-semibold transition-colors sm:flex-none ${
+                standing === s
+                  ? "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-12px_rgba(210,52,32,0.75)]"
+                  : "text-zinc-300 hover:text-orange-600"
+              }`}
+            >
+              {s === "CURRENT" ? "Current" : "Graduated"}
+            </button>
+          ))}
         </div>
 
         {/* Success alert */}

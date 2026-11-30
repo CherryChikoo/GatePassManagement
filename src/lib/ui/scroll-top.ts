@@ -26,7 +26,9 @@ export function liftToTop(el: HTMLElement) {
     if (document.activeElement !== el) return;
     const area = pageArea();
     if (area && area.contains(el)) {
-      const top = el.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - 12;
+      // Stop just under the floating top bar (it covers the top of the page area)
+      const bar = parseFloat(getComputedStyle(area).getPropertyValue("--bar-top")) || 76;
+      const top = el.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - bar - 12;
       area.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     } else {
       el.scrollIntoView({ block: "start", behavior: "smooth" });
