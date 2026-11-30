@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, RefreshCw, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, RefreshCw, X } from "lucide-react";
 import { TOAST_EVENT, type ToastDetail } from "@/lib/toast";
 import { useT } from "@/components/providers/language-provider";
 import { cn } from "@/lib/utils";
@@ -31,18 +31,31 @@ export function AppToast() {
 
   if (!toast) return null;
   const error = toast.tone === "error";
+  const success = toast.tone === "success";
+  const top = toast.place ? toast.place === "top" : error || success;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[310] flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div
+      className={cn(
+        "pointer-events-none fixed inset-x-0 z-[310] flex justify-center px-4",
+        top ? "top-0 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-5" : "bottom-0 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      )}
+    >
       <div
         role={error ? "alert" : "status"}
-        className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900 py-2.5 pl-4 pr-2.5 shadow-[0_18px_40px_-18px_rgba(16,24,40,0.45)] animate-scale-in"
+        className={cn(
+          "pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl border bg-white py-2.5 pl-2.5 pr-2.5 shadow-[0_18px_40px_-18px_rgba(16,24,40,0.45)]",
+          top ? "animate-[toastDown_260ms_cubic-bezier(0.22,1,0.36,1)]" : "animate-scale-in",
+          error ? "border-red-500/25" : success ? "border-emerald-500/25" : "border-zinc-800/80"
+        )}
       >
         {error ? (
-          <AlertCircle className="h-4 w-4 shrink-0 text-[#d23420]" aria-hidden="true" />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#ff6b5e] to-[#d92d20] text-white"><AlertCircle className="h-4 w-4" aria-hidden="true" /></span>
+        ) : success ? (
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#34d399] to-[#059669] text-white"><CheckCircle2 className="h-4 w-4" aria-hidden="true" /></span>
         ) : (
-          <RefreshCw className="h-4 w-4 shrink-0 text-[#d23420]" aria-hidden="true" />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-500/10 text-[#d23420]"><RefreshCw className="h-4 w-4" aria-hidden="true" /></span>
         )}
-        <p className={cn("min-w-0 flex-1 text-sm font-medium", error ? "text-zinc-200" : "text-zinc-300")}>{t(toast.message)}</p>
+        <p className="min-w-0 flex-1 text-sm font-semibold text-zinc-100">{t(toast.message)}</p>
         {toast.actionLabel && (
           <button
             type="button"

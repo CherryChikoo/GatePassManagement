@@ -11,7 +11,16 @@ import { cn } from "@/lib/utils";
  * notice strip) — it also slides in when it first shows, and once closed it
  * leaves the page entirely (no empty gap left in the spacing).
  */
-export function Collapse({ open, children, className, standalone = false }: { open: boolean; children: React.ReactNode; className?: string; standalone?: boolean }) {
+export function Collapse({ open, children, className, standalone = false, lite = false }: { open: boolean; children: React.ReactNode; className?: string; standalone?: boolean; lite?: boolean }) {
+  if (lite) return open ? <div className={cn("animate-[collapseLite_180ms_ease-out]", className)}>{children}</div> : null;
+  return <CollapseSlide open={open} className={className} standalone={standalone}>{children}</CollapseSlide>;
+}
+
+/**
+ * `lite`: for long lists on tablets — the content appears at once with a short
+ * fade-and-drop (only opacity / transform move, nothing else on the page).
+ */
+function CollapseSlide({ open, children, className, standalone }: { open: boolean; children: React.ReactNode; className?: string; standalone: boolean }) {
   const [shown, setShown] = useState(open);
   // Opening: put the content in at once (it slides open)
   if (open && !shown) setShown(true);

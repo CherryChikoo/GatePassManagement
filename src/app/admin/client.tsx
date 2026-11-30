@@ -149,7 +149,7 @@ export function AdminDashboardClient({ user }: Props) {
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 lg:gap-6">
           {/* Live movement feed */}
-          <Card className="xl:col-span-2">
+          <Card className="xl:col-span-2 self-start">
             <CardHeader className="pb-2 sm:pb-2">
               <CardTitle className="font-medium">Live Movement Feed</CardTitle>
             </CardHeader>

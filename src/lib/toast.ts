@@ -6,7 +6,9 @@ export type ToastDetail = {
   id: string;
   /** English text; translated when shown */
   message: string;
-  tone?: "info" | "error";
+  tone?: "info" | "error" | "success";
+  /** "top": slides in under the top bar like a notification (default for success / error) */
+  place?: "top" | "bottom";
   /** Coral button on the notice */
   actionLabel?: string;
   onAction?: () => void;

@@ -19,8 +19,16 @@ import {
 import { useAppStore } from "@/stores/app-store";
 import { callGate } from "@/lib/gate-call";
 import { MentorPicker, mentorNames, mentorIdsOf } from "@/components/users/mentor-picker";
-import { forgetGateData, seedGateData, useGateData } from "@/lib/gate-cache";
-import { studyLabel } from "@/lib/students/study";
+import { forgetGateData, prefetchGateData, seedGateData, useGateData } from "@/lib/gate-cache";
+import { ordinal, studyLabel } from "@/lib/students/study";
+
+/** One colour per study year, so a list of students reads by year at a glance */
+const YEAR_COLOR = [
+  { tile: "bg-sky-500/10 text-sky-700", pill: "bg-sky-50 text-sky-800 ring-sky-300/70" },
+  { tile: "bg-emerald-500/10 text-emerald-700", pill: "bg-emerald-50 text-emerald-800 ring-emerald-300/70" },
+  { tile: "bg-amber-500/15 text-amber-800", pill: "bg-amber-50 text-amber-800 ring-amber-300/70" },
+  { tile: "bg-violet-500/10 text-violet-700", pill: "bg-violet-50 text-violet-800 ring-violet-300/70" },
+];
 
 const USERS_PAGE_SIZE = 15;
 const usersKey = (role: string, page: number, q = "", f: Record<string, string> = {}) =>
@@ -57,9 +65,10 @@ import { getDepartmentCode, getDepartmentFullName } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { CIVIL_ENGINEER_LIVE, CIVIL_SUPERVISOR_LIVE } from "@/lib/registers/definitions";
 import { FilterSelect } from "@/components/ui/filter-select";
+import { showToast } from "@/lib/toast";
 import { useDebounced } from "@/hooks/use-paged-list";
 import { DEPARTMENTS } from "@/lib/constants";
-import { Rows3, House, UserCheck } from "lucide-react";
+import { Rows3, House, UserCheck, SlidersHorizontal } from "lucide-react";
 
 interface Props {
   user: { name: string; email: string; role: string };
@@ -89,6 +98,8 @@ export function UserManagementClient({
   // Search + filters run on the server, over every page (not only the 20 rows on screen)
   const q = useDebounced(searchQuery);
   const [filters, setFilters] = useState<Record<string, string>>({});
+  // Phones: the filters fold away behind one button
+  const [showFilters, setShowFilters] = useState(false);
   const setFilter = (key: string, value: string) => {
     setFilters((f) => {
       const next = { ...f };
@@ -307,6 +318,26 @@ export function UserManagementClient({
   }
 
   const ROLES = ["STUDENT", "FACULTY", "FACULTY_ADMIN", "DIRECTOR", "DEAN", "WARDEN", "SECURITY", "SECURITY_SUPERVISOR", "ESTATE_MANAGER", ...(CIVIL_ENGINEER_LIVE ? ["CIVIL_ENGINEER"] : []), ...(CIVIL_SUPERVISOR_LIVE ? ["CIVIL_SUPERVISOR"] : []), "ADMIN"];
+
+  // Saved / failed: a floating notice at the top (seen wherever the page is scrolled)
+  useEffect(() => {
+    if (!success) return;
+    showToast({ id: "users", message: success, tone: "success", durationMs: 4000 });
+    setSuccess(null);
+  }, [success]);
+  useEffect(() => {
+    if (!pageError) return;
+    showToast({ id: "users", message: pageError, tone: "error", durationMs: 7000 });
+    setPageError(null);
+  }, [pageError]);
+
+  // Page changes: the next page is fetched ahead, so it opens at once
+  useEffect(() => {
+    if (!list.data || page * USERS_PAGE_SIZE >= (usersData.total ?? 0)) return;
+    const next = page + 1;
+    prefetchGateData(usersKey(role, next, q, filters), () => callGate("getUsers", [next, USERS_PAGE_SIZE, role === "ALL" ? undefined : role, { q, ...filters }], 30_000), []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.data, page, role, q, filters]);
 
   // Already searched and filtered by the server
   const filteredUsers: any[] = usersData.users;
@@ -598,14 +629,8 @@ export function UserManagementClient({
 
         <AccountSyncPanel />
 
-        {success && (
-          <Banner tone="success" onClose={() => setSuccess(null)}>{success}</Banner>
-        )}
         {currentRole === "DEAN" && usersData.noDeanApproves && (
           <Banner tone="warning" keep>No Dean approves faculty passes right now. Open a Dean, choose Edit, and turn on “Approves faculty passes”.</Banner>
-        )}
-        {pageError && (
-          <Banner tone="error" onClose={() => setPageError(null)}>{pageError}</Banner>
         )}
 
         {list.error && (
@@ -637,34 +662,57 @@ export function UserManagementClient({
               className="h-10 w-full rounded-full border border-zinc-800 bg-zinc-900 pl-10 pr-4 text-base sm:text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors hover:border-zinc-700 focus:border-orange-500/50 focus:ring-4 focus:ring-orange-500/10"
             />
           </div>
-          {/* Every role visible at once: chips that wrap onto the next line (no hidden ones to scroll to) */}
-          <div className="flex min-w-0 flex-wrap gap-2" role="tablist" aria-label="Filter users by role">
+          {/* Phone: one line to swipe; tablet and up: every type visible, wrapping */}
+          <div className="-mx-3 flex min-w-0 gap-2 overflow-x-auto px-3 pb-1 scrollbar-none sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" role="tablist" aria-label="Filter users by role">
             {ROLES.map((tabRole) => {
-              const isPending = pendingRole === tabRole && list.loading;
+              // The tapped tab is the chosen one at once; its list (usually fetched on hover) fades in below
+              const warm = () =>
+                prefetchGateData(usersKey(tabRole, 1), () => callGate("getUsers", [1, USERS_PAGE_SIZE, tabRole], 30_000), []);
               return (
                 <button
                   key={tabRole}
                   type="button"
                   role="tab"
                   aria-selected={role === tabRole}
+                  onPointerEnter={warm}
+                  onPointerDown={warm}
+                  onFocus={warm}
                   onClick={() => handleRoleFilter(tabRole)}
-                  className={`inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap capitalize transition-[background-color,border-color,color,box-shadow] ${
-                    role === tabRole && !isPending
-                      ? "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(207,62,37,0.7)]"
-                      : isPending
-                        ? "border border-orange-500/40 bg-orange-500/5 text-orange-600"
-                        : "border border-zinc-800 bg-white text-zinc-300 hover:border-orange-500/40 hover:text-orange-600"
+                  className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap capitalize transition-[background-color,border-color,color,box-shadow] duration-150 ${
+                    role === tabRole
+                      ? "border border-transparent bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(207,62,37,0.7)]"
+                      : "border border-zinc-800 bg-white text-zinc-300 hover:border-orange-500/40 hover:text-orange-600"
                   }`}
                 >
-                  {isPending && <Loader2 className="h-3 w-3 animate-spin" />}
                   {tabRole === "FACULTY" ? "Faculty" : tabRole === "FACULTY_ADMIN" ? "HOD" : tabRole === "SECURITY" ? "Security" : tabRole === "SECURITY_SUPERVISOR" ? "Security Supervisors" : tabRole === "ESTATE_MANAGER" ? "Estate Manager" : tabRole === "CIVIL_ENGINEER" ? "Civil Engineers" : tabRole === "CIVIL_SUPERVISOR" ? "Civil Supervisors" : tabRole === "DIRECTOR" ? "Director" : tabRole === "DEAN" ? "Dean" : `${tabRole.toLowerCase()}s`}
                 </button>
               );
             })}
           </div>
 
+          {/* Phone: a Filters button (how many are on) and the count */}
+          <div className="flex items-center gap-2 sm:hidden">
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              aria-expanded={showFilters}
+              className={cn(
+                "inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors",
+                anyFilter || showFilters ? "border-orange-500/50 bg-orange-50 text-[#b4412c]" : "border-zinc-800 bg-white text-zinc-200"
+              )}
+            >
+              <SlidersHorizontal className="h-4 w-4 text-orange-600" aria-hidden="true" />
+              Filters
+              {anyFilter && <span className="rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-2 py-0.5 text-[11px] text-white">{Object.keys(filters).length}</span>}
+              <ChevronDown className={cn("h-4 w-4 transition-transform", showFilters && "rotate-180")} aria-hidden="true" />
+            </button>
+            <span className="ml-auto rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-semibold tabular-nums text-zinc-300 ring-1 ring-inset ring-zinc-800">
+              {(usersData.total ?? 0).toLocaleString("en-IN")} found
+            </span>
+          </div>
+
           {/* Filters for the chosen login type (run on the server, over all pages) */}
-          <div className={cn("flex min-w-0 flex-wrap items-center gap-2 transition-opacity", list.loading && "opacity-60")}>
+          <div className={cn("min-w-0 flex-wrap items-center gap-2 transition-opacity sm:flex", showFilters ? "flex animate-[collapseLite_180ms_ease-out]" : "hidden", list.loading && "opacity-60")}>
             {deptTab && (
               <FilterSelect icon={<Building2 />} label="Department" value={filters.department ?? "ALL"} onChange={(v) => setFilter("department", v)} className="w-full sm:w-56">
                 <option value="ALL">Department</option>
@@ -730,14 +778,14 @@ export function UserManagementClient({
                 <X className="h-4 w-4" aria-hidden="true" /> Clear filters
               </button>
             )}
-            <span className="ml-auto rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-semibold tabular-nums text-zinc-300 ring-1 ring-inset ring-zinc-800">
+            <span className="ml-auto hidden rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-semibold tabular-nums text-zinc-300 ring-1 ring-inset ring-zinc-800 sm:inline">
               {(usersData.total ?? 0).toLocaleString("en-IN")} found
             </span>
           </div>
         </div>
 
-        {/* Users by role */}
-        <div className="space-y-6">
+        {/* Users by role (the previous list fades while the next loads) */}
+        <div className={cn("space-y-6 transition-opacity duration-200", list.loading && "pointer-events-none opacity-40")} aria-busy={list.loading}>
           {ROLES.map((role) => {
             const roleUsers = filteredUsers.filter((u) => u.role === role);
             if (roleUsers.length === 0) return null;
@@ -752,14 +800,16 @@ export function UserManagementClient({
                 </div>
 
                 {/* Phone & tablet: one light two-line row each; tap opens the details and actions */}
-                <ul className="lg:hidden divide-y divide-zinc-800/70">
+                <ul className="lg:hidden divide-y divide-zinc-800">
                   {roleUsers.map((u) => {
                     const isExpanded = expandedUserId === u.id;
                     const st = u.student;
+                    const code = role === "STUDENT" ? st?.studentRoll : employeeIdOf(u) !== "N/A" ? employeeIdOf(u) : null;
+                    const yc = role === "STUDENT" && st?.year ? YEAR_COLOR[(st.year - 1) % YEAR_COLOR.length] : null;
                     const second =
                       role === "STUDENT"
-                        ? [st?.studentRoll, getDepartmentCode(st?.department) || st?.department, st?.year ? studyLabel(st.year, st.semester) : null, st?.section ? `Sec ${st.section}` : null]
-                        : [employeeIdOf(u) !== "N/A" ? employeeIdOf(u) : null, getDepartmentCode(u.faculty?.department) || u.faculty?.department || u.designation || u.faculty?.designation];
+                        ? [getDepartmentCode(st?.department) || st?.department, st?.semester ? `Sem ${st.semester}` : null, st?.section ? `Sec ${st.section}` : null]
+                        : [getDepartmentCode(u.faculty?.department) || u.faculty?.department || u.designation || u.faculty?.designation];
                     return (
                       <li key={u.id} className={cn("transition-colors", isExpanded && "bg-orange-500/[0.03]")}>
                         <button
@@ -768,23 +818,26 @@ export function UserManagementClient({
                           aria-expanded={isExpanded}
                           className="flex w-full min-w-0 items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-950/70 sm:px-5"
                         >
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-sm font-semibold text-[#d23420]">
+                          <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-semibold", yc ? yc.tile : "bg-orange-500/10 text-[#d23420]")}>
                             {initials(u.name)}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-semibold text-zinc-100">{u.name}</span>
-                            <span className="mt-0.5 block truncate text-xs font-medium text-zinc-300">{second.filter(Boolean).join(" · ") || u.email}</span>
-                          </span>
-                          <span className="flex shrink-0 items-center gap-2">
-                            <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset", u.active ? "bg-emerald-50 text-emerald-700 ring-emerald-300/70" : "bg-red-50 text-red-700 ring-red-300/70")}>
-                              <span className={cn("h-1.5 w-1.5 rounded-full", u.active ? "bg-emerald-500" : "bg-red-500")} />
-                              {u.active ? "Active" : "Disabled"}
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className="min-w-0 truncate text-sm font-semibold text-zinc-100">{u.name}</span>
+                              {!u.active && <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700 ring-1 ring-inset ring-red-300/70">Disabled</span>}
                             </span>
+                            <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-zinc-300">
+                              {code && <span className="shrink-0 rounded-md bg-zinc-950 px-1.5 py-0.5 font-mono text-[11px] font-semibold tracking-wide text-zinc-100 ring-1 ring-inset ring-zinc-800">{code}</span>}
+                              {yc && st?.year && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset", yc.pill)}>{ordinal(st.year)} Year</span>}
+                              <span className="min-w-0 truncate">{second.filter(Boolean).join(" · ") || (code ? "" : u.email)}</span>
+                            </span>
+                          </span>
+                          <span className="flex shrink-0 items-center">
                             <ChevronDown className={cn("h-4 w-4 text-zinc-500 transition-transform duration-200", isExpanded && "rotate-180 text-orange-500")} aria-hidden="true" />
                           </span>
                         </button>
 
-                        <Collapse open={isExpanded}>
+                        <Collapse open={isExpanded} lite>
                           <div className="space-y-3 px-4 pb-4 sm:px-5">
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl bg-zinc-950 px-4 py-3 text-xs font-medium text-zinc-300">
                               <span className="inline-flex min-w-0 items-center gap-1.5"><Mail className="h-3.5 w-3.5 shrink-0 text-orange-500" aria-hidden="true" /><span className="truncate">{u.email}</span></span>
