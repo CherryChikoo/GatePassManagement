@@ -1,10 +1,6 @@
-import { MyShiftView } from "@/components/registers/my-shift";
+import { redirect } from "next/navigation";
 
-/**
- * My shift details: every security guard's own duties, with Start / End.
- * No server work here (the Security layout already checks the account, and
- * the duty data is checked again by its own request), so the page opens at once.
- */
+/** Shift details are no longer shown to guards (Head Security plans shifts and attendance in the Duty plan) */
 export default function MyShiftPage() {
-  return <MyShiftView />;
+  redirect("/security/registers");
 }

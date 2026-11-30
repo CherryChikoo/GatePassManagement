@@ -57,7 +57,6 @@ import { CheckInQrFrame, CheckInQrPlaceholder } from "@/components/visits/checki
 import { AttendanceSheetView } from "./attendance-sheet";
 import { SecurityDutyView, prefetchSecurityDuty } from "./security-duty";
 import { CarBoard } from "./car-board";
-import { prefetchMyDuties } from "./my-shift";
 import { localizeRegister } from "./localize";
 import { FacultyBookView,
   StudentBookView, HomeOutingSummaryView, HostelOutingView, VisitorsBookView } from "./derived-views";
@@ -202,10 +201,6 @@ export function RegistersHub({
   const countsData = useGateData<Record<string, number>>(REGISTER_COUNTS_QUERY.key, REGISTER_COUNTS_QUERY.fetch, REGISTER_COUNTS_QUERY.topics);
   const counts = countsData.data ?? {};
   useLiveTopics(["reg:"], () => {});
-  // Guards: their shift details are ready before they tap the button (no request while the kept copy is fresh)
-  useEffect(() => {
-    if (isSecurity) prefetchMyDuties();
-  }, [isSecurity]);
   // Security: this tab is where Go Back returns from a book
   useEffect(() => {
     if (isSecurity) rememberSecurityTab(window.location.pathname);
@@ -281,31 +276,6 @@ export function RegistersHub({
           </Link>
         )}
       </div>
-
-      {/* Every guard: their own shifts, with Start / End duty */}
-      {isSecurity && !only && (
-        <Link
-          href="/security/my-shift"
-          // Fully preloaded (the page itself is tiny), so opening it shows no loading screen
-          prefetch={true}
-          // Back from My shift: the list opens here, with this button glowing (like the registers)
-          data-register-row="MY_SHIFT"
-          onClick={() => rememberOpenedRegister("MY_SHIFT")}
-          onPointerDown={() => {
-            router.prefetch("/security/my-shift");
-            prefetchMyDuties();
-          }}
-          onFocus={prefetchMyDuties}
-          className="flex items-center gap-3 rounded-3xl border border-orange-500/30 bg-zinc-900 px-4 py-4 shadow-card transition-[background-color,transform] hover:bg-orange-500/5 active:scale-[0.99]"
-        >
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-orange-600 text-white">
-            <CalendarClock className="h-6 w-6" aria-hidden="true" />
-          </span>
-          {/* Just the title: one line, large */}
-          <span className="min-w-0 flex-1 truncate text-xl font-bold leading-snug text-zinc-100">{t("My shift details")}</span>
-          <ChevronRight className="h-6 w-6 shrink-0 text-orange-600" aria-hidden="true" />
-        </Link>
-      )}
 
       {/* Find a register quickly */}
       {!only && (
