@@ -254,12 +254,12 @@ export function SecurityDutyView() {
           {inShift.length === 0 ? (
             <p className="px-4 py-8 text-center text-sm text-zinc-500">{t("Nobody in this shift yet.")}</p>
           ) : (
-            <ul className="space-y-3 bg-zinc-950 p-3">
+            <ul className="space-y-4 bg-[#ececf0] p-3 sm:p-4">
               {inShift.map((d) => {
                 const others = (shiftsOf.get(d.staffId) ?? []).filter((x) => x !== shift);
                 const saving = d.id.startsWith("tmp-");
                 return (
-                  <li key={d.id} className={cn("overflow-hidden rounded-2xl border-[1.5px] border-zinc-700 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.06)] transition-opacity", saving && "opacity-60")}>
+                  <li key={d.id} className={cn("overflow-hidden rounded-2xl border-[1.5px] border-[#b4b4bb] bg-white shadow-[0_4px_12px_-6px_rgba(16,24,40,0.25)] transition-opacity", saving && "opacity-60")}>
                     <DutyPanel
                       duty={d}
                       isToday={date === today}
@@ -595,7 +595,12 @@ function DutyPanel({
   const thumb = "h-10 w-10 shrink-0 overflow-hidden rounded-lg object-cover [&>button]:block [&>button]:h-full [&>button]:w-full";
 
   return (
-    <div className="space-y-3 p-4">
+    <div
+      className={cn(
+        "space-y-3 border-l-[6px] p-4",
+        shown === "on" ? "border-l-emerald-500" : shown === "paused" ? "border-l-blue-500" : "border-l-zinc-700"
+      )}
+    >
       {/* Name, rank, status */}
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-500/10 text-base font-bold text-orange-600" aria-hidden="true">
