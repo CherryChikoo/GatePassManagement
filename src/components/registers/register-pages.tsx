@@ -711,7 +711,7 @@ export function RegisterPage({
                     showTab(tab.inside);
                   }}
                   className={cn(
-                    "flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 text-base font-bold transition-colors",
+                    "flex min-h-12 items-center justify-center gap-2 rounded-xl px-2.5 py-1.5 text-center text-base font-bold leading-tight transition-colors",
                     on ? (tab.inside ? "bg-amber-500 text-white shadow-sm" : "bg-orange-600 text-white shadow-sm") : "text-zinc-300 hover:bg-zinc-900"
                   )}
                 >

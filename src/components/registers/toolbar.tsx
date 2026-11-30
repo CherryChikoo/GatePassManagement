@@ -106,14 +106,12 @@ export function RegisterToolbar({ filters, action, searchPlaceholder = "Searchâ€
   if (security) {
     return (
       <div className="space-y-2.5 sm:space-y-3">
-        {/* One line on every screen: the date, All dates and New entry (its words hide on very narrow phones) */}
+        {/* Phones: New entry on its own full line first (nothing squeezed) */}
+        {action && <div className="sm:hidden [&>*]:h-12 [&>*]:w-full">{action}</div>}
+        {/* The date and All dates; from tablets up New entry joins this line */}
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <div className="min-w-0 flex-1">{dates}</div>
-          {action && (
-            <div className="shrink-0 [&>*]:h-12 [&>*]:whitespace-nowrap max-[430px]:[&>*]:px-3.5 max-[430px]:[&_.toolbar-action-text]:sr-only">
-              {action}
-            </div>
-          )}
+          {action && <div className="hidden shrink-0 sm:block [&>*]:h-12 [&>*]:whitespace-nowrap">{action}</div>}
         </div>
         {/* The search: its own line, full width */}
         {search(true)}
