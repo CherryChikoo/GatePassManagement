@@ -21,9 +21,9 @@ function pageArea() {
  * (no scrolling by hand to see them).
  */
 export function liftToTop(el: HTMLElement) {
-  if (typeof window === "undefined" || window.innerWidth >= 1024 || !window.matchMedia("(pointer: coarse)").matches) return;
+  if (typeof window === "undefined" || !window.matchMedia("(pointer: coarse)").matches) return;
   setTimeout(() => {
-    if (document.activeElement !== el) return;
+    if (document.activeElement !== el || el.closest("[role=dialog], [role=alertdialog]")) return;
     const area = pageArea();
     if (area && area.contains(el)) {
       // Stop just under the floating top bar (it covers the top of the page area)
@@ -31,7 +31,9 @@ export function liftToTop(el: HTMLElement) {
       const top = el.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - bar - 12;
       area.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     } else {
-      el.scrollIntoView({ block: "start", behavior: "smooth" });
+      // Pages that scroll the window (students): under their fixed top bar too
+      const top = window.scrollY + el.getBoundingClientRect().top - 88;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     }
   }, 300);
 }
