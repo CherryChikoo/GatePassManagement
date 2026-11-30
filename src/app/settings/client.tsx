@@ -172,9 +172,20 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
 
   async function handleUpdate(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setLoading(true);
     setError(null);
     setSuccess(null);
+    // Nothing typed differently: say so instead of saving the same details again
+    const changed =
+      !!password ||
+      name.trim() !== (user.name || "").trim() ||
+      phone.trim() !== (user.phone || "").trim() ||
+      (user.role === "ADMIN" && adminDesignation.trim() !== (user.designation || "").trim()) ||
+      (selfManaged && (email.trim() !== (user.email || "").trim() || employeeId.trim() !== (user.employeeId || "").trim()));
+    if (!changed) {
+      setError(t("Nothing has changed."));
+      return;
+    }
+    setLoading(true);
 
     const formData = new FormData();
     formData.append("name", name);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Modal, Select } from "@/components/ui/primitives";
 import { Input } from "@/components/ui/input";
@@ -116,6 +116,18 @@ function EditForm({
   const [studentType, setStudentType] = useState<string>(user.student?.studentType || "DAY_SCHOLAR");
   const [error, setError] = useState<string | null>(null);
   const [mentorIds, setMentorIds] = useState<string[]>(() => mentorIdsOf(user.student));
+  // What the form held when it opened (or was last saved): Save with nothing different says so
+  const formRef = useRef<HTMLFormElement>(null);
+  const savedSnap = useRef<string | null>(null);
+  const snapshot = (form: HTMLFormElement, mentors: string[]) =>
+    JSON.stringify([
+      [...new FormData(form).entries()].filter(([k]) => k !== "newPassword").map(([k, v]) => [k, typeof v === "string" ? v.trim() : ""]),
+      [...mentors].sort(),
+    ]);
+  useEffect(() => {
+    if (formRef.current && savedSnap.current === null) savedSnap.current = snapshot(formRef.current, mentorIdsOf(user.student));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   let part = 0;
   const next = () => ++part;
 
@@ -125,6 +137,11 @@ function EditForm({
     const formData = new FormData(form);
     const get = (k: string) => (formData.get(k) as string | null) ?? "";
     const newPassword = get("newPassword");
+    const snapNow = snapshot(form, mentorIds);
+    if (!newPassword && savedSnap.current !== null && snapNow === savedSnap.current) {
+      setError("Nothing has changed.");
+      return;
+    }
     if (newPassword && newPassword.length < 8) {
       setError("The new password must be at least 8 characters");
       return;
@@ -183,6 +200,8 @@ function EditForm({
           return;
         }
       }
+      // Saved: this is now the "unchanged" state
+      savedSnap.current = snapNow;
       // Saved: the window stays open where it was; a new password is not left in the box
       const pwBox = form.elements.namedItem("newPassword");
       if (pwBox instanceof HTMLInputElement) pwBox.value = "";
@@ -206,7 +225,7 @@ function EditForm({
   );
 
   return (
-    <form onSubmit={save} className="space-y-4">
+    <form ref={formRef} onSubmit={save} className="space-y-4">
       {error && (
         <div role="alert" className="flex items-start gap-2.5 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-500">
           <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
