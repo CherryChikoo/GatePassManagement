@@ -12,6 +12,7 @@ import { Camera, Check, ChevronLeft, ChevronRight, Loader2, Lock, Pause, Play, P
 import { useT } from "@/components/providers/language-provider";
 import { Modal } from "@/components/ui/primitives";
 import { useCamera } from "@/components/ui/camera-capture";
+import { useSecurityLook } from "@/lib/ui/security-look";
 import { ZoomablePhoto } from "@/components/ui/zoomable-photo";
 import { compressPhoto } from "@/lib/images/compress-photo";
 import { StoredPhoto } from "./register-form";
@@ -487,6 +488,7 @@ function DutyPanel({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const camera = useCamera();
+  const security = useSecurityLook();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const base = duty.endedAt ? "ended" : duty.paused ? "paused" : duty.startedAt ? "on" : "waiting";
@@ -576,6 +578,20 @@ function DutyPanel({
     ended: { cls: "bg-zinc-950 text-zinc-200 ring-zinc-700", dot: "bg-zinc-400", label: t("Ended") },
     waiting: { cls: "bg-zinc-950 text-zinc-300 ring-zinc-700", dot: "bg-zinc-400", label: t("Not started") },
   }[shown];
+  // Security: solid, dark, clearly coloured buttons. Admin: the portal's usual coral + plain buttons
+  const look = security
+    ? {
+        start: "border-transparent bg-orange-600 font-bold text-white hover:bg-orange-700",
+        pause: "border-transparent bg-amber-600 font-bold text-white hover:bg-amber-700",
+        resume: "border-transparent bg-emerald-600 font-bold text-white hover:bg-emerald-700",
+        end: "border-transparent bg-[#c2381f] font-bold text-white hover:bg-[#a92f19]",
+      }
+    : {
+        start: "border-transparent bg-orange-600 text-white hover:bg-orange-700",
+        pause: "border-zinc-700 bg-white text-zinc-100 hover:bg-zinc-950",
+        resume: "border-zinc-700 bg-white text-zinc-100 hover:bg-zinc-950",
+        end: "border-transparent bg-orange-600 text-white hover:bg-orange-700",
+      };
   const thumb = "h-10 w-10 shrink-0 overflow-hidden rounded-lg object-cover [&>button]:block [&>button]:h-full [&>button]:w-full";
 
   return (
@@ -644,22 +660,22 @@ function DutyPanel({
       {(canStart || canMove) && (
         <div className="flex flex-wrap gap-2">
           {canStart && (
-            <button type="button" onClick={() => reset("start")} className={cn(btn, "border-transparent bg-orange-600 text-white hover:bg-orange-700")}>
+            <button type="button" onClick={() => reset("start")} className={cn(btn, look.start)}>
               <Camera className="h-5 w-5" aria-hidden="true" /> {t("Start")}
             </button>
           )}
           {canMove && shown === "on" && (
-            <button type="button" onClick={() => reset("pause")} className={cn(btn, "border-amber-600 bg-amber-50 font-bold text-amber-900 hover:bg-amber-100")}>
+            <button type="button" onClick={() => reset("pause")} className={cn(btn, look.pause)}>
               <Pause className="h-5 w-5" aria-hidden="true" /> {t("Pause")}
             </button>
           )}
           {canMove && shown === "paused" && (
-            <button type="button" disabled={saving} onClick={() => void send("resume")} className={cn(btn, "border-emerald-600 bg-emerald-50 font-bold text-emerald-900 hover:bg-emerald-100")}>
+            <button type="button" disabled={saving} onClick={() => void send("resume")} className={cn(btn, look.resume)}>
               {saving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Play className="h-5 w-5" aria-hidden="true" />} {t("Resume")}
             </button>
           )}
           {canMove && (
-            <button type="button" onClick={() => reset("end")} className={cn(btn, "border-orange-600 bg-orange-50 font-bold text-[#a3321d] hover:bg-orange-100")}>
+            <button type="button" onClick={() => reset("end")} className={cn(btn, look.end)}>
               <Camera className="h-5 w-5" aria-hidden="true" /> {t("End")}
             </button>
           )}
