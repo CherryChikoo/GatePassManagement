@@ -453,6 +453,15 @@ html.signed-out body {
 }
 
 /* Animations */
+@keyframes toastUp {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-22px) scale(0.96); }
+}
+@keyframes toastSink {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(22px) scale(0.96); }
+}
+
 @keyframes toastDown {
   from { opacity: 0; transform: translateY(-14px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }

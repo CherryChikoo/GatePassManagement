@@ -229,3 +229,33 @@ export function notifyOwnDetailsChanged(args: { person: { id: string; name: stri
     }
   });
 }
+
+/** A faculty member moved department: the HOD(s) of the department they left and of the one they joined are told */
+export function notifyDepartmentHods(args: { person: { id: string; name: string }; from: string; to: string }) {
+  later(async () => {
+    try {
+      const variants = [...getDepartmentVariants(args.from), ...getDepartmentVariants(args.to)];
+      if (!variants.length) return;
+      const hods = await prisma.profile.findMany({
+        where: { role: "FACULTY_ADMIN", active: true, id: { not: args.person.id }, faculty: { department: { in: variants } } },
+        select: { id: true, userId: true },
+        take: 20,
+      });
+      const key = `deptmove:${args.person.id}:${randomUUID()}`;
+      await send(
+        hods.map((h) => ({
+          profileId: h.id,
+          userId: h.userId,
+          kind: "system" as const,
+          level: "INFO" as const,
+          title: "Faculty department changed",
+          body: `${args.person.name} moved from ${args.from || "no department"} to ${args.to}`,
+          link: null,
+          dedupeKey: key,
+        }))
+      );
+    } catch (err: any) {
+      console.warn("[notify] department move notification failed:", err?.message);
+    }
+  });
+}

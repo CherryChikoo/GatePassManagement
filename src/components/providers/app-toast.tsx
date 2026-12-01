@@ -6,7 +6,8 @@ import { TOAST_EVENT, type ToastDetail } from "@/lib/toast";
 import { useT } from "@/components/providers/language-provider";
 import { cn } from "@/lib/utils";
 
-const LEAVE_MS = 220;
+/** How long a notice takes to slide away (✕, timer, swipe) */
+const LEAVE_MS = 320;
 /** A swipe this far (px) left or right sends the notice away */
 const SWIPE_AWAY = 70;
 
@@ -99,7 +100,7 @@ export function AppToast() {
       : leaving === "right"
         ? "translateX(120%)"
         : leaving === "up"
-          ? `translateY(${top ? "-16px" : "16px"}) scale(0.97)`
+          ? undefined
           : dx
             ? `translateX(${dx}px) rotate(${dx / 40}deg)`
             : undefined;
@@ -121,13 +122,20 @@ export function AppToast() {
         onPointerCancel={onPointerEnd}
         style={{
           transform,
-          opacity: leaving ? 0 : moving ? Math.max(0.25, 1 - Math.abs(dx) / 260) : undefined,
-          transition: moving ? "none" : `transform ${LEAVE_MS}ms cubic-bezier(0.22,1,0.36,1), opacity ${LEAVE_MS}ms ease-out`,
+          opacity: leaving === "left" || leaving === "right" ? 0 : moving ? Math.max(0.25, 1 - Math.abs(dx) / 260) : undefined,
+          transition: moving ? "none" : `transform ${LEAVE_MS}ms cubic-bezier(0.4,0,0.2,1), opacity ${LEAVE_MS}ms ease-out`,
           touchAction: "pan-y",
         }}
         className={cn(
           "pointer-events-auto flex w-full max-w-md cursor-grab select-none items-center gap-3.5 rounded-2xl border px-3.5 py-3 shadow-[0_14px_34px_-10px_rgba(16,24,40,0.28),0_3px_8px_rgba(16,24,40,0.08)] active:cursor-grabbing",
-          top ? "animate-[toastDown_260ms_cubic-bezier(0.22,1,0.36,1)]" : "animate-scale-in",
+          // In: slides down; away (✕ or its time is up): slides up and fades, smoothly
+          leaving === "up"
+            ? top
+              ? "animate-[toastUp_320ms_cubic-bezier(0.4,0,0.2,1)_forwards]"
+              : "animate-[toastSink_320ms_cubic-bezier(0.4,0,0.2,1)_forwards]"
+            : top
+              ? "animate-[toastDown_260ms_cubic-bezier(0.22,1,0.36,1)]"
+              : "animate-scale-in",
           look.card
         )}
       >

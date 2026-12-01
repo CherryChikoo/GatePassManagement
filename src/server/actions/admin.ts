@@ -39,7 +39,7 @@ import { DEAN_APPROVES_WHERE, deanCanApprove } from "@/server/approvable-scope";
 import { studyProblem } from "@/server/actions/promotion";
 import { fillMovementPeople } from "@/lib/people";
 import { PARENT_FIELDS, PARENT_SELECT, cleanParentDetails, parentDetailsProblem } from "@/lib/students/parents";
-import { notifyStudentEditedByHod, notifyStudentPasswordChanged, notifyRoleChanged } from "@/lib/notifications/account-events";
+import { notifyStudentEditedByHod, notifyStudentPasswordChanged, notifyRoleChanged, notifyDepartmentHods } from "@/lib/notifications/account-events";
 
 // In-memory caches to make frequent admin dashboard, gates, and user navigation blazing fast
 // No in-memory copies of lists here: the portal runs on several server
@@ -1124,6 +1124,10 @@ export async function updateUserDetails(profileId: string, rawData: Record<strin
 
   clearAdminCaches();
   clearRoleLine(profileId);
+  // Admin moved a faculty member to another department: both departments' HODs are told
+  if (profile.faculty && data.department !== undefined && (data.department || "") && (data.department || "") !== (profile.faculty.department || "")) {
+    notifyDepartmentHods({ person: { id: profile.id, name: data.name || profile.name }, from: profile.faculty.department || "", to: data.department || "" });
+  }
   revalidatePath("/admin/users");
   return { success: true };
 }
