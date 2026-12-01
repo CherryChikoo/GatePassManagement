@@ -2220,4 +2220,5 @@ export const te: Record<string, string> = {
   "Choose Morning, Afternoon or Custom": "ఉదయం, మధ్యాహ్నం లేదా కస్టమ్ ఎంచుకోండి",
   "Choose the start and end time": "ప్రారంభ మరియు ముగింపు సమయాలను ఎంచుకోండి",
   "The end time must be after the start time": "ముగింపు సమయం ప్రారంభ సమయం తర్వాత ఉండాలి",
+  "End of page {page} of {pages}": "{pages} పేజీల్లో {page}వ పేజీ ముగిసింది",
 };

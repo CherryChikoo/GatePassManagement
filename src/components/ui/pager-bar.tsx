@@ -166,6 +166,36 @@ export function PagerBar({ page, pageSize, total, onPageChange, hrefForPage, ite
     "mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] font-semibold lg:hidden text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_22px_-14px_rgba(210,52,32,0.75)] transition-[filter,transform] hover:brightness-105 active:scale-[0.99]",
     big ? "h-16 text-lg" : "h-12 text-sm"
   );
+  // Computers: a lighter "end of this page · next page" hint (the bar below has the page numbers)
+  const deskCls =
+    "mt-4 hidden w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-orange-300/70 bg-orange-50/60 py-3 text-sm font-semibold text-[#b4412c] transition-colors hover:bg-orange-50 lg:flex";
+  const deskLabel = (
+    <>
+      <span className="font-medium text-zinc-300">{t("End of page {page} of {pages}", { page: current, pages })}</span>
+      <span aria-hidden="true">·</span>
+      <span>{t("Next page")}</span>
+      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+    </>
+  );
+  const deskHint =
+    current < pages ? (
+      hrefForPage ? (
+        <Link href={hrefForPage(current + 1)} className={deskCls}>
+          {deskLabel}
+        </Link>
+      ) : onPageChange ? (
+        <button
+          type="button"
+          className={deskCls}
+          onClick={() => {
+            onPageChange(current + 1);
+            scrollPageToTop();
+          }}
+        >
+          {deskLabel}
+        </button>
+      ) : null
+    ) : null;
   const endButton =
     current < pages ? (
       hrefForPage ? (
@@ -191,6 +221,7 @@ export function PagerBar({ page, pageSize, total, onPageChange, hrefForPage, ite
   return (
     <>
       {endButton}
+      {deskHint}
       {slot ? createPortal(bar, slot) : null}
     </>
   );
