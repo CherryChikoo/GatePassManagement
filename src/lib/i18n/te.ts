@@ -2177,4 +2177,5 @@ export const te: Record<string, string> = {
   "Your password now": "మీ ప్రస్తుత పాస్‌వర్డ్",
   "Your department and designation": "మీ విభాగం మరియు హోదా",
   "Choose your department": "మీ విభాగాన్ని ఎంచుకోండి",
+  "Moved from {from} to {to}.": "{from} నుండి {to}కి మార్చబడింది.",
 };

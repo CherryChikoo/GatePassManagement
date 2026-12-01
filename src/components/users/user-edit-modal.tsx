@@ -121,6 +121,11 @@ function EditForm({
   const t = useT();
   // Role swap (Admin): choose, read what it affects, confirm
   const [newRole, setNewRole] = useState("");
+  // After a move: the new role (the Job part below follows it) and where they came from
+  const [movedFrom, setMovedFrom] = useState<string | null>(null);
+  const [movedTo, setMovedTo] = useState<string | null>(null);
+  const role = movedTo ?? user.role;
+  const jobRef = useRef<HTMLDivElement>(null);
   const [rolePreview, setRolePreview] = useState<RolePreview | null>(null);
   const [roleBusy, setRoleBusy] = useState(false);
   const [roleError, setRoleError] = useState<string | null>(null);
@@ -191,10 +196,10 @@ function EditForm({
           ...(isFacultyType ? { department } : {}),
           // Deans are saved as "Dean of <area>"
           designation:
-            user.role === "DEAN" ? `Dean of ${get("deanOf").trim().replace(/^dean\s+of\s+/i, "")}` : get("designation"),
+            role === "DEAN" ? `Dean of ${get("deanOf").trim().replace(/^dean\s+of\s+/i, "")}` : get("designation"),
           hostelBlock: get("hostelBlock"),
           gateId: get("gateId"),
-          ...(user.role === "DEAN" ? { approvesFacultyPasses: formData.get("approvesFacultyPasses") === "on" } : {}),
+          ...(role === "DEAN" ? { approvesFacultyPasses: formData.get("approvesFacultyPasses") === "on" } : {}),
           ...(user.role === "SECURITY" ? { isHeadSecurity: formData.get("isHeadSecurity") === "on" } : {}),
         });
       }
@@ -240,8 +245,18 @@ function EditForm({
       if (res.stranded > 0) notes.push(t("{n} pending passes have nobody to decide them yet.", { n: res.stranded }));
       if (res.approvedFacultyPasses) notes.push(t("No Dean approves faculty passes now: turn it on for another Dean."));
       if (res.noApprovingDean) notes.push(t("Their own pending passes wait: no Dean approves faculty passes."));
-      onSaved([t("Role changed. They are signed out and sign in again to use it."), ...notes].join(" "));
-      onCancel();
+      const from = ROLE_NAME[role] ?? role;
+      setMovedFrom(from);
+      setMovedTo(newRole);
+      setNewRole("");
+      setRolePreview(null);
+      onSaved([t("Moved from {from} to {to}.", { from, to: ROLE_NAME[newRole] ?? newRole }), ...notes].join(" "));
+      // The Job details usually need updating too (e.g. "Dean of …"): glide there and put the cursor in
+      setTimeout(() => {
+        jobRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        const box = jobRef.current?.querySelector<HTMLInputElement>("#edit-dean-of, input[name=designation]");
+        setTimeout(() => box?.focus({ preventScroll: true }), 400);
+      }, 150);
     } catch (err) {
       setRoleError(actionErrorMessage(err, t("Could not change the role. Please try again.")));
     } finally {
@@ -335,12 +350,21 @@ function EditForm({
       )}
 
       {isFacultyType && (
+        <div ref={jobRef} className="scroll-mt-24">
         <Part no={next()} title="Job" hint="Role in the college">
+          {movedTo && (
+            <div role="status" className="flex items-start gap-2.5 rounded-2xl border border-amber-400/60 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 sm:col-span-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <span>
+                {t("Moved from {from} to {to}. Update these details for the new role, then Save.", { from: movedFrom ?? "", to: ROLE_NAME[movedTo] ?? movedTo })}
+              </span>
+            </div>
+          )}
           <Input label="Employee ID" name="employeeId" defaultValue={user.faculty?.employeeId || ""} className="font-mono" />
           {departmentSelect}
-          {user.role === "DEAN" ? (
+          {role === "DEAN" ? (
             <>
-              <DeanOfField id="edit-dean-of" defaultValue={(user.faculty?.designation || "").replace(/^dean(\s+of)?\s*/i, "")} />
+              <DeanOfField id="edit-dean-of" defaultValue={movedTo ? "" : (user.faculty?.designation || "").replace(/^dean(\s+of)?\s*/i, "")} />
               <label className="flex items-start gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 px-4 py-3 cursor-pointer sm:col-span-2 hover:border-zinc-700 transition-colors">
                 <input type="checkbox" name="approvesFacultyPasses" defaultChecked={(user.faculty?.maxApprovals ?? 0) > 0} className="mt-0.5 h-4 w-4 accent-orange-500" />
                 <span>
@@ -351,20 +375,26 @@ function EditForm({
             </>
           ) : (
             <Input
-              label={user.role === "DIRECTOR" ? "Title *" : "Designation"}
+              label={role === "DIRECTOR" ? "Title *" : "Designation"}
               name="designation"
-              required={user.role === "DIRECTOR"}
+              required={role === "DIRECTOR"}
               maxLength={100}
-              placeholder={user.role === "DIRECTOR" ? "e.g. Managing Director" : "e.g. Assistant Professor"}
+              placeholder={role === "DIRECTOR" ? "e.g. Managing Director" : "e.g. Assistant Professor"}
               defaultValue={user.faculty?.designation || ""}
               wrapperClassName="sm:col-span-2"
             />
           )}
         </Part>
+        </div>
       )}
 
       {isFacultyType && canSetPassword && (
         <Part no={next()} title={t("Role")} hint={t("Move them between Faculty, HOD, Dean and Director")} oneColumn>
+          {movedTo && (
+            <p role="status" className="rounded-2xl border border-emerald-500/30 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+              {t("Now {to} (moved from {from}). Their screens and approvals are the {to}'s from their next sign-in.", { to: ROLE_NAME[movedTo] ?? movedTo, from: movedFrom ?? "" })}
+            </p>
+          )}
           {roleError && (
             <div role="alert" className="flex items-start gap-2.5 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-500">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -382,8 +412,8 @@ function EditForm({
                   setRoleError(null);
                 }}
               >
-                <option value="">{`${ROLE_NAME[user.role] ?? ""} (${t("current")})`}</option>
-                {FACULTY_ROLES.filter((r) => r !== user.role).map((r) => (
+                <option value="">{`${ROLE_NAME[role] ?? ""} (${t("current")})`}</option>
+                {FACULTY_ROLES.filter((r) => r !== role).map((r) => (
                   <option key={r} value={r}>
                     {ROLE_NAME[r]}
                   </option>
@@ -400,7 +430,8 @@ function EditForm({
             <div className="space-y-3 rounded-2xl border border-orange-500/30 bg-orange-500/[0.06] p-4 text-sm text-zinc-200">
               <p className="font-semibold">{t("Change {name} from {from} to {to}?", { name: rolePreview.name, from: rolePreview.from, to: rolePreview.to })}</p>
               <ul className="list-disc space-y-1 pl-5 text-zinc-300">
-                <li>{t("Department, title and mentor links stay as they are. They are signed out of every device and sign in again.")}</li>
+                <li>{t("They move from {from} to {to}: their screens, rights and approvals become the {to}'s.", { from: rolePreview.from, to: rolePreview.to })}</li>
+                <li>{t("Department, title and mentor links stay as they are; update the Job details after the move. They are signed out of every device and sign in again.")}</li>
                 {rolePreview.approvedFacultyPasses && <li>{t("They approve faculty passes now: that stops until you turn it on for another Dean.")}</li>}
                 {rolePreview.stranded > 0 && (
                   <li className="font-semibold text-red-600">
