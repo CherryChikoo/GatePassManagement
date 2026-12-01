@@ -6,7 +6,8 @@ import { Modal, Select } from "@/components/ui/primitives";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { actionErrorMessage } from "@/lib/deployment";
-import { DEPARTMENTS, departmentLabel } from "@/lib/constants";
+import { DEPARTMENTS, departmentLabel, getDepartmentCode } from "@/lib/constants";
+import { useAppStore } from "@/stores/app-store";
 import { updateStudentDetails, updateUserDetails, resetUserPassword, changeStaffRole } from "@/server/actions/admin";
 import { useT } from "@/components/providers/language-provider";
 import { Part, PasswordField, DeanOfField } from "./form-part";
@@ -56,6 +57,8 @@ type Props = {
   gates: any[];
   /** Show the "New password" box (the server checks the same rules) */
   canSetPassword: boolean;
+  /** Who is editing (default: Admin). Other viewers see only what the server lets them change; the rest shows read-only. */
+  viewer?: { role: string; profileId?: string; email?: string };
 };
 
 /**
@@ -63,7 +66,7 @@ type Props = {
  * The details are split into numbered parts — Personal, Login, College / Job,
  * Stay, Approvals — each with a short hint, so the fields never blur together.
  */
-export function UserEditModal({ user, onClose, onSaved, faculty, wardens, gates, canSetPassword }: Props) {
+export function UserEditModal({ user, onClose, onSaved, faculty, wardens, gates, canSetPassword, viewer }: Props) {
   const [busy, setBusy] = useState(false);
   return (
     <Modal
@@ -80,6 +83,7 @@ export function UserEditModal({ user, onClose, onSaved, faculty, wardens, gates,
           wardens={wardens}
           gates={gates}
           canSetPassword={canSetPassword}
+          viewer={viewer}
           busy={busy}
           setBusy={setBusy}
           onCancel={onClose}
@@ -96,6 +100,7 @@ function EditForm({
   wardens,
   gates,
   canSetPassword,
+  viewer,
   busy,
   setBusy,
   onCancel,
@@ -106,6 +111,7 @@ function EditForm({
   wardens: any[];
   gates: any[];
   canSetPassword: boolean;
+  viewer?: Props["viewer"];
   busy: boolean;
   setBusy: (v: boolean) => void;
   onCancel: () => void;
@@ -113,6 +119,25 @@ function EditForm({
 }) {
   const isStudent = user.role === "STUDENT";
   const isFacultyType = FACULTY_ROLES.includes(user.role);
+  // What this viewer may change (the same rules as updateStudentDetails on the server):
+  // Admin and Warden: the whole record (Warden's mentors stay as they are); an HOD of the student's department: the
+  // whole record except login email and department; everyone else (faculty, an HOD who only mentors): contact + cohort.
+  const viewerRole = viewer?.role ?? "ADMIN";
+  const storeUsers = useAppStore((s) => s.data.allUsers);
+  let hodDept: string | null = null;
+  if (viewerRole === "FACULTY_ADMIN") {
+    const me = (Array.isArray(storeUsers) ? storeUsers : []).find(
+      (u: any) => (viewer?.profileId && u.id === viewer.profileId) || (viewer?.email && u.email === viewer.email)
+    );
+    hodDept = me?.faculty?.department ?? null;
+  }
+  const studentDept = user.student?.department as string | null | undefined;
+  const hodOwn = !!hodDept && !!studentDept && getDepartmentCode(hodDept).toLowerCase() === getDepartmentCode(studentDept).toLowerCase();
+  const limited = isStudent && !(viewerRole === "ADMIN" || viewerRole === "WARDEN" || (viewerRole === "FACULTY_ADMIN" && hodOwn));
+  // Login email and department: Admin only (HODs and wardens see them read-only)
+  const emailLocked = isStudent && (limited || viewerRole === "FACULTY_ADMIN" || viewerRole === "WARDEN");
+  const deptLocked = emailLocked;
+  const mentorsLocked = limited || (isStudent && viewerRole === "WARDEN");
   const initialDept = departmentCode((isStudent ? user.student?.department : user.faculty?.department) || "");
   const [dept, setDept] = useState(initialDept.code);
   const customDept = initialDept.custom;
@@ -170,23 +195,38 @@ function EditForm({
           setError("Student record ID is missing");
           return;
         }
-        res = await updateStudentDetails(user.student.id, {
-          name: get("name"),
-          email: get("email"),
-          phone: get("phone"),
-          studentRoll: get("studentRoll"),
-          department,
-          course: get("course"),
-          year: get("year") ? Number(get("year")) : null,
-          section: get("section"),
-          studentType: get("studentType"),
-          hostelType: get("studentType") === "HOSTELLER" ? get("hostelType") || null : null,
-          mentorIds,
-          wardenId: get("wardenId") || null,
-          roomNumber: get("roomNumber") || null,
-          hostelBlock: get("hostelBlock") || null,
-          ...Object.fromEntries(PARENT_FIELDS.map((k) => [k, get(k)])),
-        });
+        const parents = Object.fromEntries(PARENT_FIELDS.map((k) => [k, get(k)]));
+        const year = get("year") ? Number(get("year")) : null;
+        res = await updateStudentDetails(
+          user.student.id,
+          limited
+            ? {
+                // Contact and cohort only (what the server lets this viewer change)
+                name: get("name"),
+                phone: get("phone"),
+                year,
+                section: get("section"),
+                ...(studentType === "HOSTELLER" ? { roomNumber: get("roomNumber") || null, hostelBlock: get("hostelBlock") || null } : {}),
+                ...parents,
+              }
+            : {
+                name: get("name"),
+                ...(emailLocked ? {} : { email: get("email") }),
+                phone: get("phone"),
+                studentRoll: get("studentRoll"),
+                ...(deptLocked ? {} : { department }),
+                course: get("course"),
+                year,
+                section: get("section"),
+                studentType: get("studentType"),
+                hostelType: get("studentType") === "HOSTELLER" ? get("hostelType") || null : null,
+                ...(mentorsLocked ? {} : { mentorIds }),
+                wardenId: get("wardenId") || null,
+                roomNumber: get("roomNumber") || null,
+                hostelBlock: get("hostelBlock") || null,
+                ...parents,
+              }
+        );
       } else {
         res = await updateUserDetails(user.id, {
           name: get("name"),
@@ -290,7 +330,11 @@ function EditForm({
       </Part>
 
       <Part no={next()} title="Login" hint="How they sign in">
-        <Input label="Email" name="email" type="email" defaultValue={user.email} required />
+        {emailLocked ? (
+          <Input label="Email" value={user.email} disabled readOnly />
+        ) : (
+          <Input label="Email" name="email" type="email" defaultValue={user.email} required />
+        )}
         {canSetPassword && (
           <PasswordField
             id="edit-new-password"
@@ -305,24 +349,36 @@ function EditForm({
       {isStudent && (
         <>
           <Part no={next()} title="College" hint="Class details">
-            <Input label="Roll number" name="studentRoll" defaultValue={user.student?.studentRoll || ""} required className="font-mono" />
-            {departmentSelect}
-            <StudyFields course={user.student?.course} year={user.student?.year} />
+            {limited ? (
+              <Input label="Roll number" value={user.student?.studentRoll || ""} disabled readOnly className="font-mono" />
+            ) : (
+              <Input label="Roll number" name="studentRoll" defaultValue={user.student?.studentRoll || ""} required className="font-mono" />
+            )}
+            {deptLocked ? <Input label="Department" value={studentDept ? getDepartmentCode(studentDept) : ""} disabled readOnly /> : departmentSelect}
+            <StudyFields course={user.student?.course} year={user.student?.year} courseLocked={limited} />
             <Input label="Section" name="section" defaultValue={user.student?.section ?? ""} />
           </Part>
 
           <Part no={next()} title="Stay" hint="Day scholar or hosteller">
-            <Select label="Student type" name="studentType" value={studentType} onChange={(e) => setStudentType(e.target.value)}>
-              <option value="DAY_SCHOLAR">Day Scholar</option>
-              <option value="HOSTELLER">Hosteller</option>
-            </Select>
+            {limited ? (
+              <Input label="Student type" value={studentType === "HOSTELLER" ? "Hosteller" : "Day Scholar"} disabled readOnly />
+            ) : (
+              <Select label="Student type" name="studentType" value={studentType} onChange={(e) => setStudentType(e.target.value)}>
+                <option value="DAY_SCHOLAR">Day Scholar</option>
+                <option value="HOSTELLER">Hosteller</option>
+              </Select>
+            )}
             {studentType === "HOSTELLER" && (
               <>
-                <Select label="Hostel" name="hostelType" defaultValue={user.student?.hostelType || ""}>
-                  <option value="">-- Not set --</option>
-                  <option value="BOYS">Boys Hostel</option>
-                  <option value="LADIES">Ladies Hostel</option>
-                </Select>
+                {limited ? (
+                  <Input label="Hostel" value={user.student?.hostelType === "BOYS" ? "Boys Hostel" : user.student?.hostelType === "LADIES" ? "Ladies Hostel" : "Not set"} disabled readOnly />
+                ) : (
+                  <Select label="Hostel" name="hostelType" defaultValue={user.student?.hostelType || ""}>
+                    <option value="">-- Not set --</option>
+                    <option value="BOYS">Boys Hostel</option>
+                    <option value="LADIES">Ladies Hostel</option>
+                  </Select>
+                )}
                 <Input label="Hostel block" name="hostelBlock" defaultValue={user.student?.hostelBlock || ""} placeholder="e.g. Block A" />
                 <Input label="Room number" name="roomNumber" defaultValue={user.student?.roomNumber || ""} placeholder="e.g. 204" />
               </>
@@ -334,17 +390,36 @@ function EditForm({
           </Part>
 
           <Part no={next()} title="Approvals" hint="Who approves their passes">
-            <MentorPicker faculty={faculty} value={mentorIds} onChange={setMentorIds} known={mentorNameMap(user.student)} />
-            {studentType === "HOSTELLER" && (
-              <Select label="Warden" name="wardenId" defaultValue={user.student?.wardenId || ""}>
-                <option value="">-- None --</option>
-                {wardens.map((w: any) => (
-                  <option key={w.id} value={w.id}>
-                    {w.profile?.name} (Block {w.hostelBlock || "N/A"})
-                  </option>
-                ))}
-              </Select>
+            {mentorsLocked ? (
+              <div className="sm:col-span-2">
+                <Input
+                  label="Mentors"
+                  value={mentorIds.map((id) => faculty.find((f: any) => f.id === id)?.profile?.name || mentorNameMap(user.student)[id] || "").filter(Boolean).join(", ") || "None"}
+                  disabled
+                  readOnly
+                />
+              </div>
+            ) : (
+              <MentorPicker faculty={faculty} value={mentorIds} onChange={setMentorIds} known={mentorNameMap(user.student)} />
             )}
+            {studentType === "HOSTELLER" &&
+              (limited ? (
+                <Input
+                  label="Warden"
+                  value={wardens.find((w: any) => w.id === user.student?.wardenId)?.profile?.name || user.student?.warden?.profile?.name || "None"}
+                  disabled
+                  readOnly
+                />
+              ) : (
+                <Select label="Warden" name="wardenId" defaultValue={user.student?.wardenId || ""}>
+                  <option value="">-- None --</option>
+                  {wardens.map((w: any) => (
+                    <option key={w.id} value={w.id}>
+                      {w.profile?.name} (Block {w.hostelBlock || "N/A"})
+                    </option>
+                  ))}
+                </Select>
+              ))}
           </Part>
         </>
       )}

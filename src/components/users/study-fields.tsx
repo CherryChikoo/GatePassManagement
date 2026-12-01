@@ -17,9 +17,12 @@ let cached: { code: string; name: string; years: number }[] | null = null;
 export function StudyFields({
   course: initialCourse,
   year: initialYear,
+  courseLocked = false,
 }: {
   course?: string | null;
   year?: number | null;
+  /** Course shows read-only (not sent with the form); only the year can change */
+  courseLocked?: boolean;
 }) {
   const [courses, setCourses] = useState(cached ?? []);
   const [course, setCourse] = useState(initialCourse ?? "");
@@ -39,6 +42,18 @@ export function StudyFields({
 
   return (
     <>
+      {courseLocked ? (
+        <label className="block space-y-1.5">
+          <span className="text-sm font-medium text-zinc-300">Course</span>
+          <input
+            type="text"
+            value={courses.find((c) => c.code === course)?.name ?? course}
+            disabled
+            readOnly
+            className={`${box} disabled:cursor-not-allowed disabled:opacity-70`}
+          />
+        </label>
+      ) : (
       <label className="block space-y-1.5">
         <span className="text-sm font-medium text-zinc-300">Course</span>
         <ThemedSelect
@@ -60,6 +75,7 @@ export function StudyFields({
           {course && !courses.some((c) => c.code === course) && <option value={course}>{course}</option>}
         </ThemedSelect>
       </label>
+      )}
       <label className="block space-y-1.5">
         <span className="text-sm font-medium text-zinc-300">Year</span>
         <ThemedSelect

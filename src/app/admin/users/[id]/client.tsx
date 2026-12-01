@@ -1150,6 +1150,7 @@ export function UserDetailClient({
         wardens={wardens}
         gates={gates}
         canSetPassword={canSetPassword}
+        viewer={{ role: currentUser.role, profileId: (currentUser as { profileId?: string }).profileId, email: currentUser.email }}
       />
 
       {/* A pass from "Past Permissions Taken": every detail */}

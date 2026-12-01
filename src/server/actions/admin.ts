@@ -870,8 +870,8 @@ export async function updateStudentDetails(studentId: string, data: Record<strin
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const input = parsed.data as Record<string, any>;
 
-  // HOD limits: the login email and a move to another department are Admin only
-  if (isHod && canEditRecord) {
+  // HOD and Warden limits: the login email and a move to another department are Admin only
+  if ((isHod || user.role === "WARDEN") && canEditRecord) {
     if (input.email !== undefined && input.email.toLowerCase() !== student.profile.email.toLowerCase()) {
       return { error: "Only an administrator can change a student's login email." };
     }
