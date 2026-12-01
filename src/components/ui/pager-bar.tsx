@@ -162,7 +162,8 @@ export function PagerBar({ page, pageSize, total, onPageChange, hrefForPage, ite
     </>
   );
   const nextCls = cn(
-    "mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_22px_-14px_rgba(210,52,32,0.75)] transition-[filter,transform] hover:brightness-105 active:scale-[0.99]",
+    // Phones and tablets only: on a computer the page bar below already shows the pages and Next
+    "mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] font-semibold lg:hidden text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_22px_-14px_rgba(210,52,32,0.75)] transition-[filter,transform] hover:brightness-105 active:scale-[0.99]",
     big ? "h-16 text-lg" : "h-12 text-sm"
   );
   const endButton =
