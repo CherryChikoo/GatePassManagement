@@ -280,7 +280,19 @@ export function ApplyForm({ onSubmitted, halfDay }: { onSubmitted: () => void; h
         )}
 
         {/* Date (and for a Permission its time and back-by) on one line: no empty gaps */}
-        <div className={cn("grid grid-cols-1 gap-4", isHalfDay ? "" : isPermission && type !== "EXIT" ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-4",
+            isHalfDay
+              ? ""
+              : isPermission
+                ? // The time picker (hour · minute · AM/PM) gets the widest column so nothing is cut short
+                  type === "EXIT"
+                  ? "sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]"
+                  : "sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]"
+                : "sm:grid-cols-3"
+          )}
+        >
           <div className="min-w-0">
             <label htmlFor="startDate" className={LABEL}>
               {t("Start Date")} *
