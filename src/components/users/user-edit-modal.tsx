@@ -416,14 +416,15 @@ function EditForm({
             <div className="min-w-0 flex-1">
               <Select
                 label={t("New role")}
-                value={newRole}
+                // The current role is a real choice (dark text), picking it again means "no change"
+                value={newRole || role}
                 onChange={(e) => {
-                  setNewRole(e.target.value);
+                  setNewRole(e.target.value === role ? "" : e.target.value);
                   setRolePreview(null);
                   setRoleError(null);
                 }}
               >
-                <option value="">{`${ROLE_NAME[role] ?? ""} (${t("current")})`}</option>
+                <option value={role}>{`${ROLE_NAME[role] ?? ""} (${t("current")})`}</option>
                 {FACULTY_ROLES.filter((r) => r !== role).map((r) => (
                   <option key={r} value={r}>
                     {ROLE_NAME[r]}
@@ -432,7 +433,7 @@ function EditForm({
               </Select>
             </div>
             {!rolePreview && (
-              <Button type="button" variant="outline" className="h-12 sm:w-auto" disabled={!newRole || roleBusy} loading={roleBusy} onClick={() => void roleStep(false)}>
+              <Button type="button" variant="outline" className="h-12 font-semibold sm:w-auto disabled:opacity-70" disabled={!newRole || roleBusy} loading={roleBusy} onClick={() => void roleStep(false)}>
                 {t("Change role")}
               </Button>
             )}
