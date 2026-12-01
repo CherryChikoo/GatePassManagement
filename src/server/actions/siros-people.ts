@@ -36,19 +36,21 @@ export type SirosPerson = {
   name: string;
   gender: string | null;
   phone: string | null;
-  /** The numbered list: Siros Venture (also every contractor) or College */
+  /** The one shared coolie list (also every contractor) */
   list: CoolieList;
 };
 
-type PersonData = { no?: number; kind?: string; name?: string; gender?: string | null; phone?: string | null; photoUrl?: string; list?: string };
+type PersonData = { no?: number; kind?: string; name?: string; gender?: string | null; phone?: string | null; photoUrl?: string; list?: string; mergedInto?: number };
 
-/** Each list numbers on its own; the number is also in the record's unique token */
-const tokenPrefix = (list: CoolieList) => (list === "COLLEGE" ? "college-person-" : "siros-person-");
+/** One shared list for both coolie books; the number is also in the record's unique token */
+const TOKEN_PREFIX = "siros-person-";
 
 function toPerson(r: { id: string; data: unknown }): SirosPerson | null {
   const d = (r.data ?? {}) as PersonData;
   if (typeof d.no !== "number" || !d.name || (d.kind !== "COOLIE" && d.kind !== "CONTRACTOR")) return null;
-  return { id: r.id, no: d.no, kind: d.kind, name: d.name, gender: d.gender ?? null, phone: d.phone ?? null, list: d.list === "COLLEGE" ? "COLLEGE" : "SIROS" };
+  // Old separate College-list rows not yet moved (or merged into someone) are not part of the shared list
+  if (d.list === "COLLEGE" || d.mergedInto !== undefined) return null;
+  return { id: r.id, no: d.no, kind: d.kind, name: d.name, gender: d.gender ?? null, phone: d.phone ?? null, list: "SIROS" };
 }
 
 /** Everyone registered (coolies and contractors), by number. */
@@ -75,8 +77,7 @@ export async function addSirosPerson(input: { kind: string; name: string; gender
   const user = await requireRole("SECURITY", "ADMIN");
   const kind = input?.kind === "CONTRACTOR" ? "CONTRACTOR" : input?.kind === "COOLIE" ? "COOLIE" : null;
   if (!kind) return { error: "Choose coolie or contractor" };
-  // Contractors are one list (Siros); each coolie book has its own coolie list
-  const list: CoolieList = kind === "COOLIE" && input?.list === "COLLEGE" ? "COLLEGE" : "SIROS";
+  const list: CoolieList = "SIROS";
   const name = typeof input?.name === "string" ? input.name.trim().replace(/\s+/g, " ").slice(0, 100) : "";
   if (name.length < 2) return { error: "Enter the name" };
   const photoUrl = typeof input?.photoUrl === "string" ? input.photoUrl.trim() : "";
@@ -96,12 +97,13 @@ export async function addSirosPerson(input: { kind: string; name: string; gender
 
   // The newest person has the highest number (numbers only ever go up)
   for (let attempt = 0; attempt < 5; attempt++) {
-    const last = await prisma.registerEntry.findFirst({
-      where: { register: PEOPLE_KEY, kind: "ORIGINAL", clientToken: { startsWith: tokenPrefix(list) } },
-      orderBy: { createdAt: "desc" },
+    // Highest number in the shared list (moved people keep their old creation time, so not "newest row")
+    const all = await prisma.registerEntry.findMany({
+      where: { register: PEOPLE_KEY, kind: "ORIGINAL", clientToken: { startsWith: TOKEN_PREFIX } },
       select: { data: true },
     });
-    const no = (Number((last?.data as PersonData | null)?.no) || 0) + 1 + attempt;
+    const top = all.reduce((m, x) => Math.max(m, Number((x.data as PersonData | null)?.no) || 0), 0);
+    const no = top + 1 + attempt;
     try {
       const row = await prisma.registerEntry.create({
         data: {
@@ -111,7 +113,7 @@ export async function addSirosPerson(input: { kind: string; name: string; gender
           data: { no, kind, name, gender, phone, photoUrl, list },
           searchText: `${no} ${name}`.toLowerCase(),
           // The number is unique: a second person can never get it
-          clientToken: `${tokenPrefix(list)}${no}`,
+          clientToken: `${TOKEN_PREFIX}${no}`,
           recordedById: user.profileId,
           recordedByName: user.name,
           recordedByRole: user.role,
@@ -134,9 +136,8 @@ export async function updateSirosPerson(input: { no: number; list?: string; name
   const user = await requireRole("SECURITY", "ADMIN");
   const n = Math.floor(Number(input?.no));
   if (!Number.isFinite(n) || n < 1) return { error: "Not found" };
-  const list: CoolieList = input?.list === "COLLEGE" ? "COLLEGE" : "SIROS";
   const row = await prisma.registerEntry.findUnique({
-    where: { clientToken: `${tokenPrefix(list)}${n}` },
+    where: { clientToken: `${TOKEN_PREFIX}${n}` },
     select: { id: true, register: true, data: true },
   });
   if (!row || row.register !== PEOPLE_KEY) return { error: "Not found" };
@@ -197,12 +198,12 @@ export async function updateSirosPerson(input: { no: number; list?: string; name
 }
 
 /** One coolie / contractor by number: photo, details, who registered them and when, and whether inside now. */
-export async function getSirosPersonDetails(no: number, list?: string) {
+export async function getSirosPersonDetails(no: number, _list?: string) {
   await requireRole("SECURITY", "ADMIN", "SECURITY_SUPERVISOR", "ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR");
   const n = Math.floor(Number(no));
   if (!Number.isFinite(n) || n < 1) return { error: "Not found" };
   const row = await prisma.registerEntry.findUnique({
-    where: { clientToken: `${tokenPrefix(list === "COLLEGE" ? "COLLEGE" : "SIROS")}${n}` },
+    where: { clientToken: `${TOKEN_PREFIX}${n}` },
     select: { register: true, data: true, createdAt: true, recordedByName: true },
   });
   if (!row || row.register !== PEOPLE_KEY) return { error: "Not found" };
@@ -217,7 +218,7 @@ export async function getSirosPersonDetails(no: number, list?: string) {
       no: n,
       kind,
       name,
-      list: d.list === "COLLEGE" ? "COLLEGE" : "SIROS",
+      list: "SIROS",
       gender: d.gender ?? null,
       phone: d.phone ?? null,
       photo,

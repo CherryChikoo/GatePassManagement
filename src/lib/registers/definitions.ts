@@ -405,7 +405,7 @@ const SIROS_LABOUR_INPUTS: Pick<EntryRegister, "required" | "movement" | "listFi
         { key: "inTime", label: "In-Time", type: "time" },
         { key: "outTime", label: "Out-Time", type: "time", completion: true },
         { key: "assignedBy", label: "Work Assigned By", type: "select", options: ["Supervisor", "Engineer"] },
-        // Which numbered list the coolie is from (SIROS or COLLEGE); older rows have none = the book's own list
+        // Legacy: the shared coolie list is always SIROS (older COLLEGE rows are moved by the merge script)
         { key: "list", label: "List", type: "select", options: ["SIROS", "COLLEGE"] },
         // A coolie marked Out on his own (mid-day): the remark and who marked it
         { key: "outRemark", label: "Out Remark", type: "text" },
@@ -427,11 +427,15 @@ export function isCoolieBook(key: string): boolean {
 /** The coolie books still in use (who is inside is checked across both) */
 export const COOLIE_BOOKS: readonly string[] = ["SIROS_DAILY_LABOUR", "COLLEGE_COOLIE"];
 
-/** A coolie's numbered list: each coolie book has its own (rows without a list belong to their book's own) */
+/**
+ * One shared coolie list (numbers) for both coolie books. Internally still named "SIROS"
+ * (tokens "siros-person-N", inside keys "S:N"); people just see the "Coolie list".
+ * "COLLEGE" only exists as a legacy value on old rows; scripts/_merge-coolies.local.ts moves those
+ * people into the shared list, so every book / row resolves to the shared list.
+ */
 export type CoolieList = "SIROS" | "COLLEGE";
-export const coolieListOfBook = (key: string): CoolieList => (key === "COLLEGE_COOLIE" ? "COLLEGE" : "SIROS");
-export const coolieListOfRow = (key: string, row: Record<string, unknown> | null | undefined): CoolieList =>
-  row?.list === "COLLEGE" ? "COLLEGE" : row?.list === "SIROS" ? "SIROS" : coolieListOfBook(key);
+export const coolieListOfBook = (_key: string): CoolieList => "SIROS";
+export const coolieListOfRow = (_key: string, _row: Record<string, unknown> | null | undefined): CoolieList => "SIROS";
 
 export const REGISTERS: RegisterDef[] = [
   {

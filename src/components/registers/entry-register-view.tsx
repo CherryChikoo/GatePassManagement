@@ -2188,7 +2188,7 @@ function ValuesGrid({
                     no: isEmpty(row.no) ? null : String(row.no),
                     name: !isEmpty(row.name) ? String(row.name) : `${t(g.itemLabel)} ${i + 1}`,
                     gender: isEmpty(row.gender) ? null : String(row.gender),
-                    sub: coolieListOfRow(def.key, row) !== bookList ? `${t(coolieListOfRow(def.key, row) === "COLLEGE" ? "College list" : "Siros list")} · #${String(row.no)}` : null,
+                    sub: null,
                     inTime: isEmpty(row.inTime) ? null : String(row.inTime),
                     outTime: out ? String(row.outTime) : null,
                     final,
@@ -2262,11 +2262,6 @@ function ValuesGrid({
                         <span className="min-w-0 flex-1">
                           <span className="block break-words text-lg font-bold leading-snug text-zinc-100">{!isEmpty(row.name) ? String(row.name) : !isEmpty(row.description) ? String(row.description) : `${t(g.itemLabel)} ${i + 1}`}</span>
                           {meta.length > 0 && <span className="block text-base text-zinc-400">{meta.join(" · ")}</span>}
-                          {isCoolieBook(def.key) && coolieListOfRow(def.key, row) !== bookList && (
-                            <span className="mt-0.5 inline-block rounded-full bg-sky-500/15 px-2.5 py-0.5 text-sm font-semibold text-sky-700">
-                              {t(coolieListOfRow(def.key, row) === "COLLEGE" ? "College list" : "Siros list")} · #{String(row.no)}
-                            </span>
-                          )}
                         </span>
                       </div>
                       {photoField && photoList(row[photoField.key]).length > 0 && (

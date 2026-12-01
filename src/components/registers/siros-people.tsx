@@ -42,9 +42,6 @@ export function useSirosPeople(enabled: boolean): SirosPeopleData | null {
   return data?.people ? { people: data.people, inside: inside.data?.inside ?? { coolies: [], contractors: [] } } : null;
 }
 
-/** Which list a coolie is from, in words: "Siros #12" / "College #12" */
-export const listTag = (list: CoolieList, no: number | string) => `${list === "COLLEGE" ? "College" : "Siros"} #${no}`;
-
 /** "12 · Ramu" style label (the number is what the person tells the guard) */
 const tag = (p: { no: number | string; name: string }) => `${p.no} · ${p.name}`;
 
@@ -94,8 +91,6 @@ export function CooliePicker({
   const matches = (p: SirosPerson) => String(p.no).startsWith(q) || p.name.toLowerCase().includes(q);
   // Nothing typed: every coolie of this list by number; typing narrows the list
   const shown = q ? coolies.filter(matches).slice(0, 30) : [...coolies].sort((a, b) => Number(a.no) - Number(b.no));
-  // Typing: also the other list's matches, clearly tagged ("Siros #12"), below
-  const others = q ? allCoolies.filter((p) => p.list !== list && matches(p)).slice(0, 15) : [];
   const exact = q !== "" && coolies.some((p) => p.name.trim().toLowerCase() === q || String(p.no) === q);
   const canAddNew = q !== "" && !/^\d+$/.test(q) && !exact;
   const [viewNo, setViewNo] = useState<{ no: number; list: CoolieList } | null>(null);
@@ -116,11 +111,6 @@ export function CooliePicker({
           <NoBadge no={p.no} />
           <span className="min-w-0 flex-1">
             <span className="block break-words text-lg font-semibold text-zinc-100">{p.name}</span>
-            {p.list !== list && (
-              <span className="mt-1 mr-1.5 inline-block rounded-full bg-sky-500/15 px-2.5 py-0.5 text-sm font-semibold text-sky-700">
-                {t(p.list === "COLLEGE" ? "College list" : "Siros list")} · {listTag(p.list, p.no)}
-              </span>
-            )}
             {away && (
               <span className="mt-1 inline-block rounded-full bg-amber-500/15 px-2.5 py-0.5 text-sm font-semibold text-amber-700">
                 {t("Inside — mark Out first")}
@@ -188,7 +178,6 @@ export function CooliePicker({
                 >
                   <NoBadge no={r.no || "—"} />
                   <span className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-100">{r.name}</span>
-                  {rowList(r) !== list && <span className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-sm font-semibold text-sky-700">{listTag(rowList(r), r.no)}</span>}
                 </button>
                 <button
                   type="button"
@@ -234,7 +223,6 @@ export function CooliePicker({
                     <NoBadge no={r.no || "—"} />
                     <span className="min-w-0 flex-1 truncate text-lg font-semibold text-zinc-100">
                       {r.name}
-                      {rowList(r) !== list && <span className="ml-2 rounded-full bg-sky-500/15 px-2 py-0.5 text-sm font-semibold text-sky-700">{listTag(rowList(r), r.no)}</span>}
                     </span>
                     <button
                       type="button"
@@ -265,7 +253,7 @@ export function CooliePicker({
                   if (e.key !== "Enter") return;
                   e.preventDefault();
                   // Enter: the only match is added
-                  const free = [...shown, ...others].filter((p) => !isAdded(p) && !isInside(p));
+                  const free = shown.filter((p) => !isAdded(p) && !isInside(p));
                   if (free.length === 1) add(free[0]);
                 }}
                 className="h-14 w-full rounded-2xl border-[1.5px] border-zinc-600 bg-zinc-950 pl-12 pr-4 text-lg text-zinc-100 outline-none focus:border-orange-500 focus:bg-zinc-900 focus:ring-4 focus:ring-orange-500/15"
@@ -280,15 +268,11 @@ export function CooliePicker({
                 <li className="flex items-center justify-center gap-2 px-4 py-5 text-base text-zinc-500">
                   <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> {t("Loading…")}
                 </li>
-              ) : shown.length === 0 && others.length === 0 && q !== "" ? (
+              ) : shown.length === 0 && q !== "" ? (
                 <li className="px-4 py-4 text-center text-base font-semibold text-zinc-400">{t("No coolie with this name or number.")}</li>
               ) : (
                 <>
                   {shown.map(renderRow)}
-                  {others.length > 0 && (
-                    <li className="bg-sky-50 px-4 py-2 text-base font-bold text-sky-800">{t("From the other list")}</li>
-                  )}
-                  {others.map(renderRow)}
                 </>
               )}
               {/* Not registered yet: register this name now (photo, gender) */}
@@ -814,7 +798,6 @@ export function SirosPersonDialog({
           </div>
           <dl className="divide-y divide-zinc-800 overflow-hidden rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900">
             {row(t("Type"), base.kind === "CONTRACTOR" ? t("Contractor") : t("Coolie"))}
-            {base.kind === "COOLIE" && row(t("List"), t(list === "COLLEGE" ? "College list" : "Siros list"))}
             {base.gender && row(t("Gender"), t(base.gender))}
             {base.phone && row(t("Phone Number"), base.phone)}
             {row(t("Registered on"), full ? formatDate(full.registeredAt) : waiting)}
