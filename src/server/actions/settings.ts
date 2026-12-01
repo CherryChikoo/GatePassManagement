@@ -9,7 +9,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { z } from "zod";
 import { clearRoleLine, deanTitle } from "@/lib/auth/titles";
 import { checkRateLimit, resetRateLimit } from "@/lib/auth/rate-limiter";
-import { notifyStudentPasswordChanged } from "@/lib/notifications/account-events";
+import { notifyStudentPasswordChanged, notifyOwnDepartmentChanged } from "@/lib/notifications/account-events";
 
 function getAdminSupabase() {
   return createClient(
@@ -42,12 +42,14 @@ const settingsSchema = z.object({
   email: z.string().trim().email("Enter a valid email").max(200).optional().or(z.literal("")),
   employeeId: z.string().trim().max(50).optional().or(z.literal("")),
   title: z.string().trim().max(100).optional().or(z.literal("")),
-  // Admins only: their own designation (shown under "Gate Pass")
+  // Admins and faculty-type logins: their own designation / title
   designation: z.string().trim().max(100).optional().or(z.literal("")),
+  // Faculty-type logins: their own department
+  department: z.string().trim().max(100).optional().or(z.literal("")),
 });
 
 /** Roles that manage their own profile details (department stays admin-managed). */
-const SELF_MANAGED = ["DIRECTOR", "DEAN", "FACULTY_ADMIN"] as const;
+const SELF_MANAGED = ["DIRECTOR", "DEAN", "FACULTY_ADMIN", "FACULTY"] as const;
 
 /**
  * Users update their own name, phone and (optionally) password.
@@ -67,7 +69,8 @@ export async function updateProfileSettings(formData: FormData) {
     password: (formData.get("password") as string) ?? "",
     email: selfManaged ? ((formData.get("email") as string) ?? "") : "",
     employeeId: selfManaged ? ((formData.get("employeeId") as string) ?? "") : "",
-    designation: user.role === "ADMIN" ? ((formData.get("designation") as string) ?? "") : "",
+    designation: user.role === "ADMIN" || selfManaged ? ((formData.get("designation") as string) ?? "") : "",
+    department: selfManaged ? ((formData.get("department") as string) ?? "") : "",
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
@@ -78,10 +81,21 @@ export async function updateProfileSettings(formData: FormData) {
     ? parsed.data.email.toLowerCase()
     : null;
 
-  // Faculty-record details for Directors, Deans and HODs (not the designation: admin only)
-  let facultyUpdate: { employeeId: string | null } | null = null;
+  // Faculty-record details (employee ID, designation, department) for faculty, HODs, Deans and the Director
+  let facultyUpdate: { employeeId: string | null; designation?: string | null; department?: string } | null = null;
+  let deptChange: { from: string; to: string } | null = null;
   if (selfManaged) {
+    const current = await prisma.faculty.findUnique({ where: { profileId: user.id }, select: { department: true, designation: true } });
     facultyUpdate = { employeeId: parsed.data.employeeId?.trim() || null };
+    if (formData.has("designation")) facultyUpdate.designation = parsed.data.designation?.trim() || null;
+    const dept = parsed.data.department?.trim() || "";
+    if (formData.has("department")) {
+      if (!dept) return { error: "Choose your department" };
+      if (current && dept !== (current.department ?? "")) {
+        facultyUpdate.department = dept;
+        deptChange = { from: current.department ?? "", to: dept };
+      }
+    }
   }
 
   // Security accounts change only their name and phone; login details are managed by the admin
@@ -148,6 +162,10 @@ export async function updateProfileSettings(formData: FormData) {
         if (facultyUpdate) {
           await tx.faculty.update({ where: { profileId: user.id }, data: facultyUpdate });
         }
+        // The title under "Gate Pass" follows the designation
+        if (facultyUpdate?.designation !== undefined) {
+          await tx.profile.update({ where: { id: user.id }, data: { designation: facultyUpdate.designation } });
+        }
       });
     } catch (err) {
       // Put the login back so the two never disagree
@@ -168,6 +186,13 @@ export async function updateProfileSettings(formData: FormData) {
 
     // A student is told only that it changed; their mentors and HOD hear whose
     if (password && user.role === "STUDENT") notifyStudentPasswordChanged({ profileId: user.id, by: null });
+
+    // Work details changed: role line and profile caches refresh; a department change is told to the Admins
+    if (facultyUpdate) {
+      clearRoleLine(user.id);
+      invalidateProfileCache(user.userId);
+    }
+    if (deptChange) notifyOwnDepartmentChanged({ person: { id: user.id, name, role: user.role }, ...deptChange });
 
     if (password) {
       // This device gets a fresh login at once (its old one still said "starting password")

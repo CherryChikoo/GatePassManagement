@@ -25,9 +25,12 @@ import {
   CheckCircle2,
   AlertCircle,
   ShieldCheck,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { NotificationSettings } from "@/components/notifications/notification-settings";
 import { Part } from "@/components/users/form-part";
+import { DepartmentSelect } from "@/components/ui/department-select";
 import { ParentsCard } from "./parents-card";
 import { OtherDevicesCard } from "./other-devices-card";
 import { ChangeMyPinCard } from "@/components/registers/gate-tablet-panel";
@@ -46,6 +49,62 @@ interface Props {
   };
   /** Current profile photo (versioned URL), or null */
   avatarUrl?: string | null;
+}
+
+/** A password box that can be shown to check what was typed */
+function SecretField({
+  id,
+  label,
+  value,
+  onChange,
+  autoComplete,
+  placeholder,
+  invalid = false,
+  note,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  autoComplete: string;
+  placeholder?: string;
+  invalid?: boolean;
+  note?: string;
+}) {
+  const t = useT();
+  const [show, setShow] = useState(false);
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className="field-label mb-1.5 block text-sm font-medium text-zinc-300">
+        {label}
+      </label>
+      <div className="relative">
+        <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden="true" />
+        <input
+          id={id}
+          type={show ? "text" : "password"}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          autoComplete={autoComplete}
+          placeholder={placeholder}
+          maxLength={72}
+          aria-invalid={invalid || undefined}
+          className={`field-box h-12 w-full rounded-2xl border bg-zinc-900 pl-11 pr-12 text-base text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors focus:ring-4 sm:text-sm ${
+            invalid ? "border-red-400 focus:border-red-500 focus:ring-red-500/10" : "border-zinc-800 hover:border-zinc-700 focus:border-orange-500/50 focus:ring-orange-500/10"
+          }`}
+        />
+        <button
+          type="button"
+          onClick={() => setShow((v) => !v)}
+          aria-label={show ? t("Hide password") : t("Show password")}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full p-2.5 text-zinc-500 hover:bg-zinc-950 hover:text-zinc-200"
+        >
+          {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+        </button>
+      </div>
+      {note && <p className={`mt-1.5 text-xs font-semibold ${invalid ? "text-red-600" : "text-emerald-600"}`}>{note}</p>}
+    </div>
+  );
 }
 
 export function SettingsClient({ user, avatarUrl = null }: Props) {
@@ -117,13 +176,18 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
   const [adminDesignation, setAdminDesignation] = useState(user.designation || "");
   const department = user.department || "";
   const designation = user.designation || "";
+  // Work details: their own to change (faculty, HODs, Deans, Director)
+  const [workDept, setWorkDept] = useState(department);
+  const [workDesignation, setWorkDesignation] = useState(designation);
   // Directors, Deans and HODs manage their own email and Employee ID (designation: Main Admin only)
-  const selfManaged = ["DIRECTOR", "DEAN", "FACULTY_ADMIN"].includes(user.role);
+  const selfManaged = ["DIRECTOR", "DEAN", "FACULTY_ADMIN", "FACULTY"].includes(user.role);
   const [email, setEmail] = useState(user.email || "");
   const [employeeId, setEmployeeId] = useState(user.employeeId || "");
   const emailChanged = selfManaged && email.trim().toLowerCase() !== (user.email || "").toLowerCase();
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const mismatch = !!confirmPassword && confirmPassword !== password;
 
   const isFacultyOrHod = ["FACULTY", "FACULTY_ADMIN", "DIRECTOR", "DEAN"].includes(user.role);
   // Security guards only keep their name and phone up to date here (login details are managed by the admin)
@@ -182,7 +246,11 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
       name.trim() !== (user.name || "").trim() ||
       phone.trim() !== (user.phone || "").trim() ||
       (user.role === "ADMIN" && adminDesignation.trim() !== (user.designation || "").trim()) ||
-      (selfManaged && (email.trim() !== (user.email || "").trim() || employeeId.trim() !== (user.employeeId || "").trim()));
+      (selfManaged &&
+        (email.trim() !== (user.email || "").trim() ||
+          employeeId.trim() !== (user.employeeId || "").trim() ||
+          workDept.trim() !== department.trim() ||
+          workDesignation.trim() !== designation.trim()));
     if (!changed) {
       setError(t("Nothing has changed."));
       return;
@@ -194,8 +262,28 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
     formData.append("phone", phone);
     if (user.role === "ADMIN") formData.append("designation", adminDesignation.trim());
     if (selfManaged) {
+      formData.append("department", workDept.trim());
+      formData.append("designation", workDesignation.trim());
       formData.append("email", email.trim());
       formData.append("employeeId", employeeId.trim());
+    }
+    if (password) {
+      if (!currentPassword) {
+        setError(t("Enter your current password first"));
+        return;
+      }
+      if (password.length < 8) {
+        setError(t("New password must be at least 8 characters"));
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError(t("The two new passwords do not match"));
+        return;
+      }
+      if (password === currentPassword) {
+        setError(t("Choose a new password different from your current one"));
+        return;
+      }
     }
     if (password || emailChanged) {
       formData.append("currentPassword", currentPassword);
@@ -212,6 +300,7 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
         setSuccess(pwChanged ? t("Password changed") : t("Profile settings updated."));
         if (pwChanged) window.dispatchEvent(new Event("gp-password-changed"));
         setPassword("");
+        setConfirmPassword("");
         setCurrentPassword("");
         // Refresh server components and sidebar to show updated profile details
         router.refresh();
@@ -363,19 +452,17 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
                 </Part>
 
                 {isFacultyOrHod && (
-                  <Part no={2} title={t("Work")} hint={t("Set by the administrator")}>
-                    <Input
-                      label="Department"
-                      name="department"
-                      value={department || "Not assigned"}
-                      disabled
-                      icon={<Building2 className="h-4 w-4" />}
-                    />
+                  <Part no={2} title={t("Work")} hint={t("Your department and designation")}>
+                    <div className="min-w-0">
+                      <label className="field-label mb-1.5 block text-sm font-medium text-zinc-300">{t("Department")}</label>
+                      <DepartmentSelect name="department" value={workDept} onChange={setWorkDept} required allowOther />
+                    </div>
                     <Input
                       label={user.role === "DIRECTOR" ? "Title" : "Designation"}
                       name="designation"
-                      value={designation || (user.role === "FACULTY" ? "Faculty Member" : "—")}
-                      disabled
+                      value={workDesignation}
+                      onChange={(e) => setWorkDesignation(e.target.value)}
+                      maxLength={100}
                       icon={<Briefcase className="h-4 w-4" />}
                     />
                     {selfManaged && (
@@ -393,27 +480,33 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
 
                 {canChangePassword && (
                   <Part no={isFacultyOrHod ? 3 : 2} title={t("Password")} hint={t("Leave blank to keep it")}>
-                    <Input
-                      label={t("New Password")}
-                      name="password"
-                      type="password"
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder={t("At least 8 characters")}
-                      icon={<Lock className="h-4 w-4" />}
+                    {/* 1. current  2. new  3. new again — each can be shown to check what was typed */}
+                    <SecretField
+                      id="settings-current-password"
+                      label={t("Current Password")}
+                      value={currentPassword}
+                      onChange={setCurrentPassword}
+                      autoComplete="current-password"
+                      placeholder={emailChanged && !password ? t("Required to change your email") : t("Your password now")}
                     />
-                    {(password || emailChanged) && (
-                      <Input
-                        label={t("Current Password")}
-                        name="currentPassword"
-                        type="password"
-                        autoComplete="current-password"
-                        value={currentPassword}
-                        onChange={(e) => setCurrentPassword(e.target.value)}
-                        placeholder={emailChanged && !password ? t("Required to change your email") : t("Required to change your password")}
-                        required
-                        icon={<Lock className="h-4 w-4" />}
+                    <SecretField
+                      id="settings-new-password"
+                      label={t("New Password")}
+                      value={password}
+                      onChange={setPassword}
+                      autoComplete="new-password"
+                      placeholder={t("At least 8 characters")}
+                    />
+                    {password && (
+                      <SecretField
+                        id="settings-confirm-password"
+                        label={t("Confirm New Password")}
+                        value={confirmPassword}
+                        onChange={setConfirmPassword}
+                        autoComplete="new-password"
+                        placeholder={t("Type the new password again")}
+                        invalid={mismatch}
+                        note={mismatch ? t("The two new passwords do not match") : confirmPassword ? t("Both match") : undefined}
                       />
                     )}
                   </Part>

@@ -166,3 +166,29 @@ export function notifyRoleChanged(args: {
     }
   });
 }
+
+/** A faculty member / HOD / Dean / Director changed their own department in Settings: every Admin is told */
+export function notifyOwnDepartmentChanged(args: { person: { id: string; name: string; role: string }; from: string; to: string }) {
+  later(async () => {
+    try {
+      const admins = await activeAdmins();
+      const key = `deptchg:${args.person.id}:${randomUUID()}`;
+      await send(
+        admins
+          .filter((a) => a.id !== args.person.id)
+          .map((a) => ({
+            profileId: a.id,
+            userId: a.userId,
+            kind: "system" as const,
+            level: "IMPORTANT" as const,
+            title: "Department changed",
+            body: `${args.person.name} changed their own department from ${args.from || "none"} to ${args.to}`,
+            link: null,
+            dedupeKey: key,
+          }))
+      );
+    } catch (err: any) {
+      console.error("[notifyOwnDepartmentChanged] failed:", err?.message);
+    }
+  });
+}

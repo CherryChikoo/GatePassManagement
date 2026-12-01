@@ -2168,4 +2168,13 @@ export const te: Record<string, string> = {
   "Month": "నెల",
   "Nothing has changed.": "ఏమీ మార్చలేదు.",
   "The photo is too dark. Take it again.": "ఫోటో చాలా చీకటిగా ఉంది. మళ్ళీ తీయండి.",
+  "Enter your current password first": "ముందుగా మీ ప్రస్తుత పాస్‌వర్డ్ నమోదు చేయండి",
+  "The two new passwords do not match": "రెండు కొత్త పాస్‌వర్డ్‌లు సరిపోలలేదు",
+  "Choose a new password different from your current one": "ప్రస్తుత పాస్‌వర్డ్‌కు భిన్నమైన కొత్త పాస్‌వర్డ్ ఎంచుకోండి",
+  "Confirm New Password": "కొత్త పాస్‌వర్డ్ నిర్ధారించండి",
+  "Type the new password again": "కొత్త పాస్‌వర్డ్ మళ్ళీ టైప్ చేయండి",
+  "Both match": "రెండూ సరిపోయాయి",
+  "Your password now": "మీ ప్రస్తుత పాస్‌వర్డ్",
+  "Your department and designation": "మీ విభాగం మరియు హోదా",
+  "Choose your department": "మీ విభాగాన్ని ఎంచుకోండి",
 };
