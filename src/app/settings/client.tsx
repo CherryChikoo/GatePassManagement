@@ -2,7 +2,9 @@
 import { useT } from "@/components/providers/language-provider";
 import { actionErrorMessage } from "@/lib/deployment";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { showToast } from "@/lib/toast";
+import { useSecurityLook } from "@/lib/ui/security-look";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -112,6 +114,38 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Every login except Security: a problem floats at the top (red) and the page glides to the box to fix
+  const security = useSecurityLook();
+  useEffect(() => {
+    if (!error || security) return;
+    showToast({ id: "settings-error", message: t(error), tone: "error", place: "top", durationMs: 6000 });
+    const pick = /current password|ప్రస్తుత/i.test(error)
+      ? "#settings-current-password"
+      : /match|సరిపోల/i.test(error)
+        ? "#settings-confirm-password"
+        : /password|పాస్‌వర్డ్/i.test(error)
+          ? "#settings-new-password"
+          : /phone|ఫోన్/i.test(error)
+            ? "input[name=phone]"
+            : /email|ఈమెయిల్/i.test(error)
+              ? "input[name=email]"
+              : /employee/i.test(error)
+                ? "input[name=employeeId]"
+                : /department|విభాగ/i.test(error)
+                  ? "[name=department], button[role=combobox]"
+                  : /name|పేరు/i.test(error)
+                    ? "input[name=name]"
+                    : null;
+    const el = pick ? document.querySelector<HTMLElement>(pick) : null;
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => el.focus({ preventScroll: true }), 350);
+    // A short red ring on the box that needs fixing
+    el.classList.add("ring-4", "ring-red-500/25", "border-red-400");
+    const off = setTimeout(() => el.classList.remove("ring-4", "ring-red-500/25", "border-red-400"), 2600);
+    return () => clearTimeout(off);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error, security]);
   const [success, setSuccess] = useState<string | null>(null);
 
   // Profile photo: shown at once from the picked file while it uploads
@@ -391,7 +425,7 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
           </CardHeader>
           <CardContent className="p-5 sm:p-6">
             <form onSubmit={handleUpdate} className="space-y-6">
-              {error && (
+              {error && security && (
                 <div role="alert" className="flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
                   <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
                   <span>{t(error)}</span>
@@ -514,7 +548,7 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
               </div>
 
               {/* Where the eyes are after pressing Save */}
-              {(success || error) && (
+              {(success || (error && security)) && (
                 <Banner tone={error ? "error" : "success"} float={!error} onClose={() => (error ? setError(null) : setSuccess(null))} className="mt-4">
                   {error ? t(error) : success}
                 </Banner>
