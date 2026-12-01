@@ -3,7 +3,6 @@ import { TapRow, TapTableRow, StudentHead, yearColorOf } from "@/components/stud
 import { SearchBox } from "@/components/ui/search-box";
 import { StudentFilters, NO_STUDENT_FILTERS, studentFilterParams, type StudentFilterValues } from "@/components/students/student-filters";
 import { Banner } from "@/components/ui/banner";
-import { DepartmentSelect } from "@/components/ui/department-select";
 import { actionErrorMessage } from "@/lib/deployment";
 
 import React, { useState } from "react";
@@ -15,8 +14,9 @@ import { Modal, Select, Badge, EmptyState } from "@/components/ui/primitives";
 import { dt, PersonCell, RowActions, IconAction } from "@/components/ui/data-table";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { logoutAction } from "@/server/actions/auth";
-import { updateStudentDetails } from "@/server/actions/admin";
-import { MentorPicker, mentorNames, mentorIdsOf, mentorNameMap } from "@/components/users/mentor-picker";
+import { mentorNames } from "@/components/users/mentor-picker";
+import { UserEditModal } from "@/components/users/user-edit-modal";
+import { showToast } from "@/lib/toast";
 import { batchCreatePermissions } from "@/server/actions/permissions";
 // Student/faculty pages load their data on hover/touch (intent), not on click
 import { IntentLink as Link } from "@/components/ui/intent-link";
@@ -63,20 +63,16 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
   const mentorOptions = (Array.isArray(deptUsers) ? deptUsers : [])
     .filter((u: any) => u?.faculty?.id)
     .map((u: any) => ({ id: u.faculty.id as string, department: u.faculty.department as string | null, profile: { name: u.name as string } }));
-  const [editMentorIds, setEditMentorIds] = useState<string[]>([]);
   const refreshStore = useAppStore((s) => s.refresh);
 
   const [search, setSearch] = useState("");
-  const [editingStudent, setEditingStudent] = useState<any>(null);
-  // Hostel fields only apply to hostellers: locked and cleared for day scholars
-  const [editType, setEditType] = useState<string>("DAY_SCHOLAR");
-  const isHostellerEdit = editType === "HOSTELLER";
+  // The Edit window (the same one as Admin → Users): the person being edited, as a profile with its student record
+  const [editingUser, setEditingUser] = useState<any>(null);
+  const savedWhileOpen = React.useRef(false);
   const [selectedStudents, setSelectedStudents] = useState<Set<string>>(new Set());
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [batchLoading, setBatchLoading] = useState(false);
   const [batchError, setBatchError] = useState<string | null>(null);
-  const [editLoading, setEditLoading] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = PAGE_SIZE;
@@ -150,55 +146,8 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
   const studentsTotal = list.data?.metrics.total ?? 0;
 
   function handleOpenEdit(student: any) {
-    setEditingStudent(student);
-    setEditMentorIds(mentorIdsOf(student));
-    setEditType(student?.studentType || "DAY_SCHOLAR");
-    setEditError(null);
+    setEditingUser({ ...student.profile, role: "STUDENT", student });
   }
-
-  async function handleSaveEdit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!editingStudent) return;
-    setEditLoading(true);
-    setEditError(null);
-
-    const formData = new FormData(e.currentTarget);
-
-    try {
-      const res = await updateStudentDetails(editingStudent.id, {
-        name: formData.get("name") as string,
-        phone: formData.get("phone") as string,
-        studentRoll: formData.get("studentRoll") as string,
-        department: formData.get("department") as string,
-        year: formData.get("year") ? Number(formData.get("year")) : null,
-        section: formData.get("section") as string,
-        studentType: formData.get("studentType") as any,
-        wardenId: (formData.get("wardenId") as string) || null,
-        roomNumber: (formData.get("roomNumber") as string) || null,
-        hostelBlock: (formData.get("hostelBlock") as string) || null,
-        // Only an HOD changes mentors
-        ...(user.role === "FACULTY_ADMIN" ? { mentorIds: editMentorIds } : {}),
-      });
-
-      if (res?.error) {
-        setEditError(res.error);
-        setEditLoading(false);
-        return;
-      }
-
-      setSuccess(`Student ${formData.get("name")} updated successfully!`);
-      setEditingStudent(null);
-      void list.reloadAll(); // The list pages are fetched again
-      refreshStore(true);
-      // Clear success message after 4s
-      setTimeout(() => setSuccess(null), 4000);
-    } catch (err: any) {
-      setEditError(actionErrorMessage(err, "Failed to update student"));
-    } finally {
-      setEditLoading(false);
-    }
-  }
-
 
   // Expanded details panel (same content for the phone list and the table)
   const renderDetails = (s: any) => (
@@ -334,15 +283,15 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
           </div>
 
           {/* Search bar */}
-          {/* The portal's search box: full width on phones, a steady width from tablets up; ✕ clears */}
-          <div className="w-full shrink-0 sm:w-80 lg:w-96 [&>div]:w-full">
+          {/* The portal's search box: full width on phones; from tablets up it fills the space beside the title; ✕ clears */}
+          <div className="w-full min-w-0 sm:ml-6 sm:max-w-3xl sm:flex-1 [&>div]:w-full">
             <SearchBox
               value={search}
               onChange={(v) => {
                 setSearch(v);
                 setCurrentPage(1);
               }}
-              placeholder="Search by name, roll no, email or phone"
+              placeholder="Search name, roll no, email or phone"
             />
           </div>
         </div>
@@ -518,179 +467,28 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
         />
       </div>
 
-      {/* Edit Student Modal */}
-      <Modal
-        open={!!editingStudent}
-        onClose={() => !editLoading && setEditingStudent(null)}
-        title={editingStudent ? `Edit Student: ${editingStudent.profile.name}` : "Edit Student"}
-        className="max-w-xl"
-      >
-        {editingStudent && (
-          <form onSubmit={handleSaveEdit} className="space-y-5">
-            {editError && (
-              <div className="flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
-                <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-                <span>{editError}</span>
-              </div>
-            )}
-
-            <fieldset className="space-y-4 rounded-2xl border border-zinc-800 p-4">
-              <legend className="px-1.5 text-xs font-semibold uppercase tracking-wider text-orange-500">Personal</legend>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label className={fieldLabel}>Full Name</label>
-                  <Input
-                    name="name"
-                    defaultValue={editingStudent.profile.name}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className={fieldLabel}>Phone Number</label>
-                  <Input
-                    name="phone"
-                    defaultValue={editingStudent.profile.phone || ""}
-                    placeholder="+91-9876543210"
-                  />
-                </div>
-              </div>
-            </fieldset>
-
-            <fieldset className="space-y-4 rounded-2xl border border-zinc-800 p-4">
-              <legend className="px-1.5 text-xs font-semibold uppercase tracking-wider text-orange-500">Academic</legend>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label className={fieldLabel}>Roll Number</label>
-                  <Input
-                    name="studentRoll"
-                    defaultValue={editingStudent.studentRoll}
-                    required
-                    className="font-mono"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className={fieldLabel}>Department</label>
-                  <DepartmentSelect name="department" defaultValue={editingStudent.department || ""} />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className={fieldLabel}>Year</label>
-                  <Input
-                    name="year"
-                    type="number"
-                    min={1}
-                    max={5}
-                    defaultValue={editingStudent.year ?? ""}
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className={fieldLabel}>Section</label>
-                  <Input
-                    name="section"
-                    defaultValue={editingStudent.section ?? ""}
-                  />
-                </div>
-              </div>
-            </fieldset>
-
-            {user.role === "FACULTY_ADMIN" && (
-              <fieldset className="space-y-4 rounded-2xl border border-zinc-800 p-4">
-                <legend className="px-1.5 text-xs font-semibold uppercase tracking-wider text-orange-500">Mentors</legend>
-                <MentorPicker faculty={mentorOptions} value={editMentorIds} onChange={setEditMentorIds} known={mentorNameMap(editingStudent)} />
-              </fieldset>
-            )}
-
-            <fieldset className="space-y-4 rounded-2xl border border-zinc-800 p-4">
-              <legend className="px-1.5 text-xs font-semibold uppercase tracking-wider text-orange-500">Hostel</legend>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label className={fieldLabel}>Student Type</label>
-                  <Select
-                    name="studentType"
-                    value={editType}
-                    onChange={(e) => setEditType(e.target.value)}
-                    className="h-12"
-                  >
-                    <option value="DAY_SCHOLAR">Day Scholar</option>
-                    <option value="HOSTELLER">Hosteller</option>
-                  </Select>
-                </div>
-              </div>
-              {isHostellerEdit ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label className={fieldLabel}>Assigned Warden (Hostellers)</label>
-                    <Select
-                      key={`warden-${editType}`}
-                      name="wardenId"
-                      defaultValue={isHostellerEdit ? editingStudent.wardenId || "" : ""}
-                      disabled={!isHostellerEdit}
-                      className="h-12 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <option value="">-- None --</option>
-                      {wardens.map((w: any) => (
-                        <option key={w.id} value={w.id}>
-                          {w.profile?.name} (Block {w.hostelBlock || "N/A"})
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-  
-                  <div className="space-y-1.5">
-                    <label className={fieldLabel}>Hostel Block</label>
-                    <Input
-                      key={`block-${editType}`}
-                      name="hostelBlock"
-                      defaultValue={isHostellerEdit ? editingStudent.hostelBlock || "" : ""}
-                      disabled={!isHostellerEdit}
-                      placeholder={isHostellerEdit ? "e.g. Block A" : "Hostellers only"}
-                      className="disabled:opacity-50 disabled:cursor-not-allowed"
-                    />
-                  </div>
-  
-                  <div className="space-y-1.5">
-                    <label className={fieldLabel}>Room Number</label>
-                    <Input
-                      key={`room-${editType}`}
-                      name="roomNumber"
-                      defaultValue={isHostellerEdit ? editingStudent.roomNumber || "" : ""}
-                      disabled={!isHostellerEdit}
-                      placeholder={isHostellerEdit ? "e.g. 204" : "Hostellers only"}
-                      className="disabled:opacity-50 disabled:cursor-not-allowed"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <p className="rounded-2xl bg-zinc-950 px-4 py-3 text-xs text-zinc-500">
-                  Day scholars have no hostel details. Choose Hosteller to set the warden, block and room.
-                </p>
-              )}
-            </fieldset>
-
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-4 border-t border-zinc-800">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setEditingStudent(null)}
-                disabled={editLoading}
-                className="h-12 w-full sm:h-11 sm:w-auto"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                loading={editLoading}
-                className="h-12 w-full sm:h-11 sm:w-auto"
-              >
-                Save Changes
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
+      {/* Edit Student: the shared window, showing what this viewer may change */}
+      <UserEditModal
+        user={editingUser}
+        onClose={() => {
+          setEditingUser(null);
+          // Saved while it was open: the list is fetched again now (nothing moves behind the open window)
+          if (savedWhileOpen.current) {
+            savedWhileOpen.current = false;
+            void list.reloadAll();
+            refreshStore(true);
+          }
+        }}
+        onSaved={(message) => {
+          showToast({ id: "user-edit", message, tone: "success", durationMs: 4000 });
+          savedWhileOpen.current = true;
+        }}
+        faculty={mentorOptions}
+        wardens={wardens}
+        gates={[]}
+        canSetPassword={user.role === "FACULTY_ADMIN"}
+        viewer={{ role: user.role, profileId: user.profileId, email: user.email }}
+      />
       {/* Batch Grant Modal */}
       <Modal
         open={showBatchModal}

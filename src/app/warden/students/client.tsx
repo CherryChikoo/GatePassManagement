@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal, Select, Badge, EmptyState } from "@/components/ui/primitives";
 import { logoutAction } from "@/server/actions/auth";
-import { updateStudentDetails } from "@/server/actions/admin";
+import { UserEditModal } from "@/components/users/user-edit-modal";
+import { showToast } from "@/lib/toast";
 import { batchCreatePermissions } from "@/server/actions/permissions";
 // Student/faculty pages load their data on hover/touch (intent), not on click
 import { IntentLink as Link } from "@/components/ui/intent-link";
@@ -58,16 +59,13 @@ export function WardenStudentsClient({ user }: Props) {
   const refreshStore = useAppStore((s) => s.refresh);
 
   const [search, setSearch] = useState("");
-  const [editingStudent, setEditingStudent] = useState<any>(null);
-  // Hostel fields only apply to hostellers: locked and cleared for day scholars
-  const [editType, setEditType] = useState<string>("DAY_SCHOLAR");
-  const isHostellerEdit = editType === "HOSTELLER";
+  // The Edit window (the same one as Admin → Users): the person being edited, as a profile with its student record
+  const [editingUser, setEditingUser] = useState<any>(null);
+  const savedWhileOpen = React.useRef(false);
   const [selectedStudents, setSelectedStudents] = useState<Set<string>>(new Set());
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [batchLoading, setBatchLoading] = useState(false);
   const [batchError, setBatchError] = useState<string | null>(null);
-  const [editLoading, setEditLoading] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = PAGE_SIZE;
@@ -140,49 +138,7 @@ export function WardenStudentsClient({ user }: Props) {
   const studentsTotal = list.data?.metrics.total ?? 0;
 
   function handleOpenEdit(student: any) {
-    setEditingStudent(student);
-    setEditType(student?.studentType || "DAY_SCHOLAR");
-    setEditError(null);
-  }
-
-  async function handleSaveEdit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!editingStudent) return;
-    setEditLoading(true);
-    setEditError(null);
-
-    const formData = new FormData(e.currentTarget);
-
-    try {
-      const res = await updateStudentDetails(editingStudent.id, {
-        name: formData.get("name") as string,
-        phone: formData.get("phone") as string,
-        studentRoll: formData.get("studentRoll") as string,
-        year: formData.get("year") ? Number(formData.get("year")) : null,
-        section: formData.get("section") as string,
-        studentType: formData.get("studentType") as any,
-        wardenId: (formData.get("wardenId") as string) || null,
-        roomNumber: (formData.get("roomNumber") as string) || null,
-        hostelBlock: (formData.get("hostelBlock") as string) || null,
-      });
-
-      if (res?.error) {
-        setEditError(res.error);
-        setEditLoading(false);
-        return;
-      }
-
-      setSuccess(`Student ${formData.get("name")} updated successfully!`);
-      setEditingStudent(null);
-      void list.reloadAll(); // The list pages are fetched again
-      refreshStore(true);
-      // Clear success message after 4s
-      setTimeout(() => setSuccess(null), 4000);
-    } catch (err: any) {
-      setEditError(actionErrorMessage(err, "Failed to update student"));
-    } finally {
-      setEditLoading(false);
-    }
+    setEditingUser({ ...student.profile, role: "STUDENT", student });
   }
 
   // Expanded student details (shared by the phone list and the table; display only)
@@ -325,15 +281,15 @@ export function WardenStudentsClient({ user }: Props) {
           </div>
 
           {/* Search bar */}
-          {/* The portal's search box: full width on phones, a steady width from tablets up; ✕ clears */}
-          <div className="w-full shrink-0 sm:w-80 lg:w-96 [&>div]:w-full">
+          {/* The portal's search box: full width on phones; from tablets up it fills the space beside the title; ✕ clears */}
+          <div className="w-full min-w-0 sm:ml-6 sm:max-w-3xl sm:flex-1 [&>div]:w-full">
             <SearchBox
               value={search}
               onChange={(v) => {
                 setSearch(v);
                 setCurrentPage(1);
               }}
-              placeholder="Search by name, roll no, email or phone"
+              placeholder="Search name, roll no, email or phone"
             />
           </div>
         </div>
@@ -492,150 +448,28 @@ export function WardenStudentsClient({ user }: Props) {
         />
       </div>
 
-      {/* Edit Student Modal */}
-      <Modal
-        open={!!editingStudent}
-        onClose={() => !editLoading && setEditingStudent(null)}
-        title={editingStudent ? `Edit Student: ${editingStudent.profile.name}` : "Edit Student"}
-        className="max-w-xl"
-      >
-        {editingStudent && (
-          <form onSubmit={handleSaveEdit} className="space-y-5">
-            {editError && (
-              <div className="flex items-center gap-2.5 rounded-2xl border border-red-500/25 bg-white px-4 py-3 text-sm font-semibold text-red-600 shadow-[0_10px_24px_-18px_rgba(217,45,32,0.55)]">
-                <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-                <span>{editError}</span>
-              </div>
-            )}
-
-            <fieldset className="space-y-4 rounded-2xl border border-zinc-800 p-4">
-              <legend className="px-1.5 text-xs font-semibold uppercase tracking-wider text-orange-500">Personal</legend>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input
-                  label="Full Name"
-                  name="name"
-                  defaultValue={editingStudent.profile.name}
-                  required
-                />
-
-                <Input
-                  label="Phone Number"
-                  name="phone"
-                  defaultValue={editingStudent.profile.phone || ""}
-                  placeholder="+91-9876543210"
-                />
-              </div>
-            </fieldset>
-
-            <fieldset className="space-y-4 rounded-2xl border border-zinc-800 p-4">
-              <legend className="px-1.5 text-xs font-semibold uppercase tracking-wider text-orange-500">Academic</legend>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input
-                  label="Roll Number"
-                  name="studentRoll"
-                  defaultValue={editingStudent.studentRoll}
-                  required
-                  className="font-mono"
-                />
-
-                <Input
-                  label="Year"
-                  name="year"
-                  type="number"
-                  min={1}
-                  max={5}
-                  defaultValue={editingStudent.year ?? ""}
-                />
-
-                <Input
-                  label="Section"
-                  name="section"
-                  defaultValue={editingStudent.section ?? ""}
-                />
-              </div>
-            </fieldset>
-
-            <fieldset className="space-y-4 rounded-2xl border border-zinc-800 p-4">
-              <legend className="px-1.5 text-xs font-semibold uppercase tracking-wider text-orange-500">Hostel</legend>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Select
-                  label="Student Type"
-                  name="studentType"
-                  value={editType}
-                  onChange={(e) => setEditType(e.target.value)}
-                  className="h-12"
-                >
-                  <option value="DAY_SCHOLAR">Day Scholar</option>
-                  <option value="HOSTELLER">Hosteller</option>
-                </Select>
-              </div>
-              {isHostellerEdit ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Select
-                    label="Assigned Warden (Hostellers)"
-                    key={`warden-${editType}`}
-                    id="assigned-warden"
-                    name="wardenId"
-                    defaultValue={isHostellerEdit ? editingStudent.wardenId || "" : ""}
-                    disabled={!isHostellerEdit}
-                    className="h-12 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <option value="">-- None --</option>
-                    {wardens.map((w: any) => (
-                      <option key={w.id} value={w.id}>
-                        {w.profile?.name} (Block {w.hostelBlock || "N/A"})
-                      </option>
-                    ))}
-                  </Select>
-  
-                  <Input
-                    key={`block-${editType}`}
-                    label="Hostel Block"
-                    name="hostelBlock"
-                    defaultValue={isHostellerEdit ? editingStudent.hostelBlock || "" : ""}
-                    disabled={!isHostellerEdit}
-                    placeholder={isHostellerEdit ? "e.g. Block A" : "Hostellers only"}
-                    className="disabled:opacity-50 disabled:cursor-not-allowed"
-                  />
-  
-                  <Input
-                    key={`room-${editType}`}
-                    label="Room Number"
-                    name="roomNumber"
-                    defaultValue={isHostellerEdit ? editingStudent.roomNumber || "" : ""}
-                    disabled={!isHostellerEdit}
-                    placeholder={isHostellerEdit ? "e.g. 204" : "Hostellers only"}
-                    className="disabled:opacity-50 disabled:cursor-not-allowed"
-                  />
-                </div>
-              ) : (
-                <p className="rounded-2xl bg-zinc-950 px-4 py-3 text-xs text-zinc-500">
-                  Day scholars have no hostel details. Choose Hosteller to set the warden, block and room.
-                </p>
-              )}
-            </fieldset>
-
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-4 border-t border-zinc-800">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
-                onClick={() => setEditingStudent(null)}
-                disabled={editLoading}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                className="w-full sm:w-auto"
-                loading={editLoading}
-              >
-                Save Changes
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
+      {/* Edit Student: the shared window, showing what a warden may change */}
+      <UserEditModal
+        user={editingUser}
+        onClose={() => {
+          setEditingUser(null);
+          // Saved while it was open: the list is fetched again now (nothing moves behind the open window)
+          if (savedWhileOpen.current) {
+            savedWhileOpen.current = false;
+            void list.reloadAll();
+            refreshStore(true);
+          }
+        }}
+        onSaved={(message) => {
+          showToast({ id: "user-edit", message, tone: "success", durationMs: 4000 });
+          savedWhileOpen.current = true;
+        }}
+        faculty={[]}
+        wardens={wardens}
+        gates={[]}
+        canSetPassword
+        viewer={{ role: user.role, profileId: user.profileId, email: user.email }}
+      />
       {/* Batch Grant Modal */}
       <Modal
         open={showBatchModal}
