@@ -208,7 +208,7 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
         ) : (
           <>
             {/* Phones: stacked rows */}
-            <ul className="md:hidden divide-y divide-zinc-800/70 px-4">
+            <ul className="lg:hidden divide-y divide-zinc-800/70 px-4">
               {paginatedFaculty.map((f: any) => {
                 const isHOD = f.role === "FACULTY_ADMIN";
                 const dept = f.faculty?.department || "General";
@@ -251,7 +251,7 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
             </ul>
 
             {/* Tablet & up: table */}
-            <div className={`hidden md:block ${dt.wrap}`}>
+            <div className={`hidden lg:block ${dt.wrap}`}>
               <table className={`${dt.table} min-w-[860px]`}>
                 <thead>
                   <tr>

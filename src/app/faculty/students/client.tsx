@@ -387,7 +387,7 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
         <Card className={`overflow-hidden transition-opacity ${list.busy ? "opacity-60" : ""}`}>
           <CardContent className="p-0">
             {/* Phones: two-line rows; a tap opens the details and actions */}
-            <ul className="sm:hidden divide-y divide-zinc-800">
+            <ul className="lg:hidden divide-y divide-zinc-800">
               {paginatedStudents.map((s: any) => (
                 <TapRow
                   key={s.id}
@@ -414,7 +414,7 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
             </ul>
 
             {/* Tablet and up: table */}
-            <div className={`hidden sm:block ${dt.wrap}`}>
+            <div className={`hidden lg:block ${dt.wrap}`}>
               <table className={dt.table}>
                 <thead>
                   <tr>
@@ -442,11 +442,11 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
                           <td className={`${dt.td} text-[13px] font-medium`}>
                             <div className="flex flex-wrap items-center gap-1.5">
                               {s.year ? (
-                                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${yearColorOf(s.year)?.pill ?? ""}`}>
+                                <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${yearColorOf(s.year)?.pill ?? ""}`}>
                                   {ordinal(s.year)} Year
                                 </span>
                               ) : null}
-                              <span>
+                              <span className="whitespace-nowrap">
                                 {[getDepartmentCode(s.department) || s.department, s.section ? `Sec ${s.section}` : null]
                                   .filter(Boolean)
                                   .join(" · ")}
@@ -454,7 +454,7 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
                             </div>
                           </td>
                           <td className={`${dt.td} text-[13px] font-medium`}>
-                            <div className="min-w-0 break-all">{s.profile.email}</div>
+                            <div className="max-w-[16rem] truncate whitespace-nowrap" title={s.profile.email}>{s.profile.email}</div>
                             {s.profile.phone && <div className="mt-0.5 tabular-nums text-zinc-400">{s.profile.phone}</div>}
                           </td>
                           <td className={dt.td}>

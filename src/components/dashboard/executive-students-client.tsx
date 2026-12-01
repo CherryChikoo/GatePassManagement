@@ -228,7 +228,7 @@ export function ExecutiveStudentsClient({ role, roleTitle }: Props) {
         ) : (
           <>
             {/* Phones: stacked rows */}
-            <ul className="md:hidden divide-y divide-zinc-800/70 px-4">
+            <ul className="lg:hidden divide-y divide-zinc-800/70 px-4">
               {paginatedStudents.map((student: any) => (
                 <li key={student.id}>
                   <button
@@ -244,7 +244,7 @@ export function ExecutiveStudentsClient({ role, roleTitle }: Props) {
             </ul>
 
             {/* Tablet & up: table */}
-            <div className={`hidden md:block ${dt.wrap}`}>
+            <div className={`hidden lg:block ${dt.wrap}`}>
               <table className={`${dt.table} min-w-[860px]`}>
                 <thead>
                   <tr>
