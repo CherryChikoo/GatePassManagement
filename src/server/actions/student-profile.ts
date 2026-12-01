@@ -1,4 +1,5 @@
 "use server";
+import { notifyOwnDetailsChanged } from "@/lib/notifications/account-events";
 
 import { requireRole } from "@/lib/auth/helpers";
 import { prisma } from "@/lib/db/prisma";
@@ -75,5 +76,7 @@ export async function updateMyParentDetails(
 
   revalidatePath("/settings");
   revalidatePath("/student");
+  // Their mentors and HOD hear that the parent / guardian details changed
+  notifyOwnDetailsChanged({ person: { id: user.profileId, name: user.name, role: "STUDENT" }, fields: ["parent / guardian details"] });
   return { success: true };
 }

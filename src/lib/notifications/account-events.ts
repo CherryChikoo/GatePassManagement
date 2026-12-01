@@ -192,3 +192,65 @@ export function notifyOwnDepartmentChanged(args: { person: { id: string; name: s
     }
   });
 }
+
+/**
+ * Someone changed their own details (Settings, student's parents card): the people above them are
+ * told WHICH details changed (never values or passwords).
+ * Student → mentors + HOD · Faculty → HOD + Admins · HOD → Dean + Admins · Dean → Director + Admins ·
+ * Security → Head Security + Admins · everyone else → Admins.
+ */
+export function notifyOwnDetailsChanged(args: { person: { id: string; name: string; role: string }; fields: string[] }) {
+  if (!args.fields.length) return;
+  later(async () => {
+    try {
+      const people = new Map<string, Person>();
+      const add = (list: Person[]) => list.forEach((p) => p.id !== args.person.id && people.set(p.id, p));
+      const role = args.person.role;
+      let who = args.person.name;
+      if (role === "STUDENT") {
+        const st = await prisma.student.findUnique({ where: { profileId: args.person.id }, select: { id: true, studentRoll: true } });
+        if (!st) return;
+        who = `${args.person.name} (${st.studentRoll})`;
+        add(await studentCircle(st.id));
+      } else {
+        add(await activeAdmins());
+        if (role === "FACULTY") {
+          const fac = await prisma.faculty.findUnique({ where: { profileId: args.person.id }, select: { department: true } });
+          const variants = getDepartmentVariants(fac?.department);
+          if (variants.length)
+            add(await prisma.profile.findMany({ where: { role: "FACULTY_ADMIN", active: true, faculty: { department: { in: variants } } }, select: { id: true, userId: true }, take: 10 }));
+        } else if (role === "FACULTY_ADMIN") {
+          const approving = await prisma.profile.findMany({ where: { role: "DEAN", active: true, faculty: { maxApprovals: { gt: 0 } } }, select: { id: true, userId: true }, take: 5 });
+          add(approving.length ? approving : await prisma.profile.findMany({ where: { role: "DEAN", active: true }, select: { id: true, userId: true }, take: 10 }));
+        } else if (role === "DEAN") {
+          add(await prisma.profile.findMany({ where: { role: "DIRECTOR", active: true }, select: { id: true, userId: true }, take: 10 }));
+        } else if (role === "SECURITY") {
+          const me = await prisma.securityStaff.findUnique({ where: { profileId: args.person.id }, select: { gateId: true } });
+          add(
+            await prisma.profile.findMany({
+              where: { role: "SECURITY", active: true, securityStaff: { isHead: true, ...(me?.gateId ? { gateId: me.gateId } : {}) } },
+              select: { id: true, userId: true },
+              take: 5,
+            })
+          );
+        }
+      }
+      const key = `selfchg:${args.person.id}:${randomUUID()}`;
+      const body = `${who} changed their ${args.fields.join(", ")}`;
+      await send(
+        [...people.values()].map((p) => ({
+          profileId: p.id,
+          userId: p.userId,
+          kind: "system" as const,
+          level: "INFO" as const,
+          title: "Details changed",
+          body,
+          link: null,
+          dedupeKey: key,
+        }))
+      );
+    } catch (err: any) {
+      console.warn("[notify] own-details notification failed:", err?.message);
+    }
+  });
+}

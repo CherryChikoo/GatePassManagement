@@ -9,7 +9,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { z } from "zod";
 import { clearRoleLine, deanTitle } from "@/lib/auth/titles";
 import { checkRateLimit, resetRateLimit } from "@/lib/auth/rate-limiter";
-import { notifyStudentPasswordChanged, notifyOwnDepartmentChanged } from "@/lib/notifications/account-events";
+import { notifyStudentPasswordChanged, notifyOwnDetailsChanged } from "@/lib/notifications/account-events";
 
 function getAdminSupabase() {
   return createClient(
@@ -84,10 +84,16 @@ export async function updateProfileSettings(formData: FormData) {
   // Faculty-record details (employee ID, designation, department) for faculty, HODs, Deans and the Director
   let facultyUpdate: { employeeId: string | null; designation?: string | null; department?: string } | null = null;
   let deptChange: { from: string; to: string } | null = null;
+  // Work details that really changed (for the people above them)
+  const workChanged: string[] = [];
   if (selfManaged) {
-    const current = await prisma.faculty.findUnique({ where: { profileId: user.id }, select: { department: true, designation: true } });
+    const current = await prisma.faculty.findUnique({ where: { profileId: user.id }, select: { department: true, designation: true, employeeId: true } });
     facultyUpdate = { employeeId: parsed.data.employeeId?.trim() || null };
-    if (formData.has("designation")) facultyUpdate.designation = parsed.data.designation?.trim() || null;
+    if (current && (current.employeeId ?? null) !== facultyUpdate.employeeId) workChanged.push("employee ID");
+    if (formData.has("designation")) {
+      facultyUpdate.designation = parsed.data.designation?.trim() || null;
+      if (current && (current.designation ?? null) !== facultyUpdate.designation) workChanged.push(user.role === "DIRECTOR" ? "title" : "designation");
+    }
     const dept = parsed.data.department?.trim() || "";
     if (formData.has("department")) {
       if (!dept) return { error: "Choose your department" };
@@ -192,7 +198,18 @@ export async function updateProfileSettings(formData: FormData) {
       clearRoleLine(user.id);
       invalidateProfileCache(user.userId);
     }
-    if (deptChange) notifyOwnDepartmentChanged({ person: { id: user.id, name, role: user.role }, ...deptChange });
+    // The people above them hear which details changed (a student's password is told separately, above)
+    {
+      const fields: string[] = [];
+      if (before && before.name !== name) fields.push("name");
+      if (before && (before.phone ?? null) !== phone) fields.push("phone number");
+      if (newEmail) fields.push("email");
+      if (password && user.role !== "STUDENT") fields.push("password");
+      fields.push(...workChanged);
+      // A department change names both departments (it decides which passes an HOD approves)
+      if (deptChange) fields.push(`department (${deptChange.from || "none"} → ${deptChange.to})`);
+      notifyOwnDetailsChanged({ person: { id: user.id, name, role: user.role }, fields });
+    }
 
     if (password) {
       // This device gets a fresh login at once (its old one still said "starting password")
