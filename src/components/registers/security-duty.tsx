@@ -603,21 +603,23 @@ function DutyPanel({
 
   return (
     <div className="space-y-3 p-4">
-      {/* Name, rank, status */}
-      <div className="flex items-center gap-3">
+      {/* Name on its own line (only the remove button beside it), then rank and status under it */}
+      <div className="flex items-start gap-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-500/10 text-base font-bold text-orange-600" aria-hidden="true">
           {duty.name.trim().charAt(0).toUpperCase()}
         </span>
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 pt-0.5">
           <span className="block break-words text-lg font-semibold leading-snug text-zinc-100">{duty.name}</span>
-          {badges && <span className="mt-1 flex flex-wrap items-center gap-1.5">{badges}</span>}
-        </span>
-        {(shown !== "waiting" || isToday) && (
-          <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold ring-1 ring-inset", status.cls)}>
-            <span className={cn("h-2 w-2 rounded-full", status.dot)} aria-hidden="true" />
-            {status.label}
+          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            {badges}
+            {(shown !== "waiting" || isToday) && (
+              <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-semibold ring-1 ring-inset", status.cls)}>
+                <span className={cn("h-2 w-2 rounded-full", status.dot)} aria-hidden="true" />
+                {status.label}
+              </span>
+            )}
           </span>
-        )}
+        </span>
         {onRemove && (
           <button
             type="button"
