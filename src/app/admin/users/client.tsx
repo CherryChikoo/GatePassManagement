@@ -836,8 +836,20 @@ export function UserManagementClient({
           </div>
         </div>
 
-        {/* Users by role (the previous list fades while the next loads) */}
-        <div className={cn("space-y-6 transition-opacity duration-200", list.loading && list.busy && "pointer-events-none opacity-40")} aria-busy={list.loading && list.busy}>
+        {/* Users by role: while the next page / filter loads, the list dims and a coral spinner floats over it */}
+        <div className="relative" aria-busy={list.loading && list.busy}>
+          {list.loading && list.busy && (
+            <div className="pointer-events-none absolute inset-0 z-10" aria-hidden="true">
+              <div className="sticky top-[calc(var(--bar-top,4.75rem)+1.5rem)] mx-auto mt-10 flex w-fit items-center gap-3 rounded-full border border-orange-500/20 bg-white/95 py-2.5 pl-3 pr-5 shadow-[0_16px_36px_-14px_rgba(210,52,32,0.45)] animate-[toastDown_220ms_cubic-bezier(0.22,1,0.36,1)]">
+                <span className="relative h-7 w-7">
+                  <span className="absolute inset-0 rounded-full border-[3px] border-orange-500/15" />
+                  <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-transparent border-r-[#ff8a6f] border-t-[#ff634a]" />
+                </span>
+                <span className="text-sm font-semibold text-zinc-100">Loading…</span>
+              </div>
+            </div>
+          )}
+        <div className={cn("space-y-6 transition-opacity duration-200", list.loading && list.busy && "pointer-events-none opacity-45")}>
           {ROLES.map((role) => {
             const roleUsers = filteredUsers.filter((u) => u.role === role);
             if (roleUsers.length === 0) return null;
@@ -1026,6 +1038,7 @@ export function UserManagementClient({
               />
             </Card>
           )}
+        </div>
         </div>
 
         {/* Pagination (docked at the bottom of the screen) */}
