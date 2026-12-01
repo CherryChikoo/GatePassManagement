@@ -263,16 +263,26 @@ export function UserDetailClient({
       />
       <div className="mx-auto max-w-7xl space-y-6 lg:space-y-8 pb-16">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          {/* Breadcrumb Navigation */}
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-500 min-w-0">
-            <BackButton href={backHref} label="Back to Users" className="-ml-3" />
-            <ChevronRight className="h-3.5 w-3.5 text-zinc-600 shrink-0" />
-            <span className="text-zinc-300 font-medium truncate max-w-[12rem] sm:max-w-xs">{user.name}</span>
-            <ChevronRight className="h-3.5 w-3.5 text-zinc-600 shrink-0" />
-            <span className="text-orange-400 font-medium">
-              Activity & Permissions
+          {/* Where you are: one tidy pill — back to the list, the person, this page */}
+          <nav
+            aria-label="Breadcrumb"
+            className="flex min-w-0 max-w-full items-center gap-2 self-start rounded-full border border-zinc-800/80 bg-zinc-900 py-1.5 pl-1.5 pr-2 shadow-card sm:self-auto"
+          >
+            <Link
+              href={backHref}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-orange-50 pl-2.5 pr-3.5 text-sm font-semibold text-[#b4412c] ring-1 ring-inset ring-orange-200 transition-colors hover:bg-orange-100"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              {currentUser.role === "ADMIN" ? "Users" : "Students"}
+            </Link>
+            <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
+            <span className="min-w-0 truncate text-sm font-semibold text-zinc-100" title={user.name}>
+              {user.name}
             </span>
-          </div>
+            <span className="hidden shrink-0 rounded-full bg-zinc-950 px-2.5 py-1 text-xs font-semibold text-zinc-300 ring-1 ring-inset ring-zinc-800 md:inline-flex">
+              Activity & Passes
+            </span>
+          </nav>
 
           <div className="flex flex-wrap items-center gap-2">
             <ThemedSelect
