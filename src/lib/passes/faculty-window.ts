@@ -75,10 +75,8 @@ export function scanDelayMinutes(p: PassLike, now: Date = new Date()): number {
  * The earliest gate scan allowed, or null. Permission: a little before the planned start.
  * Afternoon Half-Day CL: not before the session starts.
  */
-export function earliestScanAt(p: PassLike): Date | null {
-  if (p.type === "ENTRY") return null;
-  if (p.requestType === "ONE_HOUR" && p.expectedExit) return new Date(new Date(p.expectedExit).getTime() - EARLY_SCAN_GRACE_MINUTES * 60_000);
-  if (p.requestType === "HALF_DAY_CL" && p.expectedExit) return new Date(p.expectedExit);
+export function earliestScanAt(_p: PassLike): Date | null {
+  // No early limit (user decision): an approved faculty pass scans at any time on its day
   return null;
 }
 
