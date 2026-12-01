@@ -1,5 +1,6 @@
 "use client";
 import { TapRow, TapTableRow, StudentHead, yearColorOf } from "@/components/students/student-row";
+import { SearchBox } from "@/components/ui/search-box";
 import { StudentFilters, NO_STUDENT_FILTERS, studentFilterParams, type StudentFilterValues } from "@/components/students/student-filters";
 import { Banner } from "@/components/ui/banner";
 import { actionErrorMessage } from "@/lib/deployment";
@@ -324,14 +325,15 @@ export function WardenStudentsClient({ user }: Props) {
           </div>
 
           {/* Search bar */}
-          <div className="relative w-full sm:w-72 shrink-0">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 z-10" />
-            <Input
+          {/* The portal's search box: full width on phones, a steady width from tablets up; ✕ clears */}
+          <div className="w-full shrink-0 sm:w-80 lg:w-96 [&>div]:w-full">
+            <SearchBox
               value={search}
-              onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
-              placeholder="Search by name, roll no..."
-              aria-label="Search students"
-              className="h-10 rounded-full pl-10 pr-4 focus:ring-4 focus:ring-orange-500/10"
+              onChange={(v) => {
+                setSearch(v);
+                setCurrentPage(1);
+              }}
+              placeholder="Search by name, roll no, email or phone"
             />
           </div>
         </div>
