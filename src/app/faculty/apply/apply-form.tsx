@@ -28,8 +28,8 @@ function SectionTitle({ icon, children }: { icon: ReactNode; children: ReactNode
 }
 
 /**
- * Faculty choose who approves their pass: their department HOD, the Dean, or
- * Both (both must approve). An HOD's own pass always goes to the Dean.
+ * Faculty choose who approves their pass: their department HOD, the Dean,
+ * Both (both must approve) or the Principal. An HOD's own pass always goes to the Dean.
  */
 function ApproverChoice({ options }: { options: FacultyApproverOptions | undefined }) {
   const t = useT();
@@ -43,6 +43,7 @@ function ApproverChoice({ options }: { options: FacultyApproverOptions | undefin
           detail: [options.hod?.name, options.dean?.name].filter(Boolean).join(" · ") || t("Not available"),
           available: !!options.hod && !!options.dean,
         },
+        { value: "PRINCIPAL", label: t("Principal"), detail: options.principal?.name ?? t("Not available"), available: !!options.principal },
       ]
     : [];
   const firstAvailable = choices.find((c) => c.available)?.value ?? "";
@@ -67,7 +68,7 @@ function ApproverChoice({ options }: { options: FacultyApproverOptions | undefin
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{t("Request approval from")}</legend>
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-1">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
         {choices.map((c) => (
           <label
             key={c.value}
@@ -97,7 +98,7 @@ function ApproverChoice({ options }: { options: FacultyApproverOptions | undefin
           </label>
         ))}
       </div>
-      {!firstAvailable && <p className="mt-2 text-sm font-medium text-red-600">{t("No HOD or Dean is available. Contact the administrator.")}</p>}
+      {!firstAvailable && <p className="mt-2 text-sm font-medium text-red-600">{t("No HOD, Dean or Principal is available. Contact the administrator.")}</p>}
     </fieldset>
   );
 }

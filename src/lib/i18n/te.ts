@@ -2177,5 +2177,12 @@ export const te: Record<string, string> = {
   "Your password now": "మీ ప్రస్తుత పాస్‌వర్డ్",
   "Your department and designation": "మీ విభాగం మరియు హోదా",
   "Choose your department": "మీ విభాగాన్ని ఎంచుకోండి",
+  Principal: "ప్రిన్సిపాల్",
+  "Not available": "అందుబాటులో లేదు",
+  "Approves faculty passes as Principal": "ప్రిన్సిపాల్‌గా అధ్యాపకుల పాస్‌లను ఆమోదిస్తారు",
+  "No HOD, Dean or Principal is available. Contact the administrator.": "HOD, డీన్ లేదా ప్రిన్సిపాల్ అందుబాటులో లేరు. అడ్మినిస్ట్రేటర్‌ను సంప్రదించండి.",
+  "No Principal approves faculty passes right now. Open the Principal, choose Edit, and turn on “Approves faculty passes as Principal”.": "ప్రస్తుతం ఏ ప్రిన్సిపాల్ అధ్యాపకుల పాస్‌లను ఆమోదించడం లేదు. ప్రిన్సిపాల్‌ను తెరిచి, Edit ఎంచుకుని “ప్రిన్సిపాల్‌గా అధ్యాపకుల పాస్‌లను ఆమోదిస్తారు” ఆన్ చేయండి.",
+  "No Principal approves faculty passes now: turn it on for another Director.": "ఇప్పుడు ఏ ప్రిన్సిపాల్ అధ్యాపకుల పాస్‌లను ఆమోదించడం లేదు: మరో డైరెక్టర్‌కు ఆన్ చేయండి.",
+  "They approve faculty passes as Principal now: that stops until you turn it on for another Director.": "వీరు ఇప్పుడు ప్రిన్సిపాల్‌గా అధ్యాపకుల పాస్‌లను ఆమోదిస్తున్నారు: మరో డైరెక్టర్‌కు ఆన్ చేసే వరకు ఇది ఆగుతుంది.",
   "Moved from {from} to {to}.": "{from} నుండి {to}కి మార్చబడింది.",
 };

@@ -578,7 +578,7 @@ export async function getFacultyBook(params: { date?: string; q?: string; page?:
         approvedBy:
           p.approvalMode === "BOTH"
             ? "HOD & Dean"
-            : p.approval?.faculty?.profile?.name ?? (p.approverType === "DEAN" ? "Dean" : "HOD"),
+            : p.approval?.faculty?.profile?.name ?? (p.approverType === "DEAN" ? "Dean" : p.approverType === "DIRECTOR" ? "Principal" : "HOD"),
         actualOut: movementInfo(out),
         actualIn: movementInfo(back),
         canMarkIn: p.status === "EXITED" && !back,
@@ -2252,7 +2252,7 @@ export async function getMovementDetails(movementId: string) {
             approvedBy:
               p.approvalMode === "BOTH"
                 ? "HOD & Dean"
-                : p.approval?.faculty?.profile?.name ?? p.approval?.warden?.profile?.name ?? (p.approverType === "WARDEN" ? "Warden" : p.approverType === "DEAN" ? "Dean" : "HOD"),
+                : p.approval?.faculty?.profile?.name ?? p.approval?.warden?.profile?.name ?? (p.approverType === "WARDEN" ? "Warden" : p.approverType === "DEAN" ? "Dean" : p.approverType === "DIRECTOR" ? "Principal" : "HOD"),
           }
         : null,
     },

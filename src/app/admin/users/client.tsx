@@ -98,7 +98,7 @@ import { Rows3, House, UserCheck, SlidersHorizontal, LogOut } from "lucide-react
 
 interface Props {
   user: { name: string; email: string; role: string };
-  initialUsers: { users: any[]; total: number; noDeanApproves?: boolean };
+  initialUsers: { users: any[]; total: number; noDeanApproves?: boolean; noPrincipalApproves?: boolean };
   faculty: any[];
   wardens: any[];
   gates: any[];
@@ -671,6 +671,10 @@ export function UserManagementClient({
 
         {currentRole === "DEAN" && usersData.noDeanApproves && (
           <Banner tone="warning" keep>No Dean approves faculty passes right now. Open a Dean, choose Edit, and turn on “Approves faculty passes”.</Banner>
+        )}
+
+        {currentRole === "DIRECTOR" && usersData.noPrincipalApproves && (
+          <Banner tone="warning" keep>No Principal approves faculty passes right now. Open the Principal, choose Edit, and turn on “Approves faculty passes as Principal”.</Banner>
         )}
 
         {list.error && (

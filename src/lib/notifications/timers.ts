@@ -11,6 +11,7 @@ import { estateActBooks } from "@/lib/registers/definitions";
 import { effectiveData } from "@/lib/registers/validate";
 import { getEntryRegister } from "@/lib/registers/catalog";
 import { GRACE_MIN, START_BUTTON_FROM, VEHICLE_BOOK, vehicleEventsOf, vehicleState } from "@/lib/registers/work-vehicle";
+import { principalCanApprove } from "@/server/approvable-scope";
 import { pingUsersNow } from "@/lib/realtime/notify";
 import { passLinkFor, requestsLinkFor, saveNotifications, type NoteInput } from "./send";
 import { getNotificationTimers, type NotificationTimers } from "./config";
@@ -281,12 +282,12 @@ async function approverReminders(now: Date): Promise<NoteInput[]> {
       if (w) people.set(w.id, w);
     } else {
       const a = routed.find((x) => x.id === r.approverId || x.faculty?.id === r.approverId);
-      // A Dean who does not approve faculty passes is not reminded
-      if (a && !(a.role === "DEAN" && !((a.faculty?.maxApprovals ?? 0) > 0))) people.set(a.id, a);
+      // A Dean who does not approve faculty passes, or a Director who is not the approving Principal, is not reminded
+      if (a && !(a.role === "DEAN" && !((a.faculty?.maxApprovals ?? 0) > 0)) && !(a.role === "DIRECTOR" && !principalCanApprove(a.faculty))) people.set(a.id, a);
     }
     const depts = deptsOf(r);
     for (const h of hodsAndDeans) {
-      const applies = h.role === "DEAN" ? !!r.faculty?.department : !!h.faculty?.department && depts.includes(h.faculty.department);
+      const applies = h.role === "DEAN" ? !!r.faculty?.department && r.approverType !== "DIRECTOR" : !!h.faculty?.department && depts.includes(h.faculty.department);
       if (applies) people.set(h.id, h);
     }
     // Never reminded about their own pass

@@ -1054,7 +1054,7 @@ async function preloadDean(profileId: string, light = false) {
     facultyId: { not: null },
     AND: [
       { facultyId: { not: faculty.id } },
-      { OR: [{ approverType: { in: ["DEAN" as const, "DIRECTOR" as const] } }, { approvalMode: "BOTH" }] },
+      { OR: [{ approverType: "DEAN" as const }, { approvalMode: "BOTH" }] },
     ],
   };
 

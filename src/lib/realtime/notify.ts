@@ -24,6 +24,7 @@
  * Sending happens after the response, so saving is never slowed down, and a
  * failed ping only means screens refresh on their next open / tab focus.
  */
+import { PRINCIPAL_APPROVES } from "@/server/approvable-scope";
 import { after } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { getDepartmentVariants } from "@/lib/constants";
@@ -194,7 +195,8 @@ export function notifyApprovers(...permissionIds: string[]) {
         const facultyDepts = r.faculty?.department ? [r.faculty.department] : [];
         // HODs see their whole department: faculty passes, and student passes routed to an HOD
         const studentDepts = r.approverType === "FACULTY_ADMIN" && r.student?.department ? [r.student.department] : [];
-        const hodDepts = [...new Set([...facultyDepts, ...studentDepts].flatMap((d) => [d, ...getDepartmentVariants(d)]))];
+        // A pass sent to the Principal concerns only the Principal (not the Dean or the HODs)
+        const hodDepts = r.approverType === "DIRECTOR" ? [] : [...new Set([...facultyDepts, ...studentDepts].flatMap((d) => [d, ...getDepartmentVariants(d)]))];
         const [warden, approver, deansAndHods] = await Promise.all([
           r.approverType === "WARDEN" && r.approverId
             ? prisma.warden.findUnique({ where: { id: r.approverId }, select: { profile: { select: profileSel } } })
@@ -221,6 +223,8 @@ export function notifyApprovers(...permissionIds: string[]) {
           // A Dean who does not approve faculty passes is never alerted (maxApprovals 0)
           const f = p && "faculty" in p ? (p as { faculty: { maxApprovals: number } | null }).faculty : undefined;
           if (p && p.role === "DEAN" && f !== undefined && !(f && f.maxApprovals > 0)) continue;
+          // A Director who is not the approving Principal is never alerted
+          if (p && p.role === "DIRECTOR" && f !== undefined && !(f && f.maxApprovals === PRINCIPAL_APPROVES)) continue;
           if (p) people.set(p.userId, { userId: p.userId, profileId: p.id, role: p.role });
         }
         // Never told about their own pass (an HOD asking for leave)

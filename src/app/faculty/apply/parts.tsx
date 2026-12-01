@@ -5,6 +5,7 @@ export type FacultyApproverOptions = {
   canChoose: boolean;
   hod: { id: string; name: string } | null;
   dean: { id: string; name: string } | null;
+  principal?: { id: string; name: string } | null;
 };
 
 /** Out on an exit pass with no return recorded yet: the same QR is scanned again to come back. */
@@ -26,6 +27,7 @@ export function approverText(p: any, options: FacultyApproverOptions | undefined
   if (p.approvalMode === "BOTH") {
     return `${one(t("HOD"), options?.hod?.name)}${p.hodApprovedAt ? " ✓" : ""} + ${one(t("Dean"), options?.dean?.name)}${p.deanApprovedAt ? " ✓" : ""}`;
   }
+  if (p.approverType === "DIRECTOR") return one(t("Principal"), options?.principal?.name);
   return p.approverType === "DEAN" ? one(t("Dean"), options?.dean?.name) : one(t("HOD"), options?.hod?.name);
 }
 

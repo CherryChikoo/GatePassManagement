@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import { PRINCIPAL_APPROVES_WHERE } from "@/server/approvable-scope";
 import { getDepartmentFullName, getDepartmentVariants } from "@/lib/constants";
 
 export type ResolvedApprover = {
@@ -16,38 +17,56 @@ export type ApproverResolution =
 
 // ─── Faculty / HOD passes ────────────────────────────────────────────────────
 
-export type FacultyApproverChoice = "HOD" | "DEAN" | "BOTH";
+export type FacultyApproverChoice = "HOD" | "DEAN" | "BOTH" | "PRINCIPAL";
 
 export type FacultyApproverOptions = {
   /** Only regular faculty choose; an HOD's own pass always goes to the Dean. */
   canChoose: boolean;
   hod: { id: string; name: string } | null;
   dean: { id: string; name: string } | null;
+  /** The ONE Director the Admin chose to approve faculty passes sent to "Principal" */
+  principal: { id: string; name: string } | null;
 };
 
 /**
  * Who can approve a faculty member's own pass:
- * - FACULTY: the HOD of their department and/or the Dean (they choose HOD, Dean, or Both)
+ * - FACULTY: the HOD of their department and/or the Dean, or the Principal (they choose HOD, Dean, Both or Principal)
  * - FACULTY_ADMIN (HOD): the Dean only
- * Never the requester themself; the Director does not approve passes.
+ * Never the requester themself; of the Directors only the one chosen Principal approves.
  */
 export async function getFacultyApproverOptions(user: {
   role: string;
   profileId: string;
 }): Promise<FacultyApproverOptions> {
-  const deanRow = await prisma.profile.findFirst({
-    where: { role: "DEAN", active: true, id: { not: user.profileId }, faculty: { maxApprovals: { gt: 0 } } },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, faculty: { select: { designation: true } } },
-  });
+  const [deanRow, principalRow] = await Promise.all([
+    prisma.profile.findFirst({
+      where: { role: "DEAN", active: true, id: { not: user.profileId }, faculty: { maxApprovals: { gt: 0 } } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, name: true, faculty: { select: { designation: true } } },
+    }),
+    // Faculty only (an HOD's pass goes to the Dean)
+    user.role === "FACULTY"
+      ? prisma.profile.findFirst({
+          where: { role: "DIRECTOR", active: true, id: { not: user.profileId }, faculty: PRINCIPAL_APPROVES_WHERE },
+          orderBy: { createdAt: "asc" },
+          select: { id: true, name: true, faculty: { select: { designation: true } } },
+        })
+      : Promise.resolve(null),
+  ]);
   // Show the Dean with their title, e.g. "Dr. Rao (Dean of Academics)"
   const deanDesignation = deanRow?.faculty?.designation?.trim();
   const dean = deanRow
     ? { id: deanRow.id, name: deanDesignation && deanDesignation !== "Dean" ? `${deanRow.name} (${deanDesignation})` : deanRow.name }
     : null;
 
+  // Shown with their title, e.g. "Dr. Rao (Principal)"
+  const principalTitle = principalRow?.faculty?.designation?.trim();
+  const principal = principalRow
+    ? { id: principalRow.id, name: principalTitle ? `${principalRow.name} (${principalTitle})` : principalRow.name }
+    : null;
+
   if (user.role !== "FACULTY") {
-    return { canChoose: false, hod: null, dean };
+    return { canChoose: false, hod: null, dean, principal: null };
   }
 
   const faculty = await prisma.faculty.findUnique({
@@ -69,7 +88,7 @@ export async function getFacultyApproverOptions(user: {
         })
       : null;
 
-  return { canChoose: true, hod, dean };
+  return { canChoose: true, hod, dean, principal };
 }
 
 /**

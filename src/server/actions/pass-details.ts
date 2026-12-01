@@ -21,7 +21,7 @@ const ROLE_LABEL: Record<string, string> = {
   FACULTY_ADMIN: "HOD",
   WARDEN: "Warden",
   DEAN: "Dean",
-  DIRECTOR: "Director",
+  DIRECTOR: "Principal",
 };
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -98,7 +98,7 @@ export async function getPassFullDetails(permissionId: string) {
       : p.approverType === "FACULTY_ADMIN"
       ? // An HOD's approverId is their Profile id (not a Faculty id)
         prisma.profile.findUnique({ where: { id: p.approverId }, select: { name: true } }).then((x) => (x ? { name: x.name, designation: null } : null))
-      : prisma.faculty.findUnique({ where: { id: p.approverId }, select: { designation: true, profile: { select: { name: true } } } }).then((f) => (f ? { name: f.profile.name, designation: f.designation } : null)),
+      : prisma.faculty.findFirst({ where: { OR: [{ id: p.approverId }, { profileId: p.approverId }] }, select: { designation: true, profile: { select: { name: true } } } }).then((f) => (f ? { name: f.profile.name, designation: f.designation } : null)),
   ]);
   if (!allowed) return { error: "You are not allowed to view this pass" };
 

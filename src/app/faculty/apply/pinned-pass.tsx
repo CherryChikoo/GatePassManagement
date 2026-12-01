@@ -72,6 +72,8 @@ export function PinnedPass({
   const waitingFor =
     pass.approvalMode === "BOTH"
       ? [!pass.hodApprovedAt && t("HOD"), !pass.deanApprovedAt && t("Dean")].filter(Boolean).join(` ${t("and")} `)
+      : pass.approverType === "DIRECTOR"
+      ? t("Principal")
       : pass.approverType === "DEAN"
       ? t("Dean")
       : t("HOD");

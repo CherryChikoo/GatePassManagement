@@ -76,8 +76,10 @@ async function historyScope(user: AuthUser): Promise<Scope> {
 async function decideScope(user: AuthUser): Promise<{ approvable: Prisma.PermissionWhereInput | null; mentorOnly: boolean; dual: Prisma.PermissionWhereInput; canApprove: boolean }> {
   const none: Prisma.PermissionWhereInput = {};
   if (user.role === "FACULTY") return { approvable: null, mentorOnly: true, dual: none, canApprove: false };
-  if (user.role === "WARDEN" || user.role === "FACULTY_ADMIN" || user.role === "DEAN") {
+  if (user.role === "WARDEN" || user.role === "FACULTY_ADMIN" || user.role === "DEAN" || user.role === "DIRECTOR") {
     const scope = await getApprovableScope(user);
+    // The Directors who are not the approving Principal only look (every pending pass, no buttons)
+    if (user.role === "DIRECTOR" && !scope) return { approvable: null, mentorOnly: false, dual: none, canApprove: false };
     // No approver record: nothing to decide
     const where: Prisma.PermissionWhereInput = scope ? scope.where : { id: "__none__" };
     // "Both HOD and Dean" passes this login already approved wait for the other: not theirs to decide now

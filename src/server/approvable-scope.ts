@@ -13,6 +13,17 @@ export const deanCanApprove = (faculty: { maxApprovals: number | null } | null |
   !!faculty && (faculty.maxApprovals ?? 0) > 0;
 
 /**
+ * Same idea for the ONE Principal (a Director) who approves faculty passes sent to
+ * "Principal" (stored with approverType DIRECTOR). Every Director's Faculty record was
+ * created with maxApprovals 999, so the Principal marker is a different number, 1000
+ * (no SQL needed): the Admin switches exactly one Director to 1000.
+ */
+export const PRINCIPAL_APPROVES = 1000;
+export const PRINCIPAL_APPROVES_WHERE = { maxApprovals: PRINCIPAL_APPROVES } as const;
+export const principalCanApprove = (faculty: { maxApprovals: number | null } | null | undefined): boolean =>
+  !!faculty && faculty.maxApprovals === PRINCIPAL_APPROVES;
+
+/**
  * Builds the Prisma filter for PENDING permissions the given approver may act on.
  * Returns null when the user has no approver record.
  */
@@ -22,7 +33,7 @@ export async function getApprovableScope(user: AuthUser): Promise<{
   wardenRecordId: string | null;
 } | null> {
   // Approvers: HOD (department students + department faculty), Warden (own
-  // hostellers), Dean (faculty / HOD passes). Faculty and the Director do not approve.
+  // hostellers), Dean (faculty / HOD passes), the approving Principal (a Director; passes sent to Principal).
   switch (user.role) {
     case "WARDEN": {
       const warden = await prisma.warden.findUnique({ where: { profileId: user.profileId }, select: { id: true } });
@@ -65,15 +76,26 @@ export async function getApprovableScope(user: AuthUser): Promise<{
       if (!faculty || !deanCanApprove(faculty)) return null;
       // The Dean acts on faculty / HOD passes routed to the Dean, and on passes
       // where the faculty member asked for BOTH HOD and Dean (never students,
-      // never their own). Legacy passes routed to the Director are handled here too.
+      // never their own). 
       return {
         where: {
           facultyId: { not: null },
           AND: [
             { facultyId: { not: faculty.id } },
-            { OR: [{ approverType: { in: ["DEAN", "DIRECTOR"] } }, { approvalMode: "BOTH" }] },
+            { OR: [{ approverType: "DEAN" }, { approvalMode: "BOTH" }] },
           ],
         },
+        facultyRecordId: faculty.id,
+        wardenRecordId: null,
+      };
+    }
+    case "DIRECTOR": {
+      const faculty = await prisma.faculty.findUnique({ where: { profileId: user.profileId }, select: { id: true, maxApprovals: true } });
+      // A Director who is not the approving Principal decides nothing (they can still view)
+      if (!faculty || !principalCanApprove(faculty)) return null;
+      // Faculty passes sent to "Principal" (never students, never their own)
+      return {
+        where: { facultyId: { not: null }, AND: [{ facultyId: { not: faculty.id } }, { approverType: "DIRECTOR" }] },
         facultyRecordId: faculty.id,
         wardenRecordId: null,
       };

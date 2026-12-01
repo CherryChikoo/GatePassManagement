@@ -16,7 +16,7 @@ export function approverText(r: any): string {
     }
     if (r.approverType === "DEAN") return "Dean";
     if (r.approverType === "FACULTY_ADMIN") return "HOD";
-    if (r.approverType === "DIRECTOR") return "Director";
+    if (r.approverType === "DIRECTOR") return "Principal";
     return r.approverType || "—";
   }
   if (r.approverType === "WARDEN") return "Hostel Warden";

@@ -296,7 +296,7 @@ const APPROVER_ROLE: Record<string, string> = {
   FACULTY_ADMIN: "HOD",
   WARDEN: "Warden",
   DEAN: "Dean",
-  DIRECTOR: "Director",
+  DIRECTOR: "Principal",
 };
 
 /** Names and roles of the people who approved a pass. */

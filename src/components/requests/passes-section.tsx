@@ -46,7 +46,7 @@ type Feed = {
 const NO_ROWS: any[] = [];
 const VIEW_ONLY = ["DIRECTOR", "SECURITY_SUPERVISOR", "ADMIN"];
 const SEES_BOTH = ["FACULTY_ADMIN", "DEAN", "DIRECTOR", "SECURITY_SUPERVISOR", "ADMIN"];
-const BATCH_ROLES = ["FACULTY_ADMIN", "DEAN", "WARDEN"];
+const BATCH_ROLES = ["FACULTY_ADMIN", "DEAN", "DIRECTOR", "WARDEN"];
 
 /** A student pass still with the mentor: the HOD cannot decide yet */
 const isWaitingMentor = (r: any) => !r.facultyId && r.status === "PENDING" && r.mentorStatus === "WAITING" && !r.mentorUnavailable && !r.mine;
@@ -62,7 +62,6 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
-  const viewOnly = VIEW_ONLY.includes(role);
   const showWho = SEES_BOTH.includes(role);
 
   const [view, setView] = useState<View>(initialView === "history" ? "HISTORY" : "DECIDE");
@@ -107,6 +106,8 @@ export function PassesSection({ role, today: todayAtLoad, initialView, initialDa
   const params = { view, who, type, result: view === "HISTORY" ? result : "ALL", date: view === "HISTORY" ? date : "", q, page };
   const list = usePagedList<Feed>("passes", params, () => callList("getPassesFeed", [params], 12_000), view === "HISTORY" ? ["requests", "gate"] : ["requests"]);
   const data = list.data;
+  // The one approving Principal (a Director) decides faculty passes sent to Principal; other Directors only look
+  const viewOnly = VIEW_ONLY.includes(role) && !(role === "DIRECTOR" && data?.canApprove === true);
   // A Dean who does not approve faculty passes sees them but never gets buttons or select-all
   const actRole = data?.canApprove === false ? "VIEWER" : role;
   const canBatch = BATCH_ROLES.includes(actRole);

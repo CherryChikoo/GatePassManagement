@@ -73,17 +73,17 @@ export async function createFacultyPermissionRequest(formData: FormData, type: "
 
   if (type !== "EXIT" && type !== "ENTRY") return { error: "Invalid pass type" };
 
-  // Faculty choose the approver: own-department HOD, Dean, or Both (both must approve).
-  // The Director never approves passes.
+  // Faculty choose the approver: own-department HOD, Dean, Both (both must approve) or the Principal
+  // (the one Director the Admin chose; stored as approverType DIRECTOR).
   const options = await getFacultyApproverOptions(user);
-  let approverType: "FACULTY_ADMIN" | "DEAN";
+  let approverType: "FACULTY_ADMIN" | "DEAN" | "DIRECTOR";
   let approverId: string;
   let approvalMode: "SINGLE" | "BOTH" = "SINGLE";
 
   const rawChoice = String(formData.get("approverChoice") || "").toUpperCase();
   // No choice sent (older client): HOD if available, otherwise Dean
   const choice: FacultyApproverChoice =
-    rawChoice === "HOD" || rawChoice === "DEAN" || rawChoice === "BOTH"
+    rawChoice === "HOD" || rawChoice === "DEAN" || rawChoice === "BOTH" || rawChoice === "PRINCIPAL"
       ? rawChoice
       : options.hod
       ? "HOD"
@@ -93,6 +93,10 @@ export async function createFacultyPermissionRequest(formData: FormData, type: "
     if (!options.hod) return { error: "No HOD is assigned to your department. Choose the Dean instead." };
     approverType = "FACULTY_ADMIN";
     approverId = options.hod.id;
+  } else if (choice === "PRINCIPAL") {
+    if (!options.principal) return { error: "No Principal is available to approve passes. Choose your HOD or the Dean instead." };
+    approverType = "DIRECTOR";
+    approverId = options.principal.id;
   } else if (choice === "DEAN") {
     if (!options.dean) return { error: "No Dean is available. Choose your HOD instead." };
     approverType = "DEAN";
@@ -167,6 +171,7 @@ export async function createFacultyPermissionRequest(formData: FormData, type: "
   revalidatePath("/director");
   revalidatePath("/dean");
   revalidatePath("/dean/requests");
+  revalidatePath("/director/requests");
 
   notifyApprovers(permission.id);
   return { success: true, permissionId: permission.id };
@@ -207,6 +212,7 @@ export async function cancelFacultyPermissionRequest(permissionId: string) {
   revalidatePath("/director");
   revalidatePath("/dean");
   revalidatePath("/dean/requests");
+  revalidatePath("/director/requests");
   notifyApprovers(permissionId);
   notifyPassHolder(permissionId);
   return { success: true };

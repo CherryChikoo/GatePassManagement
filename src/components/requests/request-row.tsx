@@ -92,7 +92,7 @@ export function MentorTag({ req }: { req: any }) {
  */
 export function canDecide(req: any, role: string): boolean {
   if (!req || req.status !== "PENDING" || req.mine) return false;
-  if (role !== "WARDEN" && role !== "FACULTY_ADMIN" && role !== "DEAN") return false;
+  if (role !== "WARDEN" && role !== "FACULTY_ADMIN" && role !== "DEAN" && role !== "DIRECTOR") return false;
   if (!req.facultyId && req.mentorStatus === "WAITING" && !req.mentorUnavailable) return false;
   if (req.approvalMode === "BOTH") {
     if (role === "DEAN" && req.deanApprovedAt) return false;

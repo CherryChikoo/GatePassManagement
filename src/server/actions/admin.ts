@@ -35,7 +35,7 @@ import { getDepartmentVariants, listedDepartmentCode } from "@/lib/constants";
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { notifyApprovers } from "@/lib/realtime/notify";
-import { DEAN_APPROVES_WHERE, deanCanApprove } from "@/server/approvable-scope";
+import { DEAN_APPROVES_WHERE, PRINCIPAL_APPROVES, PRINCIPAL_APPROVES_WHERE, deanCanApprove, principalCanApprove } from "@/server/approvable-scope";
 import { studyProblem } from "@/server/actions/promotion";
 import { fillMovementPeople } from "@/lib/people";
 import { PARENT_FIELDS, PARENT_SELECT, cleanParentDetails, parentDetailsProblem } from "@/lib/students/parents";
@@ -760,7 +760,12 @@ export async function getUsers(
     roleFilter === "DEAN"
       ? (await prisma.faculty.count({ where: { ...DEAN_APPROVES_WHERE, profile: { role: "DEAN", active: true } } })) === 0
       : false;
-  const result = { users, total, noDeanApproves };
+  // The Director tab warns when no active Director is the approving Principal
+  const noPrincipalApproves =
+    roleFilter === "DIRECTOR"
+      ? (await prisma.faculty.count({ where: { ...PRINCIPAL_APPROVES_WHERE, profile: { role: "DIRECTOR", active: true } } })) === 0
+      : false;
+  const result = { users, total, noDeanApproves, noPrincipalApproves };
   return result;
 }
 
@@ -1067,6 +1072,14 @@ export async function updateUserDetails(profileId: string, rawData: Record<strin
       writes.push(prisma.faculty.updateMany({ where: { id: { not: profile.faculty.id }, profile: { role: "DEAN" } }, data: { maxApprovals: 0 } }));
     }
     writes.push(prisma.faculty.update({ where: { id: profile.faculty.id }, data: { maxApprovals: data.approvesFacultyPasses ? 999 : 0 } }));
+  }
+  if (profile.role === "DIRECTOR" && profile.faculty && typeof data.approvesFacultyPasses === "boolean") {
+    // The ONE Principal who approves faculty passes sent to "Principal" (marker 1000; every other Director keeps 999)
+    if (data.approvesFacultyPasses && !profile.active) return { error: "Turn this Director’s login on before letting them approve faculty passes as Principal." };
+    if (data.approvesFacultyPasses) {
+      writes.push(prisma.faculty.updateMany({ where: { id: { not: profile.faculty.id }, maxApprovals: PRINCIPAL_APPROVES, profile: { role: "DIRECTOR" } }, data: { maxApprovals: 999 } }));
+    }
+    writes.push(prisma.faculty.update({ where: { id: profile.faculty.id }, data: { maxApprovals: data.approvesFacultyPasses ? PRINCIPAL_APPROVES : 999 } }));
   }
   if (["FACULTY", "FACULTY_ADMIN", "DIRECTOR", "DEAN"].includes(profile.role) && profile.faculty) {
     writes.push(
@@ -1883,12 +1896,17 @@ export async function changeStaffRole(profileId: string, newRole: string, confir
       where: {
         status: "PENDING",
         facultyId: { not: null },
-        AND: [{ facultyId: { not: fac.id } }, { OR: [{ approverType: { in: ["DEAN", "DIRECTOR"] } }, { approvalMode: "BOTH" }] }],
+        AND: [{ facultyId: { not: fac.id } }, { OR: [{ approverType: "DEAN" }, { approvalMode: "BOTH" }] }],
       },
     });
     strandedWho = "This Dean is the one who approves faculty passes";
+  } else if (from === "DIRECTOR" && principalCanApprove(fac)) {
+    stranded = await prisma.permission.count({
+      where: { status: "PENDING", approverType: "DIRECTOR", facultyId: { not: null }, AND: [{ facultyId: { not: fac.id } }] },
+    });
+    strandedWho = "This Director is the Principal who approves faculty passes";
   }
-  const approvedFacultyPasses = from === "DEAN" && deanCanApprove(fac);
+  const approvedFacultyPasses = (from === "DEAN" && deanCanApprove(fac)) || (from === "DIRECTOR" && principalCanApprove(fac));
   const ownPending = to === "FACULTY" ? 0 : await prisma.permission.count({ where: { facultyId: fac.id, status: "PENDING", approverType: { not: "DEAN" } } });
 
   if (!confirmed) {
@@ -1900,6 +1918,7 @@ export async function changeStaffRole(profileId: string, newRole: string, confir
         stranded,
         strandedWho,
         approvedFacultyPasses,
+        approverRole: from === "DIRECTOR" ? "Principal" : "Dean",
         ownPending,
       },
     };
@@ -1918,7 +1937,8 @@ export async function changeStaffRole(profileId: string, newRole: string, confir
     await prisma.$transaction([
       prisma.profile.update({ where: { id: target.id }, data: { role: to as Role } }),
       // Leaving Dean, or becoming one: never an approver until the Admin switches it on
-      ...(from === "DEAN" || to === "DEAN" ? [prisma.faculty.update({ where: { id: fac.id }, data: { maxApprovals: 0 } })] : []),
+      // (Leaving Director: no longer the Principal who approves, same reset)
+      ...(from === "DEAN" || to === "DEAN" || (from === "DIRECTOR" && principalCanApprove(fac)) ? [prisma.faculty.update({ where: { id: fac.id }, data: { maxApprovals: 0 } })] : []),
       ...(reroute
         ? [
             prisma.permission.updateMany({
@@ -1945,7 +1965,7 @@ export async function changeStaffRole(profileId: string, newRole: string, confir
   notifyRoleChanged({ target: { id: target.id, userId: target.userId, name: target.name }, from: SWAP_LABEL[from], to: SWAP_LABEL[to], by: { profileId: admin.profileId, name: admin.name } });
   revalidatePath("/admin/users");
   const noApprovingDean = (to === "FACULTY_ADMIN" || to === "DEAN" || to === "DIRECTOR") && ownPending > 0 && !reroute;
-  return { success: true, role: to, stranded, approvedFacultyPasses, noApprovingDean };
+  return { success: true, role: to, stranded, approvedFacultyPasses, approverRole: from === "DIRECTOR" ? "Principal" : "Dean", noApprovingDean };
 }
 
 /** The Admin users list's search + filters as one database condition */

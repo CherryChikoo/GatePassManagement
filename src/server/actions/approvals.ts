@@ -33,7 +33,7 @@ export async function handleApproval(
   reason?: string,
   expiryMinutes?: number
 ) {
-  const user = await requireRole("WARDEN", "FACULTY_ADMIN", "DEAN");
+  const user = await requireRole("WARDEN", "FACULTY_ADMIN", "DEAN", "DIRECTOR");
 
   if (typeof permissionId !== "string" || !permissionId) return { error: "Invalid request" };
   if (action !== "APPROVE" && action !== "REJECT") return { error: "Invalid action" };
@@ -44,7 +44,7 @@ export async function handleApproval(
   }
 
   const scope = await getApprovableScope(user);
-  if (!scope) return { error: user.role === "DEAN" ? "You do not approve faculty passes" : "Approver record not found" };
+  if (!scope) return { error: user.role === "DEAN" || user.role === "DIRECTOR" ? "You do not approve faculty passes" : "Approver record not found" };
 
   const permission = await prisma.permission.findFirst({
     where: { AND: [{ id: permissionId, status: "PENDING" }, scope.where] },
@@ -237,7 +237,7 @@ export async function batchApproval(
   action: "APPROVE" | "REJECT",
   reason?: string
 ) {
-  await requireRole("WARDEN", "FACULTY_ADMIN", "DEAN");
+  await requireRole("WARDEN", "FACULTY_ADMIN", "DEAN", "DIRECTOR");
 
   const parsed = batchApprovalSchema.safeParse({ permissionIds, action, reason: reason ?? "" });
   if (!parsed.success) {

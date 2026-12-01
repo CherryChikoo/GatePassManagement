@@ -33,7 +33,7 @@ const ROLE_NAME: Record<string, string> = {
 
 const FACULTY_ROLES = ["FACULTY", "FACULTY_ADMIN", "DIRECTOR", "DEAN"];
 
-type RolePreview = { name: string; from: string; to: string; stranded: number; strandedWho: string; approvedFacultyPasses: boolean; ownPending: number };
+type RolePreview = { name: string; from: string; to: string; stranded: number; strandedWho: string; approvedFacultyPasses: boolean; approverRole?: string; ownPending: number };
 
 /** The department list's code for a stored department ("Computer Science…" → "CSE"); "OTHER" when not in the list */
 function departmentCode(stored: string): { code: string; custom: string } {
@@ -199,7 +199,7 @@ function EditForm({
             role === "DEAN" ? `Dean of ${get("deanOf").trim().replace(/^dean\s+of\s+/i, "")}` : get("designation"),
           hostelBlock: get("hostelBlock"),
           gateId: get("gateId"),
-          ...(role === "DEAN" ? { approvesFacultyPasses: formData.get("approvesFacultyPasses") === "on" } : {}),
+          ...(role === "DEAN" || role === "DIRECTOR" ? { approvesFacultyPasses: formData.get("approvesFacultyPasses") === "on" } : {}),
           ...(user.role === "SECURITY" ? { isHeadSecurity: formData.get("isHeadSecurity") === "on" } : {}),
         });
       }
@@ -243,7 +243,7 @@ function EditForm({
       }
       const notes: string[] = [];
       if (res.stranded > 0) notes.push(t("{n} pending passes have nobody to decide them yet.", { n: res.stranded }));
-      if (res.approvedFacultyPasses) notes.push(t("No Dean approves faculty passes now: turn it on for another Dean."));
+      if (res.approvedFacultyPasses) notes.push(res.approverRole === "Principal" ? t("No Principal approves faculty passes now: turn it on for another Director.") : t("No Dean approves faculty passes now: turn it on for another Dean."));
       if (res.noApprovingDean) notes.push(t("Their own pending passes wait: no Dean approves faculty passes."));
       const from = ROLE_NAME[role] ?? role;
       setMovedFrom(from);
@@ -374,15 +374,26 @@ function EditForm({
               </label>
             </>
           ) : (
-            <Input
-              label={role === "DIRECTOR" ? "Title *" : "Designation"}
-              name="designation"
-              required={role === "DIRECTOR"}
-              maxLength={100}
-              placeholder={role === "DIRECTOR" ? "e.g. Managing Director" : "e.g. Assistant Professor"}
-              defaultValue={user.faculty?.designation || ""}
-              wrapperClassName="sm:col-span-2"
-            />
+            <>
+              <Input
+                label={role === "DIRECTOR" ? "Title *" : "Designation"}
+                name="designation"
+                required={role === "DIRECTOR"}
+                maxLength={100}
+                placeholder={role === "DIRECTOR" ? "e.g. Managing Director" : "e.g. Assistant Professor"}
+                defaultValue={user.faculty?.designation || ""}
+                wrapperClassName="sm:col-span-2"
+              />
+              {role === "DIRECTOR" && (
+                <label className="flex items-start gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 px-4 py-3 cursor-pointer sm:col-span-2 hover:border-zinc-700 transition-colors">
+                  <input type="checkbox" name="approvesFacultyPasses" defaultChecked={user.faculty?.maxApprovals === 1000} className="mt-0.5 h-4 w-4 accent-orange-500" />
+                  <span>
+                    <span className="block text-sm font-medium text-zinc-200">{t("Approves faculty passes as Principal")}</span>
+                    <span className="block text-xs text-zinc-500">{t("Only one Director can. Turning this on takes it away from the Director who has it now; faculty choose “Principal” on their pass and this Director decides it.")}</span>
+                  </span>
+                </label>
+              )}
+            </>
           )}
         </Part>
         </div>
@@ -432,7 +443,7 @@ function EditForm({
               <ul className="list-disc space-y-1 pl-5 text-zinc-300">
                 <li>{t("They move from {from} to {to}: their screens, rights and approvals become the {to}'s.", { from: rolePreview.from, to: rolePreview.to })}</li>
                 <li>{t("Department, title and mentor links stay as they are; update the Job details after the move. They are signed out of every device and sign in again.")}</li>
-                {rolePreview.approvedFacultyPasses && <li>{t("They approve faculty passes now: that stops until you turn it on for another Dean.")}</li>}
+                {rolePreview.approvedFacultyPasses && <li>{rolePreview.approverRole === "Principal" ? t("They approve faculty passes as Principal now: that stops until you turn it on for another Director.") : t("They approve faculty passes now: that stops until you turn it on for another Dean.")}</li>}
                 {rolePreview.stranded > 0 && (
                   <li className="font-semibold text-red-600">
                     {t("{n} pending passes would have nobody to decide them. {why}.", { n: rolePreview.stranded, why: rolePreview.strandedWho })}
