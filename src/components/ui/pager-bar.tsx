@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useT } from "@/components/providers/language-provider";
 import { useSecurityLook } from "@/lib/ui/security-look";
+import { scrollPageToTop } from "@/lib/ui/scroll-top";
 
 /** The app frames (dashboard shell, student shell) render this slot at the bottom of the screen. */
 export const PAGE_FOOTER_SLOT_ID = "page-footer-slot";
@@ -149,6 +150,47 @@ export function PagerBar({ page, pageSize, total, onPageChange, hrefForPage, ite
   );
 
   if (inline) return bar;
-  // Docked at the bottom of the screen; until the slot is found (first paint) render nothing
-  return slot ? createPortal(bar, slot) : null;
+
+  // End of the list: a clear "Next page" right where the reader arrives (when there is one)
+  const nextLabel = (
+    <>
+      <span>{t("Next page")}</span>
+      <span className={cn("rounded-full px-2.5 py-0.5 tabular-nums", big ? "bg-white/20 text-base" : "bg-white/20 text-xs")}>
+        {current + 1} / {pages}
+      </span>
+      <ChevronRight className={big ? "h-6 w-6" : "h-5 w-5"} aria-hidden="true" />
+    </>
+  );
+  const nextCls = cn(
+    "mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_22px_-14px_rgba(210,52,32,0.75)] transition-[filter,transform] hover:brightness-105 active:scale-[0.99]",
+    big ? "h-16 text-lg" : "h-12 text-sm"
+  );
+  const endButton =
+    current < pages ? (
+      hrefForPage ? (
+        <Link href={hrefForPage(current + 1)} className={nextCls}>
+          {nextLabel}
+        </Link>
+      ) : onPageChange ? (
+        <button
+          type="button"
+          className={nextCls}
+          onClick={() => {
+            onPageChange(current + 1);
+            // The new page starts at its top
+            scrollPageToTop();
+          }}
+        >
+          {nextLabel}
+        </button>
+      ) : null
+    ) : null;
+
+  // Docked at the bottom of the screen; until the slot is found (first paint) the bar is not drawn
+  return (
+    <>
+      {endButton}
+      {slot ? createPortal(bar, slot) : null}
+    </>
+  );
 }
