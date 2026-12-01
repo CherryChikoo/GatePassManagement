@@ -336,7 +336,8 @@ export function WardenStudentsClient({ user }: Props) {
           </div>
         </div>
 
-        {/* Filters */}
+        {/* Filters, in one toolbar card */}
+        <div className="rounded-3xl border border-zinc-800/80 bg-zinc-900 p-2.5 shadow-card">
         <StudentFilters
           value={filters}
           onChange={(next) => {
@@ -345,6 +346,7 @@ export function WardenStudentsClient({ user }: Props) {
           }}
           showType={false}
         />
+        </div>
 
         {/* Success alert */}
         {success && (

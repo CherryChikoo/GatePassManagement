@@ -345,8 +345,9 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
           </div>
         </div>
 
-        {/* Current students or the ones who graduated */}
-        <div role="tablist" aria-label="Students" className="inline-flex w-full rounded-full border border-zinc-800 bg-zinc-900 p-1 shadow-card sm:w-auto">
+        {/* One toolbar: Current / Graduated, then the filters (one line on wide screens, stacked on phones) */}
+        <div className="flex flex-col gap-3 rounded-3xl border border-zinc-800/80 bg-zinc-900 p-2.5 shadow-card lg:flex-row lg:items-center">
+        <div role="tablist" aria-label="Students" className="inline-flex w-full shrink-0 rounded-full bg-zinc-950 p-1 lg:w-auto">
           {(["CURRENT", "GRADUATED"] as const).map((s) => (
             <button
               key={s}
@@ -368,7 +369,7 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
           ))}
         </div>
 
-        {/* Filters */}
+        <span className="hidden h-8 w-px shrink-0 bg-zinc-800 lg:block" aria-hidden="true" />
         <StudentFilters
           value={filters}
           onChange={(next) => {
@@ -376,6 +377,7 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
             setCurrentPage(1);
           }}
         />
+        </div>
 
         {/* Success alert */}
         {success && (
