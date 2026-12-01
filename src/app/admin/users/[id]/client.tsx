@@ -14,7 +14,7 @@ import { PassFullDetails, prefetchPassDetails } from "@/components/passes/pass-f
 import { istDateString } from "@/lib/time/ist";
 import { scheduledNote } from "@/lib/pass-dates";
 import { actionErrorMessage } from "@/lib/deployment";
-import { adminNavItems, facultyNavItems, wardenNavItems, securityNavItems } from "@/components/dashboard/layout";
+import { adminNavItems, facultyNavItems, facultyAdminNavItems, wardenNavItems, securityNavItems, deanNavItems, directorNavItems } from "@/components/dashboard/layout";
 
 import React, { useState } from "react";
 import Link from "next/link";
@@ -120,19 +120,19 @@ export function UserDetailClient({
   const PERM_PAGE_SIZE = 10;
 
   // Determine back link and nav items based on viewer's role
-  const backHref =
-    currentUser.role === "FACULTY"
-      ? "/faculty/students"
-      : currentUser.role === "WARDEN"
-        ? "/warden/requests"
-        : "/admin/users";
-
-  const navItems =
-    currentUser.role === "FACULTY"
-      ? facultyNavItems
-      : currentUser.role === "WARDEN"
-        ? wardenNavItems
-        : adminNavItems;
+  // Each viewer keeps their OWN menu and back link (an HOD once got the Admin menu here: every click
+  // then hit an Admin-only page)
+  const ROLE_HOME: Record<string, { back: string; nav: typeof adminNavItems }> = {
+    ADMIN: { back: "/admin/users", nav: adminNavItems },
+    FACULTY: { back: "/faculty/students", nav: facultyNavItems },
+    FACULTY_ADMIN: { back: "/faculty-admin/students", nav: facultyAdminNavItems },
+    WARDEN: { back: "/warden/students", nav: wardenNavItems },
+    DEAN: { back: "/dean", nav: deanNavItems },
+    DIRECTOR: { back: "/director", nav: directorNavItems },
+  };
+  const home = ROLE_HOME[currentUser.role] ?? ROLE_HOME.ADMIN;
+  const backHref = home.back;
+  const navItems = home.nav;
 
   const isStudent = user.role === "STUDENT";
   const student = user.student;

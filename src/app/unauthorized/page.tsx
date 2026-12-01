@@ -24,8 +24,8 @@ export default async function UnauthorizedPage() {
         </p>
 
         <div className="mt-6">
-          {/* Signed out by itself after a short countdown. Security stays signed in: back to their own home instead */}
-          <AutoLeave mode={user.role === "SECURITY" ? "home" : "signout"} home={getRoleDashboardPath(user.role)} />
+          {/* Never signs anyone out: back to their own home after a short countdown */}
+          <AutoLeave mode="home" home={getRoleDashboardPath(user.role)} />
         </div>
       </div>
     </div>
