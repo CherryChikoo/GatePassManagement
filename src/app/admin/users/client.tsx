@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { logoutAction } from "@/server/actions/auth";
 import { 
-  toggleUserActive, 
   deleteUser,
   getUserDetails,
   assignFacultyToStudent,
@@ -61,6 +60,7 @@ const usersKey = (role: string, page: number, q = "", f: Record<string, string> 
 import { AccountSyncPanel } from "./account-sync-panel";
 import { UserEditModal } from "@/components/users/user-edit-modal";
 import { UserCreateModal } from "@/components/users/user-create-modal";
+import { AccountSwitchDialog, DisabledNote, forgetDisabledNote, type DisabledInfo, type SwitchTarget } from "@/components/users/account-switch";
 import { SignOutEverywhereDialog } from "@/components/users/sign-out-everywhere";
 import { Search,
   UserPlus,
@@ -170,7 +170,7 @@ export function UserManagementClient({
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
-  const [toggling, setToggling] = useState<string | null>(null);
+  const [switchTarget, setSwitchTarget] = useState<SwitchTarget | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [userToDelete, setUserToDelete] = useState<string | null>(null);
   const [signOutTarget, setSignOutTarget] = useState<{ id: string; name: string } | null>(null);
@@ -226,40 +226,23 @@ export function UserManagementClient({
     window.history.replaceState(null, "", `/admin/users?page=${next}${role !== "ALL" ? `&role=${role}` : ""}`);
   }
 
-  async function handleToggle(profileId: string) {
-    setToggling(profileId);
-    
-    // Optimistic UI update
+  /** Disable / enable: opens the reason dialog (the change is made there) */
+  function handleToggle(profileId: string) {
+    const u = usersData.users.find((x: any) => x.id === profileId);
+    if (!u) return;
+    setPageError(null);
+    setSwitchTarget({ id: u.id, name: u.name, active: !!u.active });
+  }
+
+  function switchDone(target: SwitchTarget, res: { disabledInfo: DisabledInfo }) {
+    forgetDisabledNote(target.id);
     setUsersData((prev) => ({
       ...prev,
-      users: prev.users.map((u) => 
-        u.id === profileId ? { ...u, active: !u.active } : u
-      ),
+      users: prev.users.map((u) => (u.id === target.id ? { ...u, active: !target.active, disabledInfo: res.disabledInfo } : u)),
     }));
-
-    const undo = () =>
-      setUsersData((prev) => ({
-        ...prev,
-        users: prev.users.map((u) => (u.id === profileId ? { ...u, active: !u.active } : u)),
-      }));
-    setPageError(null);
-    let ok = false;
-    try {
-      const res = await toggleUserActive(profileId);
-      if (res?.error) {
-        undo();
-        setPageError(res.error);
-      } else ok = true;
-    } catch (err) {
-      undo();
-      setPageError(actionErrorMessage(err, "Failed to update the account status."));
-    }
-    setToggling(null);
-    if (ok) {
-      useAppStore.getState().refresh(true, true);
-      refreshList();
-    }
-    return ok;
+    setSuccess(target.active ? `${target.name} is disabled and signed out.` : `${target.name} can sign in again.`);
+    useAppStore.getState().refresh(true, true);
+    refreshList();
   }
 
   function handleDeleteClick(profileId: string) {
@@ -304,7 +287,7 @@ export function UserManagementClient({
     const id = userToDelete;
     setUserToDelete(null);
     setDeleteError(null);
-    if (await handleToggle(id)) setSuccess("Account deactivated. Its gate-pass history is kept.");
+    handleToggle(id);
   }
 
   async function handleViewDetails(profileId: string, role: string) {
@@ -461,10 +444,9 @@ export function UserManagementClient({
       <RowActions>
         <IconAction
           label={u.active ? "Disable" : "Enable"}
-          icon={toggling === u.id ? <Loader2 className="animate-spin" /> : u.active ? <Ban /> : <CircleCheck />}
+          icon={u.active ? <Ban /> : <CircleCheck />}
           tone={u.active ? "danger" : "success"}
           onClick={() => handleToggle(u.id)}
-          disabled={toggling === u.id}
         />
         <IconAction label="Sign out of all devices" icon={<LogOut />} tone="coral" onClick={() => setSignOutTarget({ id: u.id, name: u.name })} />
       </RowActions>
@@ -478,10 +460,10 @@ export function UserManagementClient({
         <IconAction label="Edit" icon={<PencilLine />} tone="coral" onClick={() => handleOpenEdit(u)} />
         <IconAction
           label={u.active ? "Disable" : "Enable"}
-          icon={toggling === u.id ? <Loader2 className="animate-spin" /> : u.active ? <Ban /> : <CircleCheck />}
+          icon={u.active ? <Ban /> : <CircleCheck />}
           tone={u.active ? "danger" : "success"}
           onClick={() => handleToggle(u.id)}
-          disabled={toggling === u.id || deleting === u.id}
+          disabled={deleting === u.id}
         />
         <IconAction label="Sign out of all devices" icon={<LogOut />} tone="coral" onClick={() => setSignOutTarget({ id: u.id, name: u.name })} />
         <IconAction
@@ -489,7 +471,7 @@ export function UserManagementClient({
           icon={deleting === u.id ? <Loader2 className="animate-spin" /> : <Trash2 />}
           tone="danger"
           onClick={() => handleDeleteClick(u.id)}
-          disabled={deleting === u.id || toggling === u.id}
+          disabled={deleting === u.id}
         />
         {isExpanded !== undefined && (
           <IconAction
@@ -581,6 +563,7 @@ export function UserManagementClient({
                   {u.active ? "Active" : "Disabled"}
                 </Badge>
               </div>
+              {!u.active && <DisabledNote profileId={u.id} info={u.disabledInfo} />}
             </div>
           </div>
         </div>
@@ -626,7 +609,8 @@ export function UserManagementClient({
               <CalendarDays className="h-3.5 w-3.5 text-orange-400" />
               Account
             </span>
-            <p className="text-base font-semibold text-zinc-100">{u.active ? "Active" : "Deactivated"}</p>
+            <p className="text-base font-semibold text-zinc-100">{u.active ? "Active" : "Disabled"}</p>
+            {!u.active && <DisabledNote profileId={u.id} info={u.disabledInfo} />}
             <p className="text-sm font-medium text-zinc-400">Added {joined}</p>
           </div>
         </div>
@@ -1071,6 +1055,7 @@ export function UserManagementClient({
         gates={gates}
       />
 
+      <AccountSwitchDialog target={switchTarget} onClose={() => setSwitchTarget(null)} onDone={switchDone} />
       <SignOutEverywhereDialog profileId={signOutTarget?.id ?? null} name={signOutTarget?.name ?? ""} onClose={() => setSignOutTarget(null)} />
 
       {/* Delete Confirmation Modal */}

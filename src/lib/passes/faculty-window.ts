@@ -39,14 +39,33 @@ type PassLike = {
 const clock = (v: string | Date) =>
   new Date(v).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 
-/** Half-Day CL: the morning half is an ENTRY pass, the afternoon half an EXIT pass */
-export function halfDaySession(p: PassLike): "MORNING" | "AFTERNOON" | null {
+/**
+ * Half-Day CL: the morning half is an ENTRY pass, the afternoon half an EXIT pass. A Custom
+ * one is recorded in `destination` ("Custom"); older passes (no destination) follow the type.
+ */
+export function halfDaySession(p: PassLike & { destination?: string | null }): "MORNING" | "AFTERNOON" | "CUSTOM" | null {
   if (p.requestType !== "HALF_DAY_CL") return null;
+  if (p.destination === "Custom") return "CUSTOM";
   return p.type === "ENTRY" ? "MORNING" : "AFTERNOON";
+}
+
+/** "Morning", "Afternoon" or "Custom · 10:00 AM – 1:30 PM" (English; pass through t() for Morning / Afternoon / Custom) */
+export function halfDayText(p: PassLike & { destination?: string | null }, t: (s: string) => string): string | null {
+  const s = halfDaySession(p);
+  if (!s) return null;
+  const label = t(s === "MORNING" ? "Morning" : s === "AFTERNOON" ? "Afternoon" : "Custom");
+  return s === "CUSTOM" && facultyWindowText(p) ? `${label} · ${facultyWindowText(p)}` : label;
 }
 
 /** "3:00 PM – 4:00 PM", or null when the pass has no time window */
 export function facultyWindowText(p: PassLike): string | null {
+  if (p.requestType === "OD") {
+    // "1 Dec, 10:00 AM – 4:00 PM" (one day) or "1 Dec, 10:00 AM – 2 Dec, 4:00 PM"
+    if (!p.expectedExit || !p.expectedReturn) return null;
+    const day = (v: string | Date) => new Date(v).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+    const sameDay = day(p.expectedExit) === day(p.expectedReturn);
+    return `${day(p.expectedExit)}, ${clock(p.expectedExit)} – ${sameDay ? "" : `${day(p.expectedReturn)}, `}${clock(p.expectedReturn)}`;
+  }
   if (p.requestType !== "ONE_HOUR" && p.requestType !== "HALF_DAY_CL") return null;
   if (!p.expectedExit) return null;
   // Permission to come in: just the arrival time
@@ -56,7 +75,8 @@ export function facultyWindowText(p: PassLike): string | null {
 
 /** The moment this pass is meant to be scanned at the gate (null = no planned time) */
 export function plannedScanAt(p: PassLike): Date | null {
-  if (p.requestType === "ONE_HOUR") return p.expectedExit ? new Date(p.expectedExit) : null;
+  // Permission, and OD (start time of the first day; no early limit)
+  if (p.requestType === "ONE_HOUR" || p.requestType === "OD") return p.expectedExit ? new Date(p.expectedExit) : null;
   if (p.requestType === "HALF_DAY_CL") {
     const at = p.type === "ENTRY" ? p.expectedReturn : p.expectedExit;
     return at ? new Date(at) : null;

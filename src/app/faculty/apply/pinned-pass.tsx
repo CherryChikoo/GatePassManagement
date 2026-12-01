@@ -111,7 +111,7 @@ export function PinnedPass({
           <dl className="grid grid-cols-2 gap-2 sm:gap-3">
             <Cell icon={<FileText />} label={t("Request type")} value={reqType || pass.purpose} />
             <Cell icon={<CalendarDays />} label={t("Date")} value={passDates(pass)} />
-            {windowText && <Cell icon={<Clock />} label={session ? t(session === "MORNING" ? "Morning" : "Afternoon") : t("Time")} value={windowText} />}
+            {windowText && <Cell icon={<Clock />} label={session ? t(session === "MORNING" ? "Morning" : session === "AFTERNOON" ? "Afternoon" : "Custom") : t("Time")} value={windowText} />}
             <Cell icon={<UserRound />} label={t("Approver")} value={approverText(pass, options, t)} />
             <Cell icon={<Clock />} label={t("Requested")} value={pass.createdAt ? formatDateTime(pass.createdAt) : "—"} />
             <Cell icon={<FileText />} label={t("Reason")} value={pass.purpose} className="col-span-2" />

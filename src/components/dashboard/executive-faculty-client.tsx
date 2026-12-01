@@ -26,7 +26,11 @@ import {
   Check,
   X,
   ChevronRight,
+  Ban,
+  CircleCheck,
 } from "lucide-react";
+import { AccountSwitchDialog, DisabledNote, forgetDisabledNote, type DisabledInfo, type SwitchTarget } from "@/components/users/account-switch";
+import { showToast } from "@/lib/toast";
 import { dt, PersonCell, RowActions, IconAction } from "@/components/ui/data-table";
 import { PagerBar } from "@/components/ui/pager-bar";
 
@@ -44,6 +48,11 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
   const [selectedFaculty, setSelectedFaculty] = useState<any | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 20;
+  // Dean / Director: disable or enable a faculty member (not HODs); reason dialog
+  const canSwitch = role === "DEAN" || role === "DIRECTOR";
+  const [switchTarget, setSwitchTarget] = useState<SwitchTarget | null>(null);
+  const [override, setOverride] = useState<Record<string, { active: boolean; info: DisabledInfo }>>({});
+  const isActive = (f: any) => (override[f.id] ? override[f.id].active : f.active !== false);
 
   // One page at a time from the server (search and filters run in the database);
   // a page seen before shows at once, the last one stays on screen while the next loads
@@ -239,8 +248,8 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
                         </span>
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5">
-                        <Badge variant={f.active !== false ? "success" : "danger"}>
-                          {f.active !== false ? "Active" : "Disabled"}
+                        <Badge variant={isActive(f) ? "success" : "danger"}>
+                          {isActive(f) ? "Active" : "Disabled"}
                         </Badge>
                         <ChevronRight className="h-4 w-4 text-zinc-500" />
                       </span>
@@ -326,8 +335,8 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
 
                         {/* Status */}
                         <td className={dt.td}>
-                          <Badge variant={f.active !== false ? "success" : "danger"}>
-                            {f.active !== false ? "Active" : "Disabled"}
+                          <Badge variant={isActive(f) ? "success" : "danger"}>
+                            {isActive(f) ? "Active" : "Disabled"}
                           </Badge>
                         </td>
 
@@ -335,6 +344,14 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
                         <td className={dt.tdActions}>
                           <RowActions>
                             <IconAction label="View Record" icon={<Eye />} onClick={() => setSelectedFaculty(f)} />
+                            {canSwitch && !isHOD && (
+                              <IconAction
+                                label={isActive(f) ? "Disable" : "Enable"}
+                                icon={isActive(f) ? <Ban /> : <CircleCheck />}
+                                tone={isActive(f) ? "danger" : "success"}
+                                onClick={() => setSwitchTarget({ id: f.id, name: f.name, active: isActive(f) })}
+                              />
+                            )}
                           </RowActions>
                         </td>
                       </tr>
@@ -355,6 +372,17 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
         total={total}
         onPageChange={(p) => setCurrentPage(Math.min(totalPages, Math.max(1, p)))}
         itemLabel="faculty members"
+      />
+
+      <AccountSwitchDialog
+        target={switchTarget}
+        onClose={() => setSwitchTarget(null)}
+        onDone={(target, res) => {
+          forgetDisabledNote(target.id);
+          setOverride((prev) => ({ ...prev, [target.id]: { active: !target.active, info: res.disabledInfo } }));
+          showToast({ id: "acct-switch", message: target.active ? `${target.name} is disabled and signed out` : `${target.name} can sign in again`, tone: "success", durationMs: 4000 });
+          dir.reloadAll();
+        }}
       />
 
       {/* Faculty Details Modal */}
@@ -387,14 +415,28 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end sm:gap-1">
-                <Badge variant={selectedFaculty.active !== false ? "success" : "danger"}>
-                  {selectedFaculty.active !== false ? "Active Account" : "Disabled Account"}
+                <Badge variant={isActive(selectedFaculty) ? "success" : "danger"}>
+                  {isActive(selectedFaculty) ? "Active Account" : "Disabled Account"}
                 </Badge>
                 {selectedFaculty.role === "FACULTY_ADMIN" && (
                   <span className="text-[11px] font-medium text-orange-400">HOD Leadership</span>
                 )}
               </div>
             </div>
+            {!isActive(selectedFaculty) && (
+              <DisabledNote profileId={selectedFaculty.id} info={override[selectedFaculty.id]?.info} className="-mt-2 px-1" />
+            )}
+            {canSwitch && selectedFaculty.role === "FACULTY" && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-10 w-full sm:w-auto"
+                onClick={() => setSwitchTarget({ id: selectedFaculty.id, name: selectedFaculty.name, active: isActive(selectedFaculty) })}
+              >
+                {isActive(selectedFaculty) ? <Ban className="h-3.5 w-3.5 text-red-500" /> : <CircleCheck className="h-3.5 w-3.5 text-emerald-600" />}
+                {isActive(selectedFaculty) ? "Disable account" : "Enable account"}
+              </Button>
+            )}
 
             {/* Academic & Contact Information */}
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">

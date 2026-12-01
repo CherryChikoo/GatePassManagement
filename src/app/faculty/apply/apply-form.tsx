@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Briefcase, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, Moon, Sun, LogIn, LogOut, Send, UserCheck } from "lucide-react";
+import { Briefcase, Building2, CalendarDays, CalendarRange, ClipboardList, Check, Clock, Moon, SlidersHorizontal, Sun, LogIn, LogOut, Send, UserCheck } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
@@ -119,7 +119,11 @@ export function ApplyForm({ onSubmitted, halfDay }: { onSubmitted: () => void; h
   const [endDate, setEndDate] = useState<string>("");
   // Permission: the time they go out / come in. Half-Day CL: which half. OD: one day or several.
   const [startTime, setStartTime] = useState<string>("");
-  const [session, setSession] = useState<"MORNING" | "AFTERNOON">("AFTERNOON");
+  const [session, setSession] = useState<"MORNING" | "AFTERNOON" | "CUSTOM">("AFTERNOON");
+  // OD end time (last day), and Custom half-day start / end
+  const [endTime, setEndTime] = useState<string>("17:00");
+  const [customStart, setCustomStart] = useState<string>(halfDay.afternoonStart);
+  const [customEnd, setCustomEnd] = useState<string>(halfDay.afternoonEnd);
   const [odSeveral, setOdSeveral] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -145,9 +149,10 @@ export function ApplyForm({ onSubmitted, halfDay }: { onSubmitted: () => void; h
     const total = Number(startTime.slice(0, 2)) * 60 + Number(startTime.slice(3)) + PERMISSION_MINUTES;
     return total >= 24 * 60 ? "" : clock12(`${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`);
   })();
-  const sessions = [
+  const sessions: { value: "MORNING" | "AFTERNOON" | "CUSTOM"; label: string; icon: ReactNode; range: string }[] = [
     { value: "MORNING" as const, label: t("Morning"), icon: <Sun className="h-5 w-5" />, range: `${clock12(halfDay.morningStart)} – ${clock12(halfDay.morningEnd)}` },
     { value: "AFTERNOON" as const, label: t("Afternoon"), icon: <Moon className="h-5 w-5" />, range: `${clock12(halfDay.afternoonStart)} – ${clock12(halfDay.afternoonEnd)}` },
+    { value: "CUSTOM", label: t("Custom"), icon: <SlidersHorizontal className="h-5 w-5" />, range: customStart && customEnd ? `${clock12(customStart)} – ${clock12(customEnd)}` : "—" },
   ];
   // Pre-fill the next quarter hour once on the client (avoids a server / client mismatch)
   useEffect(() => {
@@ -274,7 +279,8 @@ export function ApplyForm({ onSubmitted, halfDay }: { onSubmitted: () => void; h
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {/* Date (and for a Permission its time and back-by) on one line: no empty gaps */}
+        <div className={cn("grid grid-cols-1 gap-4", isHalfDay ? "" : isPermission && type !== "EXIT" ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
           <div className="min-w-0">
             <label htmlFor="startDate" className={LABEL}>
               {t("Start Date")} *
@@ -307,52 +313,104 @@ export function ApplyForm({ onSubmitted, halfDay }: { onSubmitted: () => void; h
             </div>
           </div>
           )}
+          {/* Permission: the time they go out (or come in); out = back by one hour later */}
+          {isPermission && (
+            <>
+              <div className="min-w-0">
+                <label htmlFor="startTime" className={LABEL}>
+                  {type === "EXIT" ? t("Going out at") : t("Coming in at")} *
+                </label>
+                <Time12Input id="startTime" value={startTime} onChange={setStartTime} required />
+                <input type="hidden" name="startTime" value={startTime} />
+              </div>
+              {type === "EXIT" && (
+                <div className="min-w-0">
+                  <p className={LABEL}>{t("Back by")}</p>
+                  <div className="flex h-12 items-center gap-2 rounded-2xl bg-zinc-950 px-4 text-[15px] font-semibold text-zinc-100">
+                    <Clock className="h-4 w-4 shrink-0 text-orange-500" aria-hidden="true" />
+                    {backBy || "—"}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </div>
 
-        {/* Permission: the time they go out (or come in); out = back by one hour later */}
-        {isPermission && (
+        {/* OD: start time on the first day, end time on the last day */}
+        {isOd && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="min-w-0">
               <label htmlFor="startTime" className={LABEL}>
-                {type === "EXIT" ? t("Going out at") : t("Coming in at")} *
+                {t("Start time")} *
               </label>
               <Time12Input id="startTime" value={startTime} onChange={setStartTime} required />
               <input type="hidden" name="startTime" value={startTime} />
             </div>
-            {type === "EXIT" && (
-              <div className="min-w-0">
-                <p className={LABEL}>{t("Back by")}</p>
-                <div className="flex h-12 items-center gap-2 rounded-2xl bg-zinc-950 px-4 text-[15px] font-semibold text-zinc-100">
-                  <Clock className="h-4 w-4 shrink-0 text-orange-500" aria-hidden="true" />
-                  {backBy || "—"}
-                </div>
-              </div>
-            )}
+            <div className="min-w-0">
+              <label htmlFor="endTime" className={LABEL}>
+                {t("End time")} *
+              </label>
+              <Time12Input id="endTime" value={endTime} onChange={setEndTime} required />
+              <input type="hidden" name="endTime" value={endTime} />
+            </div>
           </div>
         )}
 
-        {/* Half-Day CL: Morning (come in when it ends) or Afternoon (go out when it starts) */}
+        {/* Half-Day CL: Morning, Afternoon or Custom times */}
         {isHalfDay && (
-          <fieldset className="min-w-0">
+          <fieldset className="min-w-0 space-y-3">
             <legend className="sr-only">{t("Session")}</legend>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {sessions.map((o) => (
-                <label
-                  key={o.value}
-                  className={cn(
-                    "flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border bg-white px-4 py-3 transition-[border-color,box-shadow]",
-                    session === o.value ? "border-orange-500/70 shadow-[0_0_0_3px_rgba(255,99,74,0.16),0_10px_22px_-16px_rgba(207,62,37,0.6)]" : "border-orange-500/15 hover:border-orange-500/40"
-                  )}
-                >
-                  <input type="radio" name="session" value={o.value} checked={session === o.value} onChange={() => setSession(o.value)} className="sr-only" />
-                  <span className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">{o.icon}</span>
-                  <span className="min-w-0">
-                    <span className="block text-[15px] font-semibold text-zinc-100">{o.label}</span>
-                    <span className="block text-[14px] font-medium tabular-nums text-zinc-500">{o.range}</span>
-                  </span>
-                </label>
-              ))}
+            <div className="grid grid-cols-1 gap-2.5 min-[480px]:grid-cols-3">
+              {sessions.map((o) => {
+                const on = session === o.value;
+                return (
+                  <label
+                    key={o.value}
+                    className={cn(
+                      "relative flex min-h-[68px] cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-3 transition-[border-color,background-color,box-shadow]",
+                      on ? "border-[#f2492f] bg-orange-500/[0.09] shadow-[0_10px_22px_-16px_rgba(207,62,37,0.6)]" : "border-zinc-800 bg-white hover:border-orange-500/40"
+                    )}
+                  >
+                    <input type="radio" name="session" value={o.value} checked={on} onChange={() => setSession(o.value)} className="sr-only" />
+                    <span
+                      className={cn(
+                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors",
+                        on ? "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[0_8px_16px_-10px_rgba(210,52,32,0.7)]" : "border border-zinc-300 bg-white text-zinc-500"
+                      )}
+                    >
+                      {o.icon}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[16px] font-semibold text-zinc-100">{o.label}</span>
+                      <span className="block text-[14px] font-semibold tabular-nums text-zinc-300">{o.range}</span>
+                    </span>
+                    {on && (
+                      <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#f2492f] text-white" aria-hidden="true">
+                        <Check className="h-3 w-3" strokeWidth={3} />
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
             </div>
+            {session === "CUSTOM" && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <label htmlFor="customStart" className={LABEL}>
+                    {t("Start time")} *
+                  </label>
+                  <Time12Input id="customStart" value={customStart} onChange={setCustomStart} required />
+                  <input type="hidden" name="customStart" value={customStart} />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="customEnd" className={LABEL}>
+                    {t("End time")} *
+                  </label>
+                  <Time12Input id="customEnd" value={customEnd} onChange={setCustomEnd} required />
+                  <input type="hidden" name="customEnd" value={customEnd} />
+                </div>
+              </div>
+            )}
           </fieldset>
         )}
 

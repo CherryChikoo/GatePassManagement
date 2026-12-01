@@ -22,7 +22,11 @@ import {
   ChevronDown,
   History,
   Eye,
+  Ban,
+  CircleCheck,
 } from "lucide-react";
+import { AccountSwitchDialog, DisabledNote, forgetDisabledNote, type DisabledInfo, type SwitchTarget } from "@/components/users/account-switch";
+import { showToast } from "@/lib/toast";
 
 interface Props {
   user?: { name: string; email: string; role: string; profileId: string };
@@ -35,9 +39,28 @@ export function FacultyAdminFacultyClient({ user }: Props) {
   const [expandedFacultyId, setExpandedFacultyId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 15;
+  // Disable / enable (reason dialog); shown at once, the list refresh confirms
+  const [switchTarget, setSwitchTarget] = useState<SwitchTarget | null>(null);
+  const [activeOverride, setActiveOverride] = useState<Record<string, { active: boolean; info: DisabledInfo }>>({});
 
   if (!isReady || !allUsers) {
     return <DashboardSkeleton />;
+  }
+
+  const isActive = (f: any) => (activeOverride[f.id] ? activeOverride[f.id].active : f.active !== false);
+  const switchAction = (f: any) => (
+    <IconAction
+      label={isActive(f) ? "Disable" : "Enable"}
+      icon={isActive(f) ? <Ban /> : <CircleCheck />}
+      tone={isActive(f) ? "danger" : "success"}
+      onClick={() => setSwitchTarget({ id: f.id, name: f.name, active: isActive(f) })}
+    />
+  );
+  function switchDone(target: SwitchTarget, res: { disabledInfo: DisabledInfo }) {
+    forgetDisabledNote(target.id);
+    setActiveOverride((prev) => ({ ...prev, [target.id]: { active: !target.active, info: res.disabledInfo } }));
+    showToast({ id: "acct-switch", message: target.active ? `${target.name} is disabled and signed out` : `${target.name} can sign in again`, tone: "success", durationMs: 4000 });
+    useAppStore.getState().refresh(true, true);
   }
 
   // 1. Exclude HOD / Head of Department / FACULTY_ADMIN / current user
@@ -141,10 +164,11 @@ export function FacultyAdminFacultyClient({ user }: Props) {
             Account Status
           </span>
           <div className="flex items-center gap-2 pt-0.5">
-            <Badge variant={f.active !== false ? "success" : "danger"}>
-              {f.active !== false ? "Active" : "Disabled"}
+            <Badge variant={isActive(f) ? "success" : "danger"}>
+              {isActive(f) ? "Active" : "Disabled"}
             </Badge>
           </div>
+          {!isActive(f) && <DisabledNote profileId={f.id} info={activeOverride[f.id]?.info} />}
         </div>
       </div>
     </div>
@@ -219,13 +243,14 @@ export function FacultyAdminFacultyClient({ user }: Props) {
                           </span>
                         )}
                         <span className="mt-1.5 block">
-                          <Badge variant={f.active !== false ? "success" : "danger"}>
-                            {f.active !== false ? "Active" : "Disabled"}
+                          <Badge variant={isActive(f) ? "success" : "danger"}>
+                            {isActive(f) ? "Active" : "Disabled"}
                           </Badge>
                         </span>
                       </span>
                     </button>
                     <RowActions className="shrink-0 gap-0.5">
+                      {switchAction(f)}
                       <IconAction label="History" icon={<History />} href={`/faculty-admin/faculty/${f.id}`} />
                       <IconAction
                         label={isExpanded ? "Hide Details" : "View Details"}
@@ -312,14 +337,15 @@ export function FacultyAdminFacultyClient({ user }: Props) {
 
                           {/* Status */}
                           <td className={dt.td}>
-                            <Badge variant={f.active !== false ? "success" : "danger"}>
-                              {f.active !== false ? "Active" : "Disabled"}
+                            <Badge variant={isActive(f) ? "success" : "danger"}>
+                              {isActive(f) ? "Active" : "Disabled"}
                             </Badge>
                           </td>
 
                           {/* Actions */}
                           <td className={dt.tdActions}>
                             <RowActions>
+                              {switchAction(f)}
                               <IconAction label="History" icon={<History />} href={`/faculty-admin/faculty/${f.id}`} />
                               <IconAction
                                 label={isExpanded ? "Hide Details" : "View Details"}
@@ -371,6 +397,8 @@ export function FacultyAdminFacultyClient({ user }: Props) {
           )}
         </CardContent>
       </Card>
+
+      <AccountSwitchDialog target={switchTarget} onClose={() => setSwitchTarget(null)} onDone={switchDone} />
 
       <PagerBar
         page={currentPage}

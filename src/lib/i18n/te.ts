@@ -2212,4 +2212,12 @@ export const te: Record<string, string> = {
   "The afternoon must end after it starts": "మధ్యాహ్నం ప్రారంభం తర్వాతే ముగియాలి",
   "The afternoon cannot start before the morning ends": "ఉదయం ముగియకముందే మధ్యాహ్నం ప్రారంభం కాకూడదు",
   "Could not save. Has faculty_pass_config.sql been run?": "సేవ్ చేయలేకపోయాము. faculty_pass_config.sql నడిపారా?",
+
+  // Half-Day CL Custom and OD times
+  Custom: "కస్టమ్",
+  "Start time": "ప్రారంభ సమయం",
+  "End time": "ముగింపు సమయం",
+  "Choose Morning, Afternoon or Custom": "ఉదయం, మధ్యాహ్నం లేదా కస్టమ్ ఎంచుకోండి",
+  "Choose the start and end time": "ప్రారంభ మరియు ముగింపు సమయాలను ఎంచుకోండి",
+  "The end time must be after the start time": "ముగింపు సమయం ప్రారంభ సమయం తర్వాత ఉండాలి",
 };

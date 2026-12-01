@@ -855,3 +855,12 @@ html[lang="te"] .security-text {
 @media (prefers-reduced-motion: reduce) {
   .reminder-pulse { animation: none; }
 }
+
+/* A popup is open: the page behind (under the frosted backdrop) holds still, so scrolling the
+   popup never makes the blur redraw (see lockPageScroll) */
+html.popup-open [data-page-scroll] *,
+html.popup-open [data-page-scroll] *::before,
+html.popup-open [data-page-scroll] *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}

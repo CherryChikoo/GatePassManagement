@@ -230,6 +230,51 @@ export function notifyOwnDetailsChanged(args: { person: { id: string; name: stri
   });
 }
 
+/**
+ * An account was disabled / enabled again, with the reason given: every Admin is told, and for a
+ * faculty member the HOD(s) of their department too (never the person who did it).
+ */
+export function notifyAccountStatusChanged(args: {
+  target: { id: string; name: string; role: string; department?: string | null };
+  disabled: boolean;
+  reason: string;
+  by: { profileId: string; name: string };
+}) {
+  later(async () => {
+    try {
+      const people = new Map<string, Person>();
+      for (const a of await activeAdmins()) people.set(a.id, a);
+      const variants = args.target.role === "FACULTY" ? getDepartmentVariants(args.target.department) : [];
+      if (variants.length) {
+        const hods = await prisma.profile.findMany({
+          where: { role: "FACULTY_ADMIN", active: true, faculty: { department: { in: variants } } },
+          select: { id: true, userId: true },
+          take: 10,
+        });
+        for (const h of hods) people.set(h.id, h);
+      }
+      people.delete(args.by.profileId);
+      people.delete(args.target.id);
+      const key = `acctstatus:${args.target.id}:${randomUUID()}`;
+      const body = `${args.by.name} ${args.disabled ? "disabled" : "enabled"} ${args.target.name}${args.reason ? `: ${args.reason}` : ""}`;
+      await send(
+        [...people.values()].map((p) => ({
+          profileId: p.id,
+          userId: p.userId,
+          kind: "system" as const,
+          level: "IMPORTANT" as const,
+          title: args.disabled ? "Account disabled" : "Account enabled",
+          body,
+          link: null,
+          dedupeKey: key,
+        }))
+      );
+    } catch (err: any) {
+      console.warn("[notify] account status notification failed:", err?.message);
+    }
+  });
+}
+
 /** A faculty member moved department: the HOD(s) of the department they left and of the one they joined are told */
 export function notifyDepartmentHods(args: { person: { id: string; name: string }; from: string; to: string }) {
   later(async () => {

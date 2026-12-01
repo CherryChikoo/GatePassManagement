@@ -7,6 +7,7 @@ import type { Prisma } from "@prisma/client";
 import { checkRateLimit } from "@/lib/auth/rate-limiter";
 import { clearRoleLine } from "@/lib/auth/titles";
 import { signOutEverywhere } from "@/lib/auth/sign-out-all";
+import { clearDisabledInfo, readDisabledInfo, writeDisabledInfo } from "@/lib/auth/disabled-info";
 import { notifyTopic } from "@/lib/realtime/notify";
 import { personalTopic, SIGN_OUT_TOPIC } from "@/lib/realtime/topics";
 import { requireRole, getAuthUser, invalidateProfileCache } from "@/lib/auth/helpers";
@@ -39,7 +40,7 @@ import { DEAN_APPROVES_WHERE, PRINCIPAL_APPROVES, PRINCIPAL_APPROVES_WHERE, dean
 import { studyProblem } from "@/server/actions/promotion";
 import { fillMovementPeople } from "@/lib/people";
 import { PARENT_FIELDS, PARENT_SELECT, cleanParentDetails, parentDetailsProblem } from "@/lib/students/parents";
-import { notifyStudentEditedByHod, notifyStudentPasswordChanged, notifyRoleChanged, notifyDepartmentHods } from "@/lib/notifications/account-events";
+import { notifyStudentEditedByHod, notifyStudentPasswordChanged, notifyRoleChanged, notifyDepartmentHods, notifyAccountStatusChanged } from "@/lib/notifications/account-events";
 
 // In-memory caches to make frequent admin dashboard, gates, and user navigation blazing fast
 // No in-memory copies of lists here: the portal runs on several server
@@ -342,30 +343,59 @@ export async function createUser(formData: FormData) {
 }
 
 /**
- * Enables / disables a login.
- * - Main Admin: any account except Admins.
- * - HOD: students of their own department only.
+ * Who may switch this account on / off (null = allowed, otherwise the reason).
+ * - Admin: any account except their own.
+ * - HOD: students of their department (as before) and FACULTY of their own department.
+ * - Dean / Director: any FACULTY member (never an HOD, Dean, Director or Admin).
  */
-export async function toggleUserActive(profileId: string) {
-  const user = await requireRole("ADMIN", "FACULTY_ADMIN");
+async function accountSwitchProblem(
+  user: { role: string; userId: string; profileId: string },
+  profile: { role: string; userId: string; id?: string; faculty: { department: string | null } | null },
+  profileId: string
+): Promise<string | null> {
+  if (profile.userId === user.userId) return "You can't disable your own account";
+  if (user.role === "ADMIN") return null;
+  if (user.role === "FACULTY_ADMIN") {
+    const scope = await getStaffScope(user as any);
+    if (profile.role === "STUDENT") {
+      return (await canViewProfile(scope, profileId)) ? null : "This student is not in your department";
+    }
+    if (profile.role !== "FACULTY") return "You can enable or disable students and faculty only";
+    if (scope.kind !== "FACULTY_ADMIN" || !getDepartmentVariants(profile.faculty?.department).some((d) => scope.deptVariants.includes(d))) {
+      return "This faculty member is not in your department";
+    }
+    return null;
+  }
+  if (user.role === "DEAN" || user.role === "DIRECTOR") {
+    return profile.role === "FACULTY" ? null : "You can enable or disable faculty members only";
+  }
+  return "Not allowed";
+}
+
+/**
+ * Enables / disables a login (see accountSwitchProblem for who may).
+ * Disabling needs a reason (2-300 characters): it is kept with who and when (login metadata), the
+ * person's sessions end, and the Admins (and a faculty member's HODs) are told. Enabling takes an
+ * optional short reason (told to the same people, not kept).
+ */
+export async function toggleUserActive(profileId: string, reason?: string) {
+  const user = await requireRole("ADMIN", "FACULTY_ADMIN", "DEAN", "DIRECTOR");
   if (typeof profileId !== "string" || !profileId) return { error: "User not found" };
 
   const profile = await prisma.profile.findUnique({
     where: { id: profileId },
-    select: { active: true, role: true, userId: true, faculty: { select: { id: true } } },
+    select: { id: true, name: true, active: true, role: true, userId: true, faculty: { select: { id: true, department: true } } },
   });
 
   if (!profile) return { error: "User not found" };
 
-  // Admins may disable other admins (never themselves); HODs only reach students (below)
-  if (profile.userId === user.userId) return { error: "You can't disable your own account" };
-  if (user.role === "FACULTY_ADMIN") {
-    if (profile.role !== "STUDENT") return { error: "You can enable or disable students only" };
-    const scope = await getStaffScope(user);
-    if (!(await canViewProfile(scope, profileId))) return { error: "This student is not in your department" };
-  }
+  const problem = await accountSwitchProblem(user, profile, profileId);
+  if (problem) return { error: problem };
 
   const nextActive = !profile.active;
+  const why = typeof reason === "string" ? reason.trim() : "";
+  if (why.length > 300) return { error: "The reason is too long (300 characters at most)." };
+  if (!nextActive && why.length < 2) return { error: "Enter the reason for disabling this account." };
 
   // Ban/unban in Supabase Auth too, so a deactivated user cannot sign in or refresh a session.
   const { error: authError } = await getAdminSupabase().auth.admin.updateUserById(profile.userId, {
@@ -376,6 +406,25 @@ export async function toggleUserActive(profileId: string) {
   await prisma.profile.update({
     where: { id: profileId },
     data: { active: nextActive },
+  });
+
+  try {
+    if (nextActive) {
+      await clearDisabledInfo(profile.userId);
+    } else {
+      await writeDisabledInfo(profile.userId, { name: user.name, role: user.role }, why);
+      // Their open sessions end at once (not after up to an hour)
+      await signOutEverywhere(profile.userId, { name: user.name, role: "Account disabled" });
+      notifyTopic(personalTopic(profile.userId), SIGN_OUT_TOPIC);
+    }
+  } catch (err: any) {
+    console.warn("[toggleUserActive] reason / sign-out not saved:", err?.message);
+  }
+  notifyAccountStatusChanged({
+    target: { id: profile.id, name: profile.name, role: profile.role, department: profile.faculty?.department ?? null },
+    disabled: !nextActive,
+    reason: why,
+    by: { profileId: user.profileId, name: user.name },
   });
 
   // A mentor switched off: their waiting passes can now be decided by the HOD (tell the HOD)
@@ -392,7 +441,21 @@ export async function toggleUserActive(profileId: string) {
   clearAdminCaches();
   revalidatePath("/admin/users");
   revalidatePath("/faculty-admin/students");
-  return { success: true };
+  revalidatePath("/faculty-admin/faculty");
+  return { success: true, disabledInfo: nextActive ? null : { reason: why, by: user.name, at: new Date().toISOString() } };
+}
+
+/** Why / by whom / when an account was disabled (for the person's page and list rows); same scope as switching it */
+export async function getAccountDisabledInfo(profileId: string) {
+  const user = await requireRole("ADMIN", "FACULTY_ADMIN", "DEAN", "DIRECTOR");
+  if (typeof profileId !== "string" || !profileId) return null;
+  const profile = await prisma.profile.findUnique({
+    where: { id: profileId },
+    select: { id: true, active: true, role: true, userId: true, faculty: { select: { department: true } } },
+  });
+  if (!profile || profile.active) return null;
+  if (user.role !== "ADMIN" && (await accountSwitchProblem({ ...user, userId: "" }, profile, profileId))) return null;
+  return readDisabledInfo(profile.userId);
 }
 
 /**

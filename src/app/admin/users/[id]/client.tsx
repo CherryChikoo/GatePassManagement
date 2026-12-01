@@ -5,6 +5,7 @@ import { Banner } from "@/components/ui/banner";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { DateField } from "@/components/ui/date-field";
 import { ResetPasswordButton } from "@/components/users/reset-password-button";
+import { AccountSwitchDialog, DisabledNote, forgetDisabledNote, type DisabledInfo, type SwitchTarget } from "@/components/users/account-switch";
 import { SignOutEverywhereButton } from "@/components/users/sign-out-everywhere";
 import { UserEditModal } from "@/components/users/user-edit-modal";
 import { showToast } from "@/lib/toast";
@@ -39,7 +40,6 @@ import {
 } from "@/lib/utils";
 import { logoutAction } from "@/server/actions/auth";
 import {
-  toggleUserActive,
 } from "@/server/actions/admin";
 import { BackButton } from "@/components/ui/back-button";
 import {
@@ -107,7 +107,8 @@ export function UserDetailClient({
   const [permSearch, setPermSearch] = useState("");
   const [movSearch, setMovSearch] = useState("");
   const [success, setSuccess] = useState<string | null>(null);
-  const [toggling, setToggling] = useState(false);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [disabledInfo, setDisabledInfo] = useState<DisabledInfo | undefined>(undefined);
   // A pass opened from "Past Permissions Taken"
   const [openPassId, setOpenPassId] = useState<string | null>(null);
   const [toggleError, setToggleError] = useState<string | null>(null);
@@ -216,26 +217,13 @@ export function UserDetailClient({
     return matchesFilter && matchesSearch;
   });
 
-  // Handle active status toggle
-  async function handleToggleStatus() {
-    const wasActive = user.active;
-    setToggling(true);
-    setToggleError(null);
-    setSuccess(null);
-    try {
-      const res = await toggleUserActive(user.id);
-      if (res?.error) {
-        setToggleError(res.error);
-      } else {
-        setUser((prev: any) => ({ ...prev, active: !wasActive }));
-        setSuccess(wasActive ? `${user.name} is disabled and can no longer sign in.` : `${user.name} can sign in again.`);
-        router.refresh();
-      }
-    } catch (err: any) {
-      setToggleError(actionErrorMessage(err, "Could not change the account status. Please try again."));
-    } finally {
-      setToggling(false);
-    }
+  // Disable / enable: the reason dialog makes the change
+  function switchDone(target: SwitchTarget, res: { disabledInfo: DisabledInfo }) {
+    forgetDisabledNote(target.id);
+    setUser((prev: any) => ({ ...prev, active: !target.active }));
+    setDisabledInfo(res.disabledInfo);
+    setSuccess(target.active ? `${user.name} is disabled and signed out.` : `${user.name} can sign in again.`);
+    router.refresh();
   }
 
   // Handle save edit details
@@ -268,6 +256,11 @@ export function UserDetailClient({
 
   return (
     <>
+      <AccountSwitchDialog
+        target={switchOpen ? { id: user.id, name: user.name, active: !!user.active } : null}
+        onClose={() => setSwitchOpen(false)}
+        onDone={switchDone}
+      />
       <div className="mx-auto max-w-7xl space-y-6 lg:space-y-8 pb-16">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           {/* Breadcrumb Navigation */}
@@ -365,6 +358,8 @@ export function UserDetailClient({
                     </Badge>
                   </div>
 
+                  {!user.active && <DisabledNote profileId={user.id} info={disabledInfo} />}
+
                   {/* Secondary info */}
                   <div className="flex flex-wrap items-center gap-y-1 gap-x-4 text-xs sm:text-sm text-zinc-500">
                     <span className="flex items-center gap-1.5 text-zinc-300 min-w-0 break-all">
@@ -395,8 +390,10 @@ export function UserDetailClient({
                 )}
                 {(currentUser.role === "ADMIN" || (currentUser.role === "FACULTY_ADMIN" && user.role === "STUDENT")) && (
                   <Button
-                    onClick={handleToggleStatus}
-                    loading={toggling}
+                    onClick={() => {
+                      setToggleError(null);
+                      setSwitchOpen(true);
+                    }}
                     variant="outline"
                     size="sm"
                     className="h-10 sm:h-9"

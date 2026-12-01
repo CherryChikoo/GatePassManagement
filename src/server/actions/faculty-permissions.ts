@@ -32,7 +32,10 @@ export async function createFacultyPermissionRequest(formData: FormData, type: "
     startDate: (formData.get("startDate") as string) || "",
     endDate: (formData.get("endDate") as string) || "",
     startTime: (formData.get("startTime") as string) || "",
+    endTime: (formData.get("endTime") as string) || "",
     session: (formData.get("session") as string) || "",
+    customStart: (formData.get("customStart") as string) || "",
+    customEnd: (formData.get("customEnd") as string) || "",
     reason: (formData.get("reason") as string) || "",
     note: (formData.get("note") as string) || "",
   });
@@ -127,6 +130,7 @@ export async function createFacultyPermissionRequest(formData: FormData, type: "
   let passType: "EXIT" | "ENTRY" = type;
   let expectedExit: Date | null = null;
   let expectedReturn: Date | null = null;
+  let sessionLabel: string | null = null;
   if (input.requestType === "ONE_HOUR") {
     const start = input.startTime ? istDateTime(input.startDate, input.startTime) : null;
     if (!start) return { error: "Choose the time you are going out" };
@@ -138,15 +142,40 @@ export async function createFacultyPermissionRequest(formData: FormData, type: "
       if (end.getTime() > istDayRange(start).end.getTime()) return { error: "The hour must end within the day. Choose an earlier time." };
       expectedReturn = end;
     }
+  } else if (input.requestType === "OD") {
+    // On Duty: starts at the start time of the first day, ends at the end time of the last day
+    // (a normal exit + return pass; the back-by follows the end time)
+    if (!input.startTime || !input.endTime) return { error: "Choose the start and end time" };
+    const start = istDateTime(input.startDate, input.startTime);
+    const end = istDateTime(endDateStr, input.endTime);
+    if (!start || !end) return { error: "Invalid dates" };
+    if (end.getTime() <= start.getTime()) return { error: "The end time must be after the start time" };
+    expectedExit = start;
+    expectedReturn = end;
   } else if (input.requestType === "HALF_DAY_CL") {
-    if (input.session !== "MORNING" && input.session !== "AFTERNOON") return { error: "Choose Morning or Afternoon" };
+    if (input.session !== "MORNING" && input.session !== "AFTERNOON" && input.session !== "CUSTOM") return { error: "Choose Morning, Afternoon or Custom" };
     const timings = await getHalfDayTimings();
-    const morning = input.session === "MORNING";
-    expectedExit = istDateTime(input.startDate, morning ? timings.morningStart : timings.afternoonStart);
-    expectedReturn = istDateTime(input.startDate, morning ? timings.morningEnd : timings.afternoonEnd);
+    let startHm: string;
+    let endHm: string;
+    if (input.session === "CUSTOM") {
+      // Own times, within the day. Starting at or before the Morning start = away at the start of
+      // the day: they come IN (scanned at / after the end time). Otherwise they go OUT (at / after the start).
+      if (!input.customStart || !input.customEnd) return { error: "Choose the start and end time" };
+      if (input.customEnd <= input.customStart) return { error: "The end time must be after the start time" };
+      startHm = input.customStart;
+      endHm = input.customEnd;
+      passType = startHm <= timings.morningStart ? "ENTRY" : "EXIT";
+    } else {
+      const morning = input.session === "MORNING";
+      startHm = morning ? timings.morningStart : timings.afternoonStart;
+      endHm = morning ? timings.morningEnd : timings.afternoonEnd;
+      passType = morning ? "ENTRY" : "EXIT";
+    }
+    expectedExit = istDateTime(input.startDate, startHm);
+    expectedReturn = istDateTime(input.startDate, endHm);
     if (!expectedExit || !expectedReturn) return { error: "Invalid dates" };
-    if (!morning && expectedReturn.getTime() < nowMs) return { error: "This half of the day has already ended." };
-    passType = morning ? "ENTRY" : "EXIT";
+    if (passType === "EXIT" && expectedReturn.getTime() < nowMs) return { error: "This half of the day has already ended." };
+    sessionLabel = input.session === "MORNING" ? "Morning" : input.session === "AFTERNOON" ? "Afternoon" : "Custom";
   }
   if (exitDate < today) {
     return { error: "Start date cannot be in the past." };
@@ -179,6 +208,7 @@ export async function createFacultyPermissionRequest(formData: FormData, type: "
           type: passType,
           requestType: input.requestType,
           purpose: input.reason,
+          destination: sessionLabel,
           remarks: input.note || null,
           exitDate,
           expectedExit,

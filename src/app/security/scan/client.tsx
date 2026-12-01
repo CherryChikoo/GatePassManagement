@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { callGate } from "@/lib/gate-call";
 import { QrScanner } from "@/components/scan/qr-scanner";
 import { cn, formatDateTime, formatTime } from "@/lib/utils";
-import { PERMISSION_MINUTES, halfDaySession } from "@/lib/passes/faculty-window";
+import { PERMISSION_MINUTES, halfDayText } from "@/lib/passes/faculty-window";
 import {
   ScanLine,
   Camera,
@@ -598,7 +598,7 @@ export function ScanClient({ user, gates, autoStart = false }: Props) {
                   {verifyResult.permission.requestType ? (
                     <FactRow
                       label={t("Request Type")}
-                      value={t(facultyRequestTypeLabel(verifyResult.permission.requestType)) + (halfDaySession(verifyResult.permission) ? ` · ${t(halfDaySession(verifyResult.permission) === "MORNING" ? "Morning" : "Afternoon")}` : "")}
+                      value={t(facultyRequestTypeLabel(verifyResult.permission.requestType)) + (halfDayText(verifyResult.permission, t) ? ` · ${halfDayText(verifyResult.permission, t)}` : "")}
                     />
                   ) : (
                     verifyResult.permission.destination && <FactRow label={t("Destination")} value={verifyResult.permission.destination} />

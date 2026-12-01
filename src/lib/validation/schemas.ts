@@ -66,7 +66,12 @@ export const facultyRequestSchema = z.object({
   /** Permission: the time they go out ("HH:mm", IST) */
   startTime: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a valid time").optional().or(z.literal("")),
   /** Half-Day CL: which half of the day */
-  session: z.enum(["MORNING", "AFTERNOON"]).optional().or(z.literal("")),
+  session: z.enum(["MORNING", "AFTERNOON", "CUSTOM"]).optional().or(z.literal("")),
+  /** OD: the time it ends on the last day ("HH:mm", IST); startTime is the first day's start */
+  endTime: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a valid time").optional().or(z.literal("")),
+  /** Half-Day CL, Custom: own start and end time ("HH:mm", IST) */
+  customStart: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a valid time").optional().or(z.literal("")),
+  customEnd: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a valid time").optional().or(z.literal("")),
   reason: z.string().trim().min(3, "Reason is required").max(500, "Reason too long"),
   note: z.string().trim().max(500, "Note too long").optional().or(z.literal("")),
 });

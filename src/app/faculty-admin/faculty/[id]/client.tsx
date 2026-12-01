@@ -11,6 +11,10 @@ import { Badge, StatusBadge, EmptyState, StatCard, Modal } from "@/components/ui
 import { PassFullDetails, prefetchPassDetails } from "@/components/passes/pass-full-details";
 import { BackButton } from "@/components/ui/back-button";
 import { formatDate, formatDateTime } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { AccountSwitchDialog, DisabledNote, forgetDisabledNote, type DisabledInfo, type SwitchTarget } from "@/components/users/account-switch";
+import { showToast } from "@/lib/toast";
+import { useRouter } from "next/navigation";
 import {
   History,
   Building2,
@@ -24,6 +28,8 @@ import {
   XCircle,
   LogIn,
   LogOut,
+  Ban,
+  CircleCheck,
 } from "lucide-react";
 
 interface Props {
@@ -79,6 +85,11 @@ export function FacultyPassHistoryClient({ faculty, permissions, stats }: Props)
   // A pass opened from the list: every detail
   const [openPassId, setOpenPassId] = useState<string | null>(null);
   const pageSize = 10;
+  const router = useRouter();
+  // Disable / enable this faculty member (reason dialog)
+  const [active, setActive] = useState(faculty.active);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [disabledInfo, setDisabledInfo] = useState<DisabledInfo | undefined>(undefined);
 
   const filteredPermissions = permissions.filter((p) => {
     // Filter by tab status
@@ -156,10 +167,11 @@ export function FacultyPassHistoryClient({ faculty, permissions, stats }: Props)
                   <span className="rounded-full bg-orange-500/10 px-2.5 py-0.5 text-[11px] font-medium text-orange-400">
                     {faculty.designation || "Faculty Member"}
                   </span>
-                  <Badge variant={faculty.active ? "success" : "danger"}>
-                    {faculty.active ? "Active" : "Disabled"}
+                  <Badge variant={active ? "success" : "danger"}>
+                    {active ? "Active" : "Disabled"}
                   </Badge>
                 </div>
+                {!active && <DisabledNote profileId={faculty.profileId} info={disabledInfo} />}
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs text-zinc-500">
                   <span className="flex items-center gap-1.5">
@@ -184,11 +196,27 @@ export function FacultyPassHistoryClient({ faculty, permissions, stats }: Props)
               <span className="rounded-full border border-zinc-800 bg-zinc-950 px-3 py-1 text-xs font-medium text-zinc-400">
                 Department Faculty
               </span>
+              <Button variant="outline" size="sm" className="h-10 sm:h-9" onClick={() => setSwitchOpen(true)}>
+                {active ? <Ban className="h-3.5 w-3.5 text-red-500" /> : <CircleCheck className="h-3.5 w-3.5 text-emerald-600" />}
+                {active ? "Disable" : "Enable"}
+              </Button>
               <ResetPasswordButton profileId={faculty.profileId} name={faculty.name} />
             </div>
           </div>
         </CardContent>
       </Card>
+
+      <AccountSwitchDialog
+        target={switchOpen ? { id: faculty.profileId, name: faculty.name, active } : null}
+        onClose={() => setSwitchOpen(false)}
+        onDone={(target: SwitchTarget, res) => {
+          forgetDisabledNote(target.id);
+          setActive(!target.active);
+          setDisabledInfo(res.disabledInfo);
+          showToast({ id: "acct-switch", message: target.active ? `${target.name} is disabled and signed out` : `${target.name} can sign in again`, tone: "success", durationMs: 4000 });
+          router.refresh();
+        }}
+      />
 
       {/* Summary stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
