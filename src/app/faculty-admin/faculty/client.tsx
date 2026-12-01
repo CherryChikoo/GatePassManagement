@@ -6,6 +6,8 @@ import { useStoreReady } from "@/components/providers/store-hydrator";
 import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SearchBox } from "@/components/ui/search-box";
+import { FilterSelect } from "@/components/ui/filter-select";
 import { Badge, EmptyState } from "@/components/ui/primitives";
 import { dt, PersonCell, RowActions, IconAction } from "@/components/ui/data-table";
 import { PagerBar } from "@/components/ui/pager-bar";
@@ -18,6 +20,7 @@ import {
   Phone,
   Building2,
   Briefcase,
+  ToggleLeft,
   Shield,
   ChevronDown,
   History,
@@ -36,6 +39,9 @@ export function FacultyAdminFacultyClient({ user }: Props) {
   const isReady = useStoreReady();
   const allUsers = useAppStore((s) => s.data.allUsers);
   const [searchTerm, setSearchTerm] = useState("");
+  // Filters (the whole department is already here, so they apply at once)
+  const [designationFilter, setDesignationFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [expandedFacultyId, setExpandedFacultyId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 15;
@@ -72,8 +78,12 @@ export function FacultyAdminFacultyClient({ user }: Props) {
     return f.role === "FACULTY" || !!f.faculty;
   });
 
-  // 2. Filter by search query
+  const designations = [...new Set(nonHodFaculty.map((f: any) => (f.faculty?.designation || "").trim()).filter(Boolean))].sort() as string[];
+
+  // 2. Filters, then the search query
   const filteredFaculty = nonHodFaculty.filter((f: any) => {
+    if (designationFilter !== "ALL" && (f.faculty?.designation || "").trim() !== designationFilter) return false;
+    if (statusFilter !== "ALL" && (statusFilter === "ACTIVE") !== isActive(f)) return false;
     if (!searchTerm.trim()) return true;
     const q = searchTerm.toLowerCase().trim();
     return (
@@ -187,19 +197,68 @@ export function FacultyAdminFacultyClient({ user }: Props) {
           </h1>
         </div>
 
-        {/* Search */}
-        <div className="relative w-full sm:w-72 shrink-0">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 z-10" />
-          <Input
+        {/* Search: fills the space beside the title */}
+        <div className="w-full min-w-0 sm:ml-6 sm:max-w-3xl sm:flex-1 [&>div]:w-full">
+          <SearchBox
             value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
+            onChange={(v) => {
+              setSearchTerm(v);
               setCurrentPage(1);
             }}
-            placeholder="Search by name, email, dept..."
-            className="h-10 rounded-full border-zinc-800 bg-zinc-900 pl-10 pr-4 text-sm placeholder:text-zinc-500 focus:border-orange-500/50 focus:ring-4 focus:ring-orange-500/10"
+            placeholder="Search name, email, ID or phone"
           />
         </div>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-2 rounded-3xl border border-zinc-800/80 bg-zinc-900 p-2.5 shadow-card">
+        <FilterSelect
+          icon={<Briefcase />}
+          label="Designation"
+          value={designationFilter}
+          onChange={(v) => {
+            setDesignationFilter(v);
+            setCurrentPage(1);
+          }}
+          className="w-full sm:w-72"
+        >
+          <option value="ALL">Designation</option>
+          {designations.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect
+          icon={<ToggleLeft />}
+          label="Status"
+          value={statusFilter}
+          onChange={(v) => {
+            setStatusFilter(v);
+            setCurrentPage(1);
+          }}
+          className="w-full sm:w-44"
+        >
+          <option value="ALL">Status</option>
+          <option value="ACTIVE">Active</option>
+          <option value="DISABLED">Disabled</option>
+        </FilterSelect>
+        {(designationFilter !== "ALL" || statusFilter !== "ALL") && (
+          <button
+            type="button"
+            onClick={() => {
+              setDesignationFilter("ALL");
+              setStatusFilter("ALL");
+              setCurrentPage(1);
+            }}
+            className="inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-orange-600 hover:bg-orange-500/10"
+          >
+            Clear
+          </button>
+        )}
+        <span className="ml-auto rounded-full bg-zinc-950 px-3 py-1.5 text-xs font-semibold tabular-nums text-zinc-300 ring-1 ring-inset ring-zinc-800">
+          {total} found
+        </span>
       </div>
 
       {/* Faculty list */}
