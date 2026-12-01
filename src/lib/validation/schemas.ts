@@ -7,7 +7,8 @@ import { z } from "zod";
 export const loginSchema = z.object({
   email: z.string().max(254).email("Please enter a valid email"),
   // Existing accounts may still have 6-character passwords, so sign-in accepts them
-  password: z.string().min(6, "Password must be at least 6 characters").max(128),
+  // Too short can never be right: the same answer as a wrong password (no hint about the rules)
+  password: z.string().min(6, "Invalid email or password").max(128, "Invalid email or password"),
 });
 
 // ──────────────────────────────────────────────────────────────
