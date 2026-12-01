@@ -28,6 +28,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { dt, PersonCell, RowActions, IconAction } from "@/components/ui/data-table";
+import { StudentHead } from "@/components/students/student-row";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { studyLabel, yearLabel } from "@/lib/students/study";
 
@@ -233,28 +234,10 @@ export function ExecutiveStudentsClient({ role, roleTitle }: Props) {
                   <button
                     type="button"
                     onClick={() => setSelectedStudent(student)}
-                    className="w-full flex items-center gap-3 py-3 text-left rounded-2xl px-2 -mx-2 hover:bg-zinc-950 transition-colors"
+                    className="w-full flex items-center gap-3 py-3.5 text-left rounded-2xl px-2 -mx-2 active:bg-zinc-950 [@media(hover:hover)]:hover:bg-zinc-950/70 transition-colors"
                   >
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-400 text-sm font-semibold">
-                      {initialsOf(student.profile?.name, "ST")}
-                    </span>
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-medium text-zinc-100 truncate">
-                        {student.profile?.name || "Student"}
-                      </span>
-                      <span className="block text-xs text-zinc-500 truncate">
-                        {student.studentRoll} · {getDepartmentCode(student.department || "GEN")}
-                        {student.year ? ` · ${yearLabel(student.year)}` : ""}
-                        {" · "}
-                        {student.studentType === "HOSTELLER" ? "Hosteler" : "Day Scholar"}
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5">
-                      <Badge variant={student.profile?.active !== false ? "success" : "danger"}>
-                        {student.profile?.active !== false ? "Active" : "Inactive"}
-                      </Badge>
-                      <ChevronRight className="h-4 w-4 text-zinc-600" />
-                    </span>
+                    <StudentHead s={student} />
+                    <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
                   </button>
                 </li>
               ))}
@@ -294,7 +277,7 @@ export function ExecutiveStudentsClient({ role, roleTitle }: Props) {
                       <td className={dt.td}>
                         <div className="space-y-1">
                           <span className={dt.chip}>{getDepartmentCode(student.department || "GEN")}</span>
-                          <p className="text-xs text-zinc-500">
+                          <p className="text-xs font-medium text-zinc-300">
                             {student.department || "General"}
                             {student.year ? ` · ${yearLabel(student.year)}` : ""}
                             {student.section ? ` (${student.section})` : ""}
@@ -309,13 +292,13 @@ export function ExecutiveStudentsClient({ role, roleTitle }: Props) {
                             <span className="text-xs font-medium text-zinc-200 flex items-center gap-1.5">
                               <Home className="h-3.5 w-3.5 text-orange-400" /> Hosteler
                             </span>
-                            <p className="text-xs text-zinc-500">
+                            <p className="text-xs font-medium text-zinc-300">
                               {student.hostelBlock || "Block N/A"}
                               {student.roomNumber ? ` · Room ${student.roomNumber}` : ""}
                             </p>
                           </div>
                         ) : (
-                          <span className="text-xs text-zinc-400 flex items-center gap-1.5">
+                          <span className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
                             <Building2 className="h-3.5 w-3.5 text-zinc-500" /> Day Scholar
                           </span>
                         )}
@@ -323,11 +306,11 @@ export function ExecutiveStudentsClient({ role, roleTitle }: Props) {
 
                       {/* Faculty Mentor */}
                       <td className={dt.td}>
-                        <p className="text-xs font-medium text-zinc-300">
+                        <p className="text-xs font-medium text-zinc-200">
                           {mentorNames(student) || "Unassigned"}
                         </p>
                         {student.warden?.profile?.name && (
-                          <p className="text-[11px] text-zinc-500 mt-0.5">
+                          <p className="text-xs text-zinc-300 mt-0.5">
                             Warden: {student.warden.profile.name}
                           </p>
                         )}

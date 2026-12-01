@@ -145,6 +145,8 @@ export function EntryRegisterView({
   };
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Bumped when a new date / filter's list replaces the one on screen: the new list fades in
+  const [swapNo, setSwapNo] = useState(0);
   const [staff, setStaff] = useState<StaffOption[]>([]);
   const [selected, setSelected] = useState<Entry | null>(null);
   // Opened with ?record=<id> (from the Bills / Coolie payments lists): that record opens by itself
@@ -231,7 +233,10 @@ export function EntryRegisterView({
       }
       // A page seen before shows at once; the fresh copy replaces it quietly
       const kept = fresh || silent ? null : peekInsideEntries(def.key, filters.page);
-      if (kept) setData({ entries: kept.entries, total: kept.total, pageSize: kept.pageSize });
+      if (kept) {
+        setData({ entries: kept.entries, total: kept.total, pageSize: kept.pageSize });
+        setSwapNo((n) => n + 1);
+      }
       if (!silent) {
         setLoading(!kept);
         setError(null);
@@ -242,6 +247,8 @@ export function EntryRegisterView({
         if (!current()) return;
         applied();
         setData({ entries: res.entries, total: res.total, pageSize: res.pageSize });
+        if (!silent) setSwapNo((n) => n + 1);
+        if (!silent) setSwapNo((n) => n + 1);
         // The page's last records just went out: its last page was sent instead
         if (res.page !== filters.page) filters.setPage(res.page);
         if (silent) setError(null);
@@ -257,7 +264,10 @@ export function EntryRegisterView({
     if (fresh) invalidateEntryLists(def.key);
     // A list seen before shows at once; the fresh copy replaces it quietly
     const cached = fresh || silent ? null : peekEntryList(params);
-    if (cached) setData(cached);
+    if (cached) {
+      setData(cached);
+      setSwapNo((n) => n + 1);
+    }
     if (!silent) {
       setLoading(!cached);
       setError(null);
@@ -267,6 +277,7 @@ export function EntryRegisterView({
       if (!current()) return;
       applied();
       setData(res);
+      if (!silent) setSwapNo((n) => n + 1);
       if (silent) setError(null);
       return res.entries as Entry[];
     } catch (err) {
@@ -833,7 +844,7 @@ export function EntryRegisterView({
       {insideOnly ? (
         // Inside now: one card per person, the main action on the right (tablets) or under (phones)
         data && data.entries.length > 0 ? (
-          <ul className={cn("space-y-2.5 transition-opacity", loading && "opacity-60")}>
+          <ul key={swapNo} className={cn("space-y-2.5 transition-opacity", swapNo > 0 && !loading && "animate-fade-in", loading && "opacity-60")}>
             {data.entries.map((e) => (
               <li key={e.id} className="min-w-0">
                 {insideCard(e)}
@@ -846,7 +857,7 @@ export function EntryRegisterView({
           <ListLoading />
         )
       ) : (
-      <Card className={cn("overflow-hidden transition-opacity", loading && "opacity-60")}>
+      <Card key={swapNo} className={cn("overflow-hidden transition-opacity", swapNo > 0 && !loading && "animate-fade-in", loading && "opacity-60")}>
         {/* Phones: stacked rows */}
         {data && data.entries.length > 0 && (
           <ul className={cn(dt.mobileList, "xl:hidden")}>

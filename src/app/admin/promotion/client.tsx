@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui/banner";
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -59,22 +60,11 @@ function SectionLabel({ children, action }: { children: React.ReactNode; action?
 }
 
 function Notice({ text, tone, onClose }: { text: string; tone: "error" | "done"; onClose: () => void }) {
+  // Floats at the top of the screen (Banner → the portal's notice)
   return (
-    <div
-      role={tone === "error" ? "alert" : "status"}
-      className={cn(
-        "flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm animate-fade-in",
-        tone === "error" ? "border-red-500/20 bg-red-500/10 text-red-500" : "border-emerald-500/20 bg-emerald-500/10 text-emerald-600"
-      )}
-    >
-      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full", tone === "error" ? "bg-red-500/15" : "bg-emerald-500/15")}>
-        {tone === "error" ? <TriangleAlert className="h-4 w-4" /> : <Check className="h-4 w-4" />}
-      </span>
-      <span className="min-w-0 flex-1 font-medium">{text}</span>
-      <button type="button" onClick={onClose} className="shrink-0 rounded-full px-3 py-1 text-xs font-semibold hover:bg-black/5">
-        OK
-      </button>
-    </div>
+    <Banner tone={tone === "error" ? "error" : "success"} onClose={onClose}>
+      {text}
+    </Banner>
   );
 }
 

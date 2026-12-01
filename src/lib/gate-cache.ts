@@ -183,6 +183,25 @@ export function useGateData<T>(key: string | null, fetcher: () => Promise<T>, to
     // `hasEntry`: a copy dropped while this screen is open (cleared elsewhere) is loaded again, not left on the loading state
   }, [run, changedNo, hasEntry]);
 
+  // Safety net: nothing on screen, nothing loading, no error — (the copy was dropped by a clear / eviction
+  // while a load was ending, or a result went to another key) — load again instead of waiting forever.
+  const rescues = useRef(0);
+  const rescueKey = useRef(key);
+  useEffect(() => {
+    // A new key (another page / filter) gets its own tries
+    if (rescueKey.current !== key) {
+      rescueKey.current = key;
+      rescues.current = 0;
+    }
+    if (entry) {
+      rescues.current = 0;
+      return;
+    }
+    if (!key || pending || error || inFlight.has(key) || rescues.current >= 3) return;
+    rescues.current++;
+    void run(true);
+  });
+
   // A refresh failed with an old copy on screen: tried again (5 s, 15 s, 45 s), not left old
   const failures = useRef(0);
   useEffect(() => {
@@ -215,6 +234,8 @@ export function useGateData<T>(key: string | null, fetcher: () => Promise<T>, to
     data: entry?.data as T | undefined,
     /** Nothing to show yet and a load is running */
     loading: !entry && (pending || (!!key && !error)),
+    /** A request for this key is really running (use this, not `loading`, to fade a list) */
+    busy: pending,
     /** Refreshing quietly with a copy on screen */
     refreshing: !!entry && pending,
     /** Only shown when there is nothing cached to show instead */

@@ -219,7 +219,7 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
                     <button
                       type="button"
                       onClick={() => setSelectedFaculty(f)}
-                      className="w-full flex items-center gap-3 py-3 text-left rounded-2xl px-2 -mx-2 hover:bg-zinc-950 transition-colors"
+                      className="w-full flex items-center gap-3 py-3 text-left rounded-2xl px-2 -mx-2 active:bg-zinc-950 [@media(hover:hover)]:hover:bg-zinc-950/70 transition-colors"
                     >
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-400 text-sm font-semibold">
                         {initialsOf(f.name, "FA")}
@@ -233,15 +233,16 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
                             </span>
                           )}
                         </span>
-                        <span className="block text-xs text-zinc-500 truncate">
-                          {empId} · {getDepartmentCode(dept)} · {desig}
+                        <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-zinc-300">
+                          <span className="shrink-0 rounded-md bg-zinc-950 px-1.5 py-0.5 font-mono text-[11px] font-semibold tracking-wide text-zinc-100 ring-1 ring-inset ring-zinc-800">{empId}</span>
+                          <span className="min-w-0 truncate">{getDepartmentCode(dept)} · {desig}</span>
                         </span>
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5">
                         <Badge variant={f.active !== false ? "success" : "danger"}>
                           {f.active !== false ? "Active" : "Disabled"}
                         </Badge>
-                        <ChevronRight className="h-4 w-4 text-zinc-600" />
+                        <ChevronRight className="h-4 w-4 text-zinc-500" />
                       </span>
                     </button>
                   </li>
@@ -291,7 +292,7 @@ export function ExecutiveFacultyClient({ role }: ExecutiveFacultyClientProps) {
                         <td className={dt.td}>
                           <div className="space-y-1">
                             <span className={dt.chip}>{getDepartmentCode(dept)}</span>
-                            <p className="text-xs text-zinc-500">{dept}</p>
+                            <p className="text-xs font-medium text-zinc-300">{dept}</p>
                           </div>
                         </td>
 

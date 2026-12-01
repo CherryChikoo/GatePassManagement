@@ -18,7 +18,7 @@ import {
 } from "@/server/actions/admin";
 import { useAppStore } from "@/stores/app-store";
 import { callGate } from "@/lib/gate-call";
-import { MentorPicker, mentorNames, mentorIdsOf } from "@/components/users/mentor-picker";
+import { MentorPicker, mentorNames, mentorIdsOf, mentorNameMap } from "@/components/users/mentor-picker";
 import { forgetGateData, prefetchGateData, seedGateData, useGateData } from "@/lib/gate-cache";
 import { ordinal, studyLabel } from "@/lib/students/study";
 import { liftToTop, rememberScroll } from "@/lib/ui/scroll-top";
@@ -763,7 +763,7 @@ export function UserManagementClient({
           </div>
 
           {/* Filters for the chosen login type (run on the server, over all pages) */}
-          <div className={cn("min-w-0 flex-wrap items-center gap-2 transition-opacity sm:flex", showFilters ? "flex animate-[collapseLite_180ms_ease-out]" : "hidden", list.loading && "opacity-60")}>
+          <div className={cn("min-w-0 flex-wrap items-center gap-2 transition-opacity sm:flex", showFilters ? "flex animate-[collapseLite_180ms_ease-out]" : "hidden", list.loading && list.busy && "opacity-60")}>
             {deptTab && (
               <FilterSelect icon={<Building2 />} label="Department" value={filters.department ?? "ALL"} onChange={(v) => setFilter("department", v)} className="w-full sm:w-56">
                 <option value="ALL">Department</option>
@@ -837,7 +837,7 @@ export function UserManagementClient({
         </div>
 
         {/* Users by role (the previous list fades while the next loads) */}
-        <div className={cn("space-y-6 transition-opacity duration-200", list.loading && "pointer-events-none opacity-40")} aria-busy={list.loading}>
+        <div className={cn("space-y-6 transition-opacity duration-200", list.loading && list.busy && "pointer-events-none opacity-40")} aria-busy={list.loading && list.busy}>
           {ROLES.map((role) => {
             const roleUsers = filteredUsers.filter((u) => u.role === role);
             if (roleUsers.length === 0) return null;
@@ -1177,6 +1177,7 @@ export function UserManagementClient({
                         <MentorPicker
                           faculty={faculty}
                           value={mentorIdsOf(selectedUserDetails.details)}
+                          known={mentorNameMap(selectedUserDetails.details)}
                           onChange={(ids) => handleAssign("faculty", selectedUserDetails.details.id, ids)}
                           label="Assigned Mentors"
                         />

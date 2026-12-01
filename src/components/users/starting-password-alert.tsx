@@ -46,8 +46,8 @@ export function StartingPasswordAlert() {
 
   if (done)
     return (
-      <Banner tone="success" onClose={() => setDone(false)} className="mb-5">
-        {t("Your password is changed. Use the new one next time you sign in.")}
+      <Banner tone="success" float onClose={() => setDone(false)}>
+        {t("Password changed")}
       </Banner>
     );
   if (!show) return null;
@@ -68,7 +68,7 @@ export function StartingPasswordAlert() {
       action={
         <Link
           href="/set-password"
-          className="inline-flex h-10 shrink-0 items-center rounded-full bg-gradient-to-b from-[#fbbf24] to-[#d97706] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_6px_14px_-8px_rgba(217,119,6,0.75)] transition-[filter] hover:brightness-105"
+          className="inline-flex h-10 w-full shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#fbbf24] to-[#d97706] px-5 text-sm font-semibold text-white sm:w-auto shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_6px_14px_-8px_rgba(217,119,6,0.75)] transition-[filter] hover:brightness-105"
         >
           {t("Change password")}
         </Link>

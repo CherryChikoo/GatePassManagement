@@ -21,6 +21,7 @@ export function MentorPicker({
   label = "Mentors (1 or more)",
   hint,
   max = MAX_MENTORS,
+  known,
 }: {
   faculty: FacultyOption[];
   value: string[];
@@ -29,17 +30,19 @@ export function MentorPicker({
   label?: string;
   hint?: string;
   max?: number;
+  /** Names of the already assigned mentors (id → name), for ones missing from `faculty` (another department) */
+  known?: Record<string, string>;
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
-  const byId = useMemo(() => new Map(faculty.map((f) => [f.id, f])), [faculty]);
+  const nameOf = (id: string) => faculty.find((f) => f.id === id)?.profile?.name || known?.[id] || "Faculty";
+  // Assigned mentors first (ticked), then the rest; one tap on a ticked row removes it
   const matches = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return faculty
-      .filter((f) => !value.includes(f.id))
-      .filter((f) => !t || (f.profile?.name || "").toLowerCase().includes(t) || (f.department || "").toLowerCase().includes(t))
-      .slice(0, 30);
-  }, [faculty, value, q]);
+    const fit = (f: FacultyOption) => !t || (f.profile?.name || "").toLowerCase().includes(t) || (f.department || "").toLowerCase().includes(t);
+    const chosen = value.map((id) => faculty.find((f) => f.id === id) ?? ({ id, profile: { name: known?.[id] || "Faculty" } } as FacultyOption)).filter(fit);
+    return [...chosen, ...faculty.filter((f) => !value.includes(f.id) && fit(f)).slice(0, 30)];
+  }, [faculty, value, q, known]);
   const full = value.length >= max;
 
   return (
@@ -54,12 +57,12 @@ export function MentorPicker({
                 key={id}
                 className="inline-flex items-center gap-1 rounded-full border border-orange-500/30 bg-orange-500/[0.08] py-1 pl-3 pr-1 text-sm font-semibold text-[#b4412c]"
               >
-                {byId.get(id)?.profile?.name || "Faculty"}
+                {nameOf(id)}
                 {i === 0 && value.length > 1 && <span className="text-[10px] font-bold uppercase tracking-wider text-[#b4412c]/70">first</span>}
                 <button
                   type="button"
                   onClick={() => onChange(value.filter((v) => v !== id))}
-                  aria-label={`Remove ${byId.get(id)?.profile?.name || "mentor"}`}
+                  aria-label={`Remove ${nameOf(id)}`}
                   className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-orange-500/15"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -87,22 +90,35 @@ export function MentorPicker({
         {open && !full && (
           <ul className="mt-1.5 max-h-48 overflow-y-auto rounded-xl border border-zinc-800 bg-white">
             {matches.length === 0 && <li className="px-3 py-2 text-sm text-zinc-500">No faculty found</li>}
-            {matches.map((f) => (
-              <li key={f.id}>
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    onChange([...value, f.id]);
-                    setQ("");
-                  }}
-                  className={cn("flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-[#fff8f6]")}
-                >
-                  <span className="min-w-0 truncate font-medium text-zinc-100">{f.profile?.name}</span>
-                  <span className="shrink-0 text-xs text-zinc-500">{f.department || "No Dept"}</span>
-                </button>
-              </li>
-            ))}
+            {matches.map((f) => {
+              const on = value.includes(f.id);
+              return (
+                <li key={f.id}>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      onChange(on ? value.filter((v) => v !== f.id) : [...value, f.id]);
+                      setQ("");
+                    }}
+                    className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-[#fff8f6]", on && "bg-orange-500/[0.06]")}
+                  >
+                    <span
+                      className={cn(
+                        "flex h-5 w-5 shrink-0 items-center justify-center rounded-md",
+                        on ? "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white" : "bg-white ring-[1.5px] ring-inset ring-zinc-700"
+                      )}
+                    >
+                      {on && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-medium text-zinc-100">{f.profile?.name}</span>
+                    <span className="shrink-0 text-xs text-zinc-500">{f.department || "No Dept"}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -124,4 +140,12 @@ export function mentorNames(s: any): string {
 export function mentorIdsOf(s: any): string[] {
   const ids: string[] = (s?.mentors ?? []).map((m: any) => m.faculty?.id).filter(Boolean);
   return ids.length ? ids : s?.facultyId ? [s.facultyId] : [];
+}
+
+/** id → name of a student row's mentors (for the picker's `known`) */
+export function mentorNameMap(s: any): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of s?.mentors ?? []) if (m?.faculty?.id && m.faculty.profile?.name) out[m.faculty.id] = m.faculty.profile.name;
+  if (s?.faculty?.id && s.faculty.profile?.name) out[s.faculty.id] = s.faculty.profile.name;
+  return out;
 }

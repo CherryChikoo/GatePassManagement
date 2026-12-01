@@ -7,10 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { actionErrorMessage } from "@/lib/deployment";
 import { DEPARTMENTS, departmentLabel } from "@/lib/constants";
-import { updateStudentDetails, updateUserDetails, resetUserPassword } from "@/server/actions/admin";
+import { updateStudentDetails, updateUserDetails, resetUserPassword, changeStaffRole } from "@/server/actions/admin";
+import { useT } from "@/components/providers/language-provider";
 import { Part, PasswordField, DeanOfField } from "./form-part";
 import { ParentFields } from "./parent-fields";
-import { MentorPicker, mentorIdsOf } from "./mentor-picker";
+import { MentorPicker, mentorIdsOf, mentorNameMap } from "./mentor-picker";
 import { PARENT_FIELDS } from "@/lib/students/parents";
 import { StudyFields } from "@/components/users/study-fields";
 import { SetPinButton } from "@/components/registers/gate-tablet-panel";
@@ -31,6 +32,8 @@ const ROLE_NAME: Record<string, string> = {
 };
 
 const FACULTY_ROLES = ["FACULTY", "FACULTY_ADMIN", "DIRECTOR", "DEAN"];
+
+type RolePreview = { name: string; from: string; to: string; stranded: number; strandedWho: string; approvedFacultyPasses: boolean; ownPending: number };
 
 /** The department list's code for a stored department ("Computer Science…" → "CSE"); "OTHER" when not in the list */
 function departmentCode(stored: string): { code: string; custom: string } {
@@ -115,6 +118,12 @@ function EditForm({
   const customDept = initialDept.custom;
   const [studentType, setStudentType] = useState<string>(user.student?.studentType || "DAY_SCHOLAR");
   const [error, setError] = useState<string | null>(null);
+  const t = useT();
+  // Role swap (Admin): choose, read what it affects, confirm
+  const [newRole, setNewRole] = useState("");
+  const [rolePreview, setRolePreview] = useState<RolePreview | null>(null);
+  const [roleBusy, setRoleBusy] = useState(false);
+  const [roleError, setRoleError] = useState<string | null>(null);
   const [mentorIds, setMentorIds] = useState<string[]>(() => mentorIdsOf(user.student));
   // What the form held when it opened (or was last saved): Save with nothing different says so
   const formRef = useRef<HTMLFormElement>(null);
@@ -213,6 +222,33 @@ function EditForm({
     }
   }
 
+  async function roleStep(confirmed: boolean) {
+    if (!newRole) return;
+    setRoleBusy(true);
+    setRoleError(null);
+    try {
+      const res: any = await changeStaffRole(user.id, newRole, confirmed);
+      if (res?.error) {
+        setRoleError(res.error);
+        return;
+      }
+      if (res?.preview) {
+        setRolePreview(res.preview);
+        return;
+      }
+      const notes: string[] = [];
+      if (res.stranded > 0) notes.push(t("{n} pending passes have nobody to decide them yet.", { n: res.stranded }));
+      if (res.approvedFacultyPasses) notes.push(t("No Dean approves faculty passes now: turn it on for another Dean."));
+      if (res.noApprovingDean) notes.push(t("Their own pending passes wait: no Dean approves faculty passes."));
+      onSaved([t("Role changed. They are signed out and sign in again to use it."), ...notes].join(" "));
+      onCancel();
+    } catch (err) {
+      setRoleError(actionErrorMessage(err, t("Could not change the role. Please try again.")));
+    } finally {
+      setRoleBusy(false);
+    }
+  }
+
   const departmentSelect = (
     <Select label="Department" name="department" value={dept} onChange={(e) => setDept(e.target.value)}>
       {DEPARTMENTS.map((d) => (
@@ -283,7 +319,7 @@ function EditForm({
           </Part>
 
           <Part no={next()} title="Approvals" hint="Who approves their passes">
-            <MentorPicker faculty={faculty} value={mentorIds} onChange={setMentorIds} />
+            <MentorPicker faculty={faculty} value={mentorIds} onChange={setMentorIds} known={mentorNameMap(user.student)} />
             {studentType === "HOSTELLER" && (
               <Select label="Warden" name="wardenId" defaultValue={user.student?.wardenId || ""}>
                 <option value="">-- None --</option>
@@ -323,6 +359,65 @@ function EditForm({
               defaultValue={user.faculty?.designation || ""}
               wrapperClassName="sm:col-span-2"
             />
+          )}
+        </Part>
+      )}
+
+      {isFacultyType && canSetPassword && (
+        <Part no={next()} title={t("Role")} hint={t("Move them between Faculty, HOD, Dean and Director")} oneColumn>
+          {roleError && (
+            <div role="alert" className="flex items-start gap-2.5 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-500">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{roleError}</span>
+            </div>
+          )}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="min-w-0 flex-1">
+              <Select
+                label={t("New role")}
+                value={newRole}
+                onChange={(e) => {
+                  setNewRole(e.target.value);
+                  setRolePreview(null);
+                  setRoleError(null);
+                }}
+              >
+                <option value="">{`${ROLE_NAME[user.role] ?? ""} (${t("current")})`}</option>
+                {FACULTY_ROLES.filter((r) => r !== user.role).map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_NAME[r]}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            {!rolePreview && (
+              <Button type="button" variant="outline" className="h-12 sm:w-auto" disabled={!newRole || roleBusy} loading={roleBusy} onClick={() => void roleStep(false)}>
+                {t("Change role")}
+              </Button>
+            )}
+          </div>
+          {rolePreview && (
+            <div className="space-y-3 rounded-2xl border border-orange-500/30 bg-orange-500/[0.06] p-4 text-sm text-zinc-200">
+              <p className="font-semibold">{t("Change {name} from {from} to {to}?", { name: rolePreview.name, from: rolePreview.from, to: rolePreview.to })}</p>
+              <ul className="list-disc space-y-1 pl-5 text-zinc-300">
+                <li>{t("Department, title and mentor links stay as they are. They are signed out of every device and sign in again.")}</li>
+                {rolePreview.approvedFacultyPasses && <li>{t("They approve faculty passes now: that stops until you turn it on for another Dean.")}</li>}
+                {rolePreview.stranded > 0 && (
+                  <li className="font-semibold text-red-600">
+                    {t("{n} pending passes would have nobody to decide them. {why}.", { n: rolePreview.stranded, why: rolePreview.strandedWho })}
+                  </li>
+                )}
+                {rolePreview.ownPending > 0 && <li>{t("Their own {n} pending pass(es) go to the approving Dean.", { n: rolePreview.ownPending })}</li>}
+              </ul>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button type="button" variant="outline" disabled={roleBusy} onClick={() => setRolePreview(null)}>
+                  {t("Cancel")}
+                </Button>
+                <Button type="button" loading={roleBusy} onClick={() => void roleStep(true)}>
+                  {t("Yes, change role")}
+                </Button>
+              </div>
+            </div>
           )}
         </Part>
       )}

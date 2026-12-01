@@ -1,0 +1,168 @@
+/**
+ * Account-change notifications (server side): a student's details edited by an HOD,
+ * a password changed or reset, a staff role changed. They only name WHAT changed
+ * (field names, never values or secrets). One row per person through
+ * saveNotifications (dedupe keys), sent after the response; free tier: no email / SMS,
+ * and at most a few dozen people per event.
+ */
+import { after } from "next/server";
+import { randomUUID } from "crypto";
+import { prisma } from "@/lib/db/prisma";
+import { getDepartmentVariants } from "@/lib/constants";
+import { pingUsersNow } from "@/lib/realtime/notify";
+import { saveNotifications, type NoteInput } from "./send";
+
+type Person = { id: string; userId: string };
+
+function later(job: () => Promise<void>) {
+  try {
+    after(job);
+  } catch {
+    void job();
+  }
+}
+
+async function send(notes: NoteInput[]) {
+  if (!notes.length) return;
+  await saveNotifications(notes, pingUsersNow);
+}
+
+async function activeAdmins(): Promise<Person[]> {
+  return prisma.profile.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, userId: true }, take: 50 });
+}
+
+/** The student's mentors and their department's HOD(s): the people concerned with them (active logins only) */
+async function studentCircle(studentId: string): Promise<Person[]> {
+  const s = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: {
+      department: true,
+      faculty: { select: { profile: { select: { id: true, userId: true, active: true } } } },
+      mentors: { select: { faculty: { select: { profile: { select: { id: true, userId: true, active: true } } } } } },
+    },
+  });
+  if (!s) return [];
+  const variants = getDepartmentVariants(s.department);
+  const hods = variants.length
+    ? await prisma.profile.findMany({
+        where: { role: "FACULTY_ADMIN", active: true, faculty: { department: { in: variants } } },
+        select: { id: true, userId: true },
+        take: 10,
+      })
+    : [];
+  const people = new Map<string, Person>();
+  const add = (p: { id: string; userId: string; active?: boolean } | null | undefined) => {
+    if (p && p.active !== false) people.set(p.id, { id: p.id, userId: p.userId });
+  };
+  add(s.faculty?.profile);
+  for (const m of s.mentors) add(m.faculty.profile);
+  for (const h of hods) add(h);
+  return [...people.values()];
+}
+
+/** An HOD saved changes to a student: every Admin and the student's mentors are told what changed */
+export function notifyStudentEditedByHod(args: {
+  studentId: string;
+  studentName: string;
+  roll: string;
+  hod: { profileId: string; name: string };
+  fields: string[];
+}) {
+  if (!args.fields.length) return;
+  later(async () => {
+    try {
+      const [admins, circle] = await Promise.all([activeAdmins(), studentCircle(args.studentId)]);
+      const key = `stuedit:${args.studentId}:${randomUUID()}`;
+      const body = `HOD ${args.hod.name} updated ${args.studentName} (${args.roll}): ${args.fields.join(", ")}`;
+      const seen = new Set<string>([args.hod.profileId]);
+      const notes: NoteInput[] = [];
+      for (const [people, level] of [[admins, "IMPORTANT"], [circle, "INFO"]] as const) {
+        for (const p of people) {
+          if (seen.has(p.id)) continue;
+          seen.add(p.id);
+          notes.push({ profileId: p.id, userId: p.userId, kind: "system", level, title: "Student details changed", body, link: null, dedupeKey: key });
+        }
+      }
+      await send(notes);
+    } catch (err: any) {
+      console.warn("[notify] student edit notification failed:", err?.message);
+    }
+  });
+}
+
+/**
+ * A student's password changed (by themselves, or reset by Admin / HOD / Warden).
+ * The student is told only that it changed; their mentors and HOD are told who and whose.
+ */
+export function notifyStudentPasswordChanged(args: {
+  profileId: string;
+  by: { profileId: string; name: string; role: string } | null;
+}) {
+  later(async () => {
+    try {
+      const st = await prisma.student.findUnique({
+        where: { profileId: args.profileId },
+        select: { id: true, studentRoll: true, profile: { select: { id: true, userId: true, name: true } } },
+      });
+      if (!st) return;
+      const key = `pwd:${args.profileId}:${randomUUID()}`;
+      const notes: NoteInput[] = [
+        { profileId: st.profile.id, userId: st.profile.userId, kind: "system", level: "IMPORTANT", title: "Your password was changed", body: null, link: null, dedupeKey: key },
+      ];
+      const roleName = args.by?.role === "ADMIN" ? "the Administrator" : args.by?.role === "WARDEN" ? "the Warden" : args.by?.role === "FACULTY_ADMIN" ? "the HOD" : "staff";
+      const body = args.by
+        ? `Password of ${st.profile.name} (${st.studentRoll}) was reset by ${args.by.name}, ${roleName}`
+        : `${st.profile.name} (${st.studentRoll}) changed their password`;
+      for (const p of await studentCircle(st.id)) {
+        if (p.id === st.profile.id || p.id === args.by?.profileId) continue;
+        notes.push({ profileId: p.id, userId: p.userId, kind: "system", level: "INFO", title: "Student password changed", body, link: null, dedupeKey: key });
+      }
+      await send(notes);
+    } catch (err: any) {
+      console.warn("[notify] password notification failed:", err?.message);
+    }
+  });
+}
+
+/** An Admin changed a staff member's role: the person and every other Admin are told */
+export function notifyRoleChanged(args: {
+  target: { id: string; userId: string; name: string };
+  from: string;
+  to: string;
+  by: { profileId: string; name: string };
+}) {
+  later(async () => {
+    try {
+      const admins = await activeAdmins();
+      const key = `rolechg:${args.target.id}:${randomUUID()}`;
+      const notes: NoteInput[] = [
+        {
+          profileId: args.target.id,
+          userId: args.target.userId,
+          kind: "system",
+          level: "URGENT",
+          title: `Your role is now ${args.to}`,
+          body: `Changed from ${args.from} by ${args.by.name}. Sign in again to use the new screens.`,
+          link: null,
+          dedupeKey: key,
+        },
+      ];
+      for (const a of admins) {
+        if (a.id === args.by.profileId || a.id === args.target.id) continue;
+        notes.push({
+          profileId: a.id,
+          userId: a.userId,
+          kind: "system",
+          level: "IMPORTANT",
+          title: "Role changed",
+          body: `${args.by.name} changed ${args.target.name} from ${args.from} to ${args.to}`,
+          link: null,
+          dedupeKey: key,
+        });
+      }
+      await send(notes);
+    } catch (err: any) {
+      console.warn("[notify] role change notification failed:", err?.message);
+    }
+  });
+}

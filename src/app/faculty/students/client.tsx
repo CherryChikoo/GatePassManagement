@@ -1,5 +1,5 @@
 "use client";
-import { Collapse } from "@/components/ui/collapse";
+import { TapRow, TapTableRow, StudentHead, yearColorOf } from "@/components/students/student-row";
 import { Banner } from "@/components/ui/banner";
 import { DepartmentSelect } from "@/components/ui/department-select";
 import { actionErrorMessage } from "@/lib/deployment";
@@ -14,7 +14,7 @@ import { dt, PersonCell, RowActions, IconAction } from "@/components/ui/data-tab
 import { PagerBar } from "@/components/ui/pager-bar";
 import { logoutAction } from "@/server/actions/auth";
 import { updateStudentDetails } from "@/server/actions/admin";
-import { MentorPicker, mentorNames, mentorIdsOf } from "@/components/users/mentor-picker";
+import { MentorPicker, mentorNames, mentorIdsOf, mentorNameMap } from "@/components/users/mentor-picker";
 import { batchCreatePermissions } from "@/server/actions/permissions";
 // Student/faculty pages load their data on hover/touch (intent), not on click
 import { IntentLink as Link } from "@/components/ui/intent-link";
@@ -40,7 +40,8 @@ import { useStoreReady } from "@/components/providers/store-hydrator";
 import { callGate } from "@/lib/gate-call";
 import { useDebounced, usePagedList } from "@/hooks/use-paged-list";
 import type { getExecutiveStudents } from "@/server/actions/executive";
-import { yearLabel } from "@/lib/students/study";
+import { ordinal, yearLabel } from "@/lib/students/study";
+import { getDepartmentCode } from "@/lib/constants";
 
 type StudentsPage = Awaited<ReturnType<typeof getExecutiveStudents>>;
 const PAGE_SIZE = 20;
@@ -75,7 +76,6 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = PAGE_SIZE;
 
@@ -195,8 +195,6 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
     }
   }
 
-  const initials = (name: string) =>
-    name.split(" ").map((n: string) => n[0]).slice(0, 2).join("").toUpperCase();
 
   // Expanded details panel (same content for the phone list and the table)
   const renderDetails = (s: any) => (
@@ -388,63 +386,31 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
         {/* Students list (dimmed while the next page loads) */}
         <Card className={`overflow-hidden transition-opacity ${list.busy ? "opacity-60" : ""}`}>
           <CardContent className="p-0">
-            {/* Phones: stacked rows */}
-            <ul className={`sm:hidden ${dt.mobileList}`}>
-              {paginatedStudents.map((s: any) => {
-                const isExpanded = expandedStudentId === s.id;
-                const toggle = () => setExpandedStudentId(isExpanded ? null : s.id);
-                return (
-                  <li key={s.id} className={isExpanded ? "bg-zinc-950/70" : ""}>
-                    <button
-                      type="button"
-                      onClick={toggle}
-                      aria-expanded={isExpanded}
-                      className="w-full flex items-center gap-3 px-4 pt-3.5 pb-1 text-left"
-                    >
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-400 text-sm font-semibold">
-                        {initials(s.profile.name)}
-                      </span>
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-sm font-medium text-zinc-100 truncate">{s.profile.name}</span>
-                        <span className="block text-xs text-zinc-500 truncate tabular-nums">
-                          {s.studentRoll}
-                          {s.profile.phone ? ` · ${s.profile.phone}` : ""}
+            {/* Phones: two-line rows; a tap opens the details and actions */}
+            <ul className="sm:hidden divide-y divide-zinc-800">
+              {paginatedStudents.map((s: any) => (
+                <TapRow
+                  key={s.id}
+                  head={<StudentHead s={s} />}
+                  details={() => (
+                    <div className="space-y-3 px-4 pb-4">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl bg-zinc-950 px-4 py-3 text-xs font-medium text-zinc-300">
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <Mail className="h-3.5 w-3.5 shrink-0 text-orange-500" aria-hidden="true" />
+                          <span className="truncate">{s.profile.email}</span>
                         </span>
-                        <span className="block text-xs text-zinc-500 truncate">{s.profile.email}</span>
-                      </span>
-                    </button>
-                    <div className="flex items-center justify-between gap-2 pl-[72px] pr-3 pb-2.5">
-                      <Badge variant={s.profile.active ? "success" : "danger"}>
-                        {s.profile.active ? "Active" : "Disabled"}
-                      </Badge>
-                      <RowActions>
-                        <IconAction
-                          label="History"
-                          icon={<History />}
-                          href={`${detailBasePath}/${s.profile.id}`}
-                        />
-                        <IconAction
-                          label="Edit Details"
-                          icon={<PencilLine />}
-                          tone="coral"
-                          onClick={() => handleOpenEdit(s)}
-                        />
-                        <IconAction
-                          label={isExpanded ? "Collapse details" : "View full details"}
-                          icon={<ChevronDown className={`transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`} />}
-                          active={isExpanded}
-                          onClick={toggle}
-                        />
-                      </RowActions>
-                    </div>
-                    <Collapse open={isExpanded}>
-                      <div className="mb-3 rounded-b-2xl bg-zinc-950/70 px-4 pb-4 pt-1">
-                        {renderDetails(s)}
+                        {s.profile.phone && (
+                          <span className="inline-flex items-center gap-1.5 tabular-nums">
+                            <Phone className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" />
+                            {s.profile.phone}
+                          </span>
+                        )}
                       </div>
-                    </Collapse>
-                  </li>
-                );
-              })}
+                      {renderDetails(s)}
+                    </div>
+                  )}
+                />
+              ))}
             </ul>
 
             {/* Tablet and up: table */}
@@ -453,93 +419,65 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
                 <thead>
                   <tr>
                     <th className={dt.th}>Student</th>
-                    <th className={dt.th}>Email</th>
+                    <th className={dt.th}>Class</th>
+                    <th className={dt.th}>Contact</th>
                     <th className={dt.th}>Status</th>
                     <th className={dt.thRight}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedStudents.map((s: any) => {
-                    const isExpanded = expandedStudentId === s.id;
-                    const toggle = () => setExpandedStudentId(isExpanded ? null : s.id);
-
-                    return (
-                      <React.Fragment key={s.id}>
-                        <tr
-                          onClick={toggle}
-                          className={`${dt.trClickable} select-none ${
-                            isExpanded
-                              ? "[&>td]:bg-zinc-950/70 [&>td]:border-b-0 [&>td:first-child]:rounded-bl-none [&>td:last-child]:rounded-br-none"
-                              : ""
-                          }`}
-                          title="Click row to view full details"
-                        >
-                          {/* Column 1: Student Name & Roll */}
+                  {paginatedStudents.map((s: any) => (
+                    <TapTableRow
+                      key={s.id}
+                      colSpan={5}
+                      details={() => renderDetails(s)}
+                      cells={(isExpanded, toggle) => (
+                        <>
                           <td className={dt.td}>
                             <PersonCell
                               name={s.profile.name}
                               chip={s.studentRoll ? <span className={dt.chip}>{s.studentRoll}</span> : undefined}
-                              sub={
-                                s.profile.phone ? (
-                                  <span className="inline-flex items-center gap-1 tabular-nums">
-                                    <Phone className="h-3 w-3" />
-                                    {s.profile.phone}
-                                  </span>
-                                ) : undefined
-                              }
                             />
                           </td>
-
-                          {/* Column 2: Email */}
-                          <td className={`${dt.tdMuted} break-all`}>{s.profile.email}</td>
-
-                          {/* Column 3: Status */}
+                          <td className={`${dt.td} text-[13px] font-medium`}>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {s.year ? (
+                                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${yearColorOf(s.year)?.pill ?? ""}`}>
+                                  {ordinal(s.year)} Year
+                                </span>
+                              ) : null}
+                              <span>
+                                {[getDepartmentCode(s.department) || s.department, s.section ? `Sec ${s.section}` : null]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </span>
+                            </div>
+                          </td>
+                          <td className={`${dt.td} text-[13px] font-medium`}>
+                            <div className="min-w-0 break-all">{s.profile.email}</div>
+                            {s.profile.phone && <div className="mt-0.5 tabular-nums text-zinc-400">{s.profile.phone}</div>}
+                          </td>
                           <td className={dt.td}>
                             <Badge variant={s.profile.active ? "success" : "danger"}>
                               {s.profile.active ? "Active" : "Disabled"}
                             </Badge>
                           </td>
-
-                          {/* Column 4: Actions */}
-                          <td className={dt.tdActions}>
+                          <td className={dt.tdActions} onClick={(e) => e.stopPropagation()}>
                             <RowActions>
-                              <IconAction
-                                label="History"
-                                icon={<History />}
-                                href={`${detailBasePath}/${s.profile.id}`}
-                              />
-                              <IconAction
-                                label="Edit Details"
-                                icon={<PencilLine />}
-                                tone="coral"
-                                onClick={() => handleOpenEdit(s)}
-                              />
+                              <IconAction label="History" icon={<History />} href={`${detailBasePath}/${s.profile.id}`} />
+                              <IconAction label="Edit Details" icon={<PencilLine />} tone="coral" onClick={() => handleOpenEdit(s)} />
                               <IconAction
                                 label={isExpanded ? "Collapse details" : "View full details"}
-                                icon={<ChevronDown className={`transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`} />}
+                                icon={<ChevronDown className={isExpanded ? "rotate-180" : ""} />}
                                 active={isExpanded}
                                 onClick={toggle}
                               />
                             </RowActions>
                           </td>
-                        </tr>
-
-                        {/* Expanded Details Row */}
-                        {/* Always here: the details slide open and closed smoothly */}
-                        <tr aria-hidden={!isExpanded}>
-                            <td colSpan={4} className="p-0">
-                              <Collapse open={isExpanded}>
-                                <div className="pb-3">
-                              <div className="rounded-b-2xl bg-zinc-950/70 px-4 pb-5 pt-1 sm:px-5">
-                                {renderDetails(s)}
-                              </div>
-                                </div>
-                              </Collapse>
-                            </td>
-                        </tr>
-                      </React.Fragment>
-                    );
-                  })}
+                        </>
+                      )}
+                    />
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -645,7 +583,7 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
             {user.role === "FACULTY_ADMIN" && (
               <fieldset className="space-y-4 rounded-2xl border border-zinc-800 p-4">
                 <legend className="px-1.5 text-xs font-semibold uppercase tracking-wider text-orange-500">Mentors</legend>
-                <MentorPicker faculty={mentorOptions} value={editMentorIds} onChange={setEditMentorIds} />
+                <MentorPicker faculty={mentorOptions} value={editMentorIds} onChange={setEditMentorIds} known={mentorNameMap(editingStudent)} />
               </fieldset>
             )}
 

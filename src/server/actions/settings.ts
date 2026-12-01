@@ -9,6 +9,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { z } from "zod";
 import { clearRoleLine, deanTitle } from "@/lib/auth/titles";
 import { checkRateLimit, resetRateLimit } from "@/lib/auth/rate-limiter";
+import { notifyStudentPasswordChanged } from "@/lib/notifications/account-events";
 
 function getAdminSupabase() {
   return createClient(
@@ -164,6 +165,9 @@ export async function updateProfileSettings(formData: FormData) {
 
     revalidatePath("/settings");
     revalidatePath("/", "layout");
+
+    // A student is told only that it changed; their mentors and HOD hear whose
+    if (password && user.role === "STUDENT") notifyStudentPasswordChanged({ profileId: user.id, by: null });
 
     if (password) {
       // This device gets a fresh login at once (its old one still said "starting password")

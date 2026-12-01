@@ -82,7 +82,7 @@ export async function listBulkStudents(params: BulkFilters & { page?: number }) 
         year: true,
         section: true,
         profile: { select: { name: true } },
-        mentors: { orderBy: { createdAt: "asc" }, select: { faculty: { select: { profile: { select: { name: true } } } } } },
+        mentors: { orderBy: { createdAt: "asc" }, select: { faculty: { select: { id: true, profile: { select: { name: true } } } } } },
       },
     }),
     prisma.student.count({ where }),
@@ -100,6 +100,7 @@ export async function listBulkStudents(params: BulkFilters & { page?: number }) 
       year: s.year,
       section: s.section,
       mentors: s.mentors.map((m) => m.faculty.profile.name),
+      mentorIds: s.mentors.map((m) => m.faculty.id),
     })),
   };
 }

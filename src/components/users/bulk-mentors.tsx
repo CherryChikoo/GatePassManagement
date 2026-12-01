@@ -61,6 +61,15 @@ export function BulkMentors({ admin }: { admin: boolean }) {
   const rows = data?.rows ?? [];
   const total = data?.total ?? 0;
   const count = allMatching ? total : selected.size;
+  // Mentors already assigned to every picked student (all on this page): they start ticked in the window
+  const picked = rows.filter((r) => selected.has(r.id));
+  const currentMentors: Chosen[] =
+    !allMatching && picked.length > 0 && picked.length === selected.size
+      ? picked[0].mentorIds
+          .map((id, i) => ({ id, name: picked[0].mentors[i] ?? "" }))
+          .filter((m) => picked.every((r) => r.mentorIds.includes(m.id)))
+          .slice(0, MAX_MENTORS_NEW)
+      : [];
   const pageAllOn = rows.length > 0 && rows.every((r) => selected.has(r.id));
 
   function reset() {
@@ -256,6 +265,7 @@ export function BulkMentors({ admin }: { admin: boolean }) {
           startDepartment={department}
           count={count}
           studentIds={Array.from(selected)}
+          initial={currentMentors}
           allMatching={allMatching}
           filters={filters}
           onClose={() => setAssigning(false)}
@@ -276,6 +286,7 @@ function AssignModal({
   startDepartment,
   count,
   studentIds,
+  initial,
   allMatching,
   filters,
   onClose,
@@ -285,6 +296,7 @@ function AssignModal({
   startDepartment: string;
   count: number;
   studentIds: string[];
+  initial: Chosen[];
   allMatching: boolean;
   filters: BulkFilters;
   onClose: () => void;
@@ -293,14 +305,16 @@ function AssignModal({
   const t = useT();
   const [dept, setDept] = useState(startDepartment);
   const [search, setSearch] = useState("");
-  const [chosen, setChosen] = useState<Chosen[]>([]);
-  const [mode, setMode] = useState<Mode>("replace");
+  const [chosen, setChosen] = useState<Chosen[]>(initial);
+  // Mentors already ticked (the students' current ones): add by default, so nobody's other mentors are removed by mistake
+  const [mode, setMode] = useState<Mode>(initial.length > 0 ? "add" : "replace");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const q = useDebounced(search);
   const params = { department: admin ? dept : "ALL", q };
   const choices = usePagedList("bulk-mentor-choices", params, () => callList("listBulkMentorChoices", [params], 15_000));
-  const rows = choices.data?.rows ?? [];
+  // The already assigned mentors first (the order never changes while ticking)
+  const rows = [...(choices.data?.rows ?? [])].sort((a, b) => Number(initial.some((c) => c.id === b.id)) - Number(initial.some((c) => c.id === a.id)));
 
   function pick(c: Chosen) {
     setChosen((prev) => (prev.some((p) => p.id === c.id) ? prev.filter((p) => p.id !== c.id) : prev.length < MAX_MENTORS_NEW ? [...prev, c] : prev));

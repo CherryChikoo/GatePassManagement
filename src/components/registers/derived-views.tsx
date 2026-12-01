@@ -1,4 +1,5 @@
 "use client";
+import { Banner } from "@/components/ui/banner";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { ZoomablePhoto } from "@/components/ui/zoomable-photo";
 import { DateField } from "@/components/ui/date-field";
@@ -57,7 +58,12 @@ const LIVE_VISITORS = ["visitors"];
  */
 function useLoader<T>(name: string, fetcher: () => Promise<any>, key: string, live: string[] = []) {
   const { data, error, loading, reload } = useGateData<any>(`${name}|${key}`, fetcher, live);
-  return { data: (data ?? null) as T | null, error, loading, reload };
+  // Another date / filter: the list shown until now stays (faded by `loading`) until the new one arrives,
+  // so there is no empty flash between the two
+  const [kept, setKept] = useState<T | null>(null);
+  if (data && data !== kept) setKept(data as T);
+  // A failed load for the new date / filter: the old list is not shown under the error as if it were this one
+  return { data: ((data ?? (error ? null : kept)) ?? null) as T | null, error, loading, reload };
 }
 
 /** Card around a register list: stacked rows on phones + a table from `sm` (children render both). */
@@ -199,7 +205,7 @@ export function FacultyBookView({ canMarkIn }: { canMarkIn: boolean }) {
   return (
     <div className="space-y-4">
       <RegisterToolbar filters={f} searchPlaceholder="Search name, department, employee ID…" />
-      {msg && <div role="status" className="rounded-2xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-sm font-medium text-zinc-200 shadow-card">{msg}</div>}
+      {msg && <Banner tone={msg === t("Return marked.") ? "success" : "error"} onClose={() => setMsg(null)}>{msg}</Banner>}
       <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0}>
         {/* Phones */}
         {data?.rows.length > 0 && (

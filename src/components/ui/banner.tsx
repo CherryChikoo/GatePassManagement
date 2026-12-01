@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { showToast } from "@/lib/toast";
+import { useSecurityLook } from "@/lib/ui/security-look";
 
 type Tone = "success" | "error" | "warning" | "info";
 
@@ -34,6 +36,7 @@ export function Banner({
   action,
   className,
   keep = false,
+  float = false,
 }: {
   tone?: Tone;
   children: React.ReactNode;
@@ -44,8 +47,20 @@ export function Banner({
   className?: string;
   /** A note that must stay on screen (never leaves by itself) */
   keep?: boolean;
+  /** Float at the top even inside a form (a saved message; errors stay beside the fields) */
+  float?: boolean;
 }) {
   const Icon = ICON[tone];
+  const security = useSecurityLook();
+  const toastId = `banner-${useId()}`;
+  // Every login except Security: a saved / failed message floats at the top of the screen (AppToast)
+  // instead of sitting in the page. Not when it has an action, must stay, or sits inside a pop-up / form
+  // (there it belongs next to the fields) — decided once the banner is on the page.
+  const canFloat = !security && !keep && !action && (tone === "success" || tone === "error");
+  const [floating, setFloating] = useState(false);
+  const probe = useRef<HTMLSpanElement>(null);
+  const lastText = useRef("");
+  const useToast = canFloat && floating;
   // Once it has left by itself, the page forgets the message too (so the same message can show again)
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -61,6 +76,27 @@ export function Banner({
     mo.observe(el, { attributes: true, attributeFilter: ["class"] });
     return () => mo.disconnect();
   }, []);
+  // Before the first paint: is this banner somewhere that may float?
+  useLayoutEffect(() => {
+    if (!canFloat) return;
+    const el = ref.current;
+    if (el && (float || !el.closest("form, [role=dialog], [role=alertdialog], [data-keep], .fixed"))) setFloating(true);
+  }, [canFloat, float]);
+  // Floating: the rendered words go to the notice, then the page forgets the message
+  useEffect(() => {
+    if (!useToast) return;
+    const text = (probe.current?.textContent ?? "").trim();
+    if (!text || text === lastText.current) return;
+    lastText.current = text;
+    showToast({ id: toastId, message: text, tone: tone === "error" ? "error" : "success", place: "top", durationMs: tone === "error" ? 7000 : 5000 });
+    closeRef.current?.();
+  });
+  if (useToast)
+    return (
+      <span ref={probe} hidden>
+        {children}
+      </span>
+    );
   return (
     <div
       ref={ref}
@@ -78,7 +114,7 @@ export function Banner({
         <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
       </span>
       <span className="row-start-1 min-w-0 break-words text-[15px] font-semibold leading-relaxed text-zinc-100">{children}</span>
-      {action && <span className="col-start-2 row-start-2 flex sm:col-start-3 sm:row-start-1">{action}</span>}
+      {action && <span className="col-span-3 row-start-2 flex sm:col-span-1 sm:col-start-3 sm:row-start-1">{action}</span>}
       {onClose && (
         <button
           type="button"

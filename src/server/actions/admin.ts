@@ -35,10 +35,11 @@ import { getDepartmentVariants, listedDepartmentCode } from "@/lib/constants";
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { notifyApprovers } from "@/lib/realtime/notify";
-import { DEAN_APPROVES_WHERE } from "@/server/approvable-scope";
+import { DEAN_APPROVES_WHERE, deanCanApprove } from "@/server/approvable-scope";
 import { studyProblem } from "@/server/actions/promotion";
 import { fillMovementPeople } from "@/lib/people";
 import { PARENT_FIELDS, PARENT_SELECT, cleanParentDetails, parentDetailsProblem } from "@/lib/students/parents";
+import { notifyStudentEditedByHod, notifyStudentPasswordChanged, notifyRoleChanged } from "@/lib/notifications/account-events";
 
 // In-memory caches to make frequent admin dashboard, gates, and user navigation blazing fast
 // No in-memory copies of lists here: the portal runs on several server
@@ -777,7 +778,9 @@ export async function updateStudentDetails(studentId: string, data: Record<strin
   // Admin, HOD and Warden may change a student's email, roll number, department,
   // type and assignments (only for students they can access — checked below).
   // Faculty members edit contact and cohort details only.
-  const canEditRecord = isAdmin || user.role === "FACULTY_ADMIN" || user.role === "WARDEN";
+  // An HOD edits every detail of the students of their OWN department (a student they only mentor from
+  // another department stays contact / cohort details only); see the HOD limits below.
+  let canEditRecord = isAdmin || user.role === "FACULTY_ADMIN" || user.role === "WARDEN";
 
   const scope = await getStaffScope(user);
   if (!(await canAccessStudent(scope, studentId))) {
@@ -790,10 +793,25 @@ export async function updateStudentDetails(studentId: string, data: Record<strin
   });
   if (!student) return { error: "Student not found" };
   const currentMentorIds = student.mentors.map((m) => m.facultyId);
+  const isHod = user.role === "FACULTY_ADMIN";
+  if (isHod && scope.kind === "FACULTY_ADMIN" && !getDepartmentVariants(student.department).some((d) => scope.deptVariants.includes(d))) {
+    canEditRecord = false;
+  }
 
   const parsed = (canEditRecord ? adminStudentUpdateSchema : staffStudentUpdateSchema).safeParse(data ?? {});
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const input = parsed.data as Record<string, any>;
+
+  // HOD limits: the login email and a move to another department are Admin only
+  if (isHod && canEditRecord) {
+    if (input.email !== undefined && input.email.toLowerCase() !== student.profile.email.toLowerCase()) {
+      return { error: "Only an administrator can change a student's login email." };
+    }
+    const dept = (v: string | null | undefined) => listedDepartmentCode(v) ?? (v ?? "").trim().toLowerCase();
+    if (input.department !== undefined && dept(input.department) !== dept(student.department)) {
+      return { error: "Only an administrator can move a student to another department." };
+    }
+  }
 
   // Course and year must fit together
   const study = await studyProblem(
@@ -935,6 +953,32 @@ export async function updateStudentDetails(studentId: string, data: Record<strin
     }
     if (err?.code === "P2002") return { error: "Email or roll number is already in use." };
     return { error: "Failed to update student" };
+  }
+
+  // An HOD's change is reported to every Admin and the student's mentors (names of the fields only)
+  if (isHod) {
+    const same = (a: unknown, b: unknown) => (a ?? "") === (b ?? "");
+    const hostelDiff =
+      (input.hostelType !== undefined && !same(input.hostelType || null, student.hostelType)) ||
+      (input.hostelBlock !== undefined && !same(input.hostelBlock || null, student.hostelBlock)) ||
+      (input.roomNumber !== undefined && !same(input.roomNumber || null, student.roomNumber)) ||
+      (input.wardenId !== undefined && !same(input.wardenId || null, student.wardenId));
+    const cleaned = parentsSent ? (cleanParentDetails(input) as Record<string, string | null>) : null;
+    const fields = [
+      nameChanged && "name",
+      phoneChanged && "phone",
+      emailChanged && "email",
+      input.studentRoll && input.studentRoll !== student.studentRoll && "roll number",
+      input.department !== undefined && !same(listedDepartmentCode(input.department) ?? input.department, listedDepartmentCode(student.department) ?? student.department) && "department",
+      input.course !== undefined && !same(input.course || null, student.course) && "course",
+      input.year !== undefined && !same(input.year, student.year) && "year",
+      input.section !== undefined && !same(input.section || null, student.section) && "section",
+      input.studentType && input.studentType !== student.studentType && "student type",
+      hostelDiff && "hostel",
+      cleaned && PARENT_FIELDS.some((k) => !same(cleaned[k], (student as unknown as Record<string, unknown>)[k])) && "parent details",
+      newMentorIds && (newMentorIds.length !== currentMentorIds.length || newMentorIds.some((i) => !currentMentorIds.includes(i))) && "mentors",
+    ].filter((f): f is string => typeof f === "string");
+    notifyStudentEditedByHod({ studentId, studentName: input.name || student.profile.name, roll: input.studentRoll || student.studentRoll, hod: { profileId: user.profileId, name: user.name }, fields });
   }
 
   clearAdminCaches();
@@ -1733,6 +1777,8 @@ export async function resetUserPassword(profileId: string, newPassword: string) 
     console.error("[resetUserPassword] failed:", error.message);
     return { error: "Could not change the password. Please try again." };
   }
+  // The student is told only that it changed; their mentors and HOD hear who reset it
+  if (target.role === "STUDENT") notifyStudentPasswordChanged({ profileId, by: { profileId: user.profileId, name: user.name, role: user.role } });
   return { success: true };
 }
 
@@ -1762,6 +1808,140 @@ export async function signOutUserEverywhere(profileId: string) {
   // Every open screen of theirs signs itself out at once (after the answer)
   notifyTopic(personalTopic(target.userId), SIGN_OUT_TOPIC);
   return { success: true, at: new Date().toISOString(), by: user.name };
+}
+
+const SWAP_ROLES = ["FACULTY", "FACULTY_ADMIN", "DEAN", "DIRECTOR"] as const;
+type SwapRole = (typeof SWAP_ROLES)[number];
+const SWAP_LABEL: Record<SwapRole, string> = { FACULTY: "Faculty", FACULTY_ADMIN: "HOD", DEAN: "Dean", DIRECTOR: "Director" };
+
+/**
+ * Admin: moves a staff member between the faculty-type roles (Faculty, HOD, Dean, Director), in either
+ * direction. Without `confirmed` it only reads and returns a preview (nothing is written); with it, the
+ * change is made. What happens:
+ * - The Faculty record (department, designation, employee id, mentors) is kept as it is.
+ * - A Dean who approved faculty passes (maxApprovals) is switched off when leaving Dean, and a new Dean
+ *   starts switched off (the Admin turns "Approves faculty passes" on in Edit): there is never a stale approver.
+ * - Pending passes they were to decide are NOT silently moved to someone else: the preview counts the ones
+ *   nobody else could decide (an HOD with no other HOD in the department; the approving Dean), and the Admin must
+ *   confirm knowing it. Their own pending passes are re-routed to the approving Dean when they become HOD / Dean /
+ *   Director (the rule: those passes go to the Dean).
+ * - Their sessions are ended and the person is told: the new role's screens need a fresh sign-in.
+ * - Not allowed: your own role, an Admin, or a role outside the faculty types.
+ */
+export async function changeStaffRole(profileId: string, newRole: string, confirmed = false) {
+  const admin = await requireRole("ADMIN");
+  if (typeof profileId !== "string" || !profileId) return { error: "User not found" };
+  if (!(SWAP_ROLES as readonly string[]).includes(newRole)) return { error: "Choose Faculty, HOD, Dean or Director." };
+  const to = newRole as SwapRole;
+  if (!checkRateLimit(`role-change:${admin.id}`, { maxAttempts: 20, windowMs: 15 * 60_000 }).allowed) {
+    return { error: "Too many role changes in a short time. Please wait a few minutes." };
+  }
+  const target = await prisma.profile.findUnique({
+    where: { id: profileId },
+    select: { id: true, userId: true, name: true, role: true, active: true, faculty: { select: { id: true, department: true, designation: true, maxApprovals: true } } },
+  });
+  if (!target) return { error: "User not found" };
+  if (target.id === admin.profileId || target.userId === admin.userId) return { error: "You cannot change your own role." };
+  if (target.role === "ADMIN") return { error: "An Admin's role cannot be changed here, so there is always an Admin." };
+  if (!(SWAP_ROLES as readonly string[]).includes(target.role) || !target.faculty) return { error: "Only Faculty, HOD, Dean and Director accounts can be changed here." };
+  const from = target.role as SwapRole;
+  if (from === to) return { error: `They are already ${SWAP_LABEL[to]}.` };
+  const fac = target.faculty;
+  if (to === "FACULTY_ADMIN" && getDepartmentVariants(fac.department).length === 0) {
+    return { error: "Set their department first (Edit): an HOD needs one." };
+  }
+  if (to === "DIRECTOR" && !fac.designation?.trim()) return { error: "Set their title first (Edit): a Director needs one, e.g. Managing Director." };
+
+  // Pending passes this person was to decide, and whether someone else still could
+  let stranded = 0;
+  let strandedWho = "";
+  if (from === "FACULTY_ADMIN") {
+    const variants = getDepartmentVariants(fac.department);
+    const otherHod = variants.length
+      ? await prisma.faculty.count({ where: { id: { not: fac.id }, department: { in: variants }, profile: { role: "FACULTY_ADMIN", active: true } } })
+      : 0;
+    if (otherHod === 0) {
+      stranded = await prisma.permission.count({
+        where: {
+          status: "PENDING",
+          approverType: "FACULTY_ADMIN",
+          AND: [{ OR: [{ facultyId: null }, { facultyId: { not: fac.id } }] }],
+          OR: [
+            { approverId: { in: [target.id, fac.id] } },
+            ...(variants.length ? [{ student: { department: { in: variants } } }, { faculty: { department: { in: variants } } }] : []),
+          ],
+        },
+      });
+      strandedWho = "No other active HOD is in their department";
+    }
+  } else if (from === "DEAN" && deanCanApprove(fac)) {
+    stranded = await prisma.permission.count({
+      where: {
+        status: "PENDING",
+        facultyId: { not: null },
+        AND: [{ facultyId: { not: fac.id } }, { OR: [{ approverType: { in: ["DEAN", "DIRECTOR"] } }, { approvalMode: "BOTH" }] }],
+      },
+    });
+    strandedWho = "This Dean is the one who approves faculty passes";
+  }
+  const approvedFacultyPasses = from === "DEAN" && deanCanApprove(fac);
+  const ownPending = to === "FACULTY" ? 0 : await prisma.permission.count({ where: { facultyId: fac.id, status: "PENDING", approverType: { not: "DEAN" } } });
+
+  if (!confirmed) {
+    return {
+      preview: {
+        name: target.name,
+        from: SWAP_LABEL[from],
+        to: SWAP_LABEL[to],
+        stranded,
+        strandedWho,
+        approvedFacultyPasses,
+        ownPending,
+      },
+    };
+  }
+
+  // Their own pending passes go to the approving Dean (the rule for HOD / Dean / Director passes)
+  let reroute: { id: string } | null = null;
+  if (ownPending > 0) {
+    reroute = await prisma.profile.findFirst({
+      where: { role: "DEAN", active: true, id: { not: target.id }, faculty: { maxApprovals: { gt: 0 } } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    });
+  }
+  try {
+    await prisma.$transaction([
+      prisma.profile.update({ where: { id: target.id }, data: { role: to as Role } }),
+      // Leaving Dean, or becoming one: never an approver until the Admin switches it on
+      ...(from === "DEAN" || to === "DEAN" ? [prisma.faculty.update({ where: { id: fac.id }, data: { maxApprovals: 0 } })] : []),
+      ...(reroute
+        ? [
+            prisma.permission.updateMany({
+              where: { facultyId: fac.id, status: "PENDING", approverType: { not: "DEAN" } },
+              data: { approverType: "DEAN", approverId: reroute.id, approvalMode: "SINGLE" },
+            }),
+          ]
+        : []),
+    ]);
+  } catch (err: any) {
+    console.error("[changeStaffRole] failed:", err?.message);
+    return { error: "Could not change the role. Please try again." };
+  }
+  clearAdminCaches();
+  invalidateProfileCache(target.userId);
+  clearRoleLine(target.id);
+  // The new role's screens and rights need a fresh sign-in on every device
+  try {
+    await signOutEverywhere(target.userId, { name: admin.name, role: "Administrator" });
+    notifyTopic(personalTopic(target.userId), SIGN_OUT_TOPIC);
+  } catch (err: any) {
+    console.warn("[changeStaffRole] sign-out failed:", err?.message);
+  }
+  notifyRoleChanged({ target: { id: target.id, userId: target.userId, name: target.name }, from: SWAP_LABEL[from], to: SWAP_LABEL[to], by: { profileId: admin.profileId, name: admin.name } });
+  revalidatePath("/admin/users");
+  const noApprovingDean = (to === "FACULTY_ADMIN" || to === "DEAN" || to === "DIRECTOR") && ownPending > 0 && !reroute;
+  return { success: true, role: to, stranded, approvedFacultyPasses, noApprovingDean };
 }
 
 /** The Admin users list's search + filters as one database condition */

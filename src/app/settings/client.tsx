@@ -209,7 +209,7 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
         setError(result.error);
       } else {
         const pwChanged = !!(result as { passwordChanged?: boolean })?.passwordChanged;
-        setSuccess(pwChanged ? t("Your password is changed. Use the new one next time you sign in.") : t("Profile settings updated."));
+        setSuccess(pwChanged ? t("Password changed") : t("Profile settings updated."));
         if (pwChanged) window.dispatchEvent(new Event("gp-password-changed"));
         setPassword("");
         setCurrentPassword("");
@@ -422,7 +422,7 @@ export function SettingsClient({ user, avatarUrl = null }: Props) {
 
               {/* Where the eyes are after pressing Save */}
               {(success || error) && (
-                <Banner tone={error ? "error" : "success"} onClose={() => (error ? setError(null) : setSuccess(null))} className="mt-4">
+                <Banner tone={error ? "error" : "success"} float={!error} onClose={() => (error ? setError(null) : setSuccess(null))} className="mt-4">
                   {error ? t(error) : success}
                 </Banner>
               )}

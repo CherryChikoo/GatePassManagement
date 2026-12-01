@@ -1,5 +1,5 @@
 "use client";
-import { Collapse } from "@/components/ui/collapse";
+import { TapRow, TapTableRow, StudentHead, yearColorOf } from "@/components/students/student-row";
 import { Banner } from "@/components/ui/banner";
 import { actionErrorMessage } from "@/lib/deployment";
 import { ResetPasswordButton } from "@/components/users/reset-password-button";
@@ -23,6 +23,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Phone,
+  Mail,
   GraduationCap,
   Building2,
   Shield,
@@ -38,7 +39,8 @@ import { callGate } from "@/lib/gate-call";
 import { mentorNames } from "@/components/users/mentor-picker";
 import { useDebounced, usePagedList } from "@/hooks/use-paged-list";
 import type { getExecutiveStudents } from "@/server/actions/executive";
-import { yearLabel } from "@/lib/students/study";
+import { ordinal, yearLabel } from "@/lib/students/study";
+import { getDepartmentCode } from "@/lib/constants";
 
 type StudentsPage = Awaited<ReturnType<typeof getExecutiveStudents>>;
 const PAGE_SIZE = 20;
@@ -65,7 +67,6 @@ export function WardenStudentsClient({ user }: Props) {
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = PAGE_SIZE;
 
@@ -304,7 +305,6 @@ export function WardenStudentsClient({ user }: Props) {
     </div>
   );
 
-  const initials = (name: string) => name.split(" ").map((n: string) => n[0]).slice(0, 2).join("").toUpperCase();
 
   return (
     <>
@@ -354,41 +354,31 @@ export function WardenStudentsClient({ user }: Props) {
         {/* Students list (dimmed while the next page loads) */}
         <Card className={`overflow-hidden transition-opacity ${list.busy ? "opacity-60" : ""}`}>
           <CardContent className="p-0 sm:p-0">
-            {/* Phones: stacked rows (tap to expand) */}
-            <ul className={`sm:hidden ${dt.mobileList}`}>
-              {paginatedStudents.map((s: any) => {
-                const isExpanded = expandedStudentId === s.id;
-                return (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      onClick={() => setExpandedStudentId(isExpanded ? null : s.id)}
-                      aria-expanded={isExpanded}
-                      className={`w-full flex items-center gap-3 px-4 py-3.5 text-left transition-colors ${isExpanded ? "bg-zinc-950" : "hover:bg-zinc-950/70"}`}
-                    >
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-400 text-[13px] font-semibold">
-                        {initials(s.profile.name)}
-                      </span>
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-sm font-medium text-zinc-100 truncate">
-                          {s.profile.name}
-                          {s.studentRoll && <span className="text-zinc-500 font-normal"> · {s.studentRoll}</span>}
+            {/* Phones: two-line rows; a tap opens the details and actions */}
+            <ul className="sm:hidden divide-y divide-zinc-800">
+              {paginatedStudents.map((s: any) => (
+                <TapRow
+                  key={s.id}
+                  head={<StudentHead s={s} />}
+                  details={() => (
+                    <div className="space-y-3 px-4 pb-4">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl bg-zinc-950 px-4 py-3 text-xs font-medium text-zinc-300">
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <Mail className="h-3.5 w-3.5 shrink-0 text-orange-500" aria-hidden="true" />
+                          <span className="truncate">{s.profile.email}</span>
                         </span>
-                        <span className="block text-xs text-zinc-500 truncate">{s.profile.phone || s.profile.email}</span>
-                      </span>
-                      <Badge variant={s.profile.active ? "success" : "danger"} className="shrink-0">
-                        {s.profile.active ? "Active" : "Disabled"}
-                      </Badge>
-                      <ChevronDown className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform duration-200 ${isExpanded ? "rotate-180 text-orange-400" : ""}`} />
-                    </button>
-                    <Collapse open={isExpanded}>
-                      <div className="bg-zinc-950 px-4 pb-4 pt-1">
-                        {renderDetails(s)}
+                        {s.profile.phone && (
+                          <span className="inline-flex items-center gap-1.5 tabular-nums">
+                            <Phone className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" />
+                            {s.profile.phone}
+                          </span>
+                        )}
                       </div>
-                    </Collapse>
-                  </li>
-                );
-              })}
+                      {renderDetails(s)}
+                    </div>
+                  )}
+                />
+              ))}
             </ul>
 
             {/* Tablet and up: table */}
@@ -397,95 +387,71 @@ export function WardenStudentsClient({ user }: Props) {
                 <thead>
                   <tr>
                     <th className={dt.th}>Student</th>
-                    <th className={dt.th}>Email</th>
+                    <th className={dt.th}>Class</th>
+                    <th className={dt.th}>Contact</th>
                     <th className={dt.th}>Status</th>
                     <th className={dt.thRight}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedStudents.map((s: any) => {
-                    const isExpanded = expandedStudentId === s.id;
-                    const openBg = isExpanded ? " bg-zinc-950/70" : "";
-
-                    return (
-                      <React.Fragment key={s.id}>
-                        <tr
-                          onClick={() => setExpandedStudentId(isExpanded ? null : s.id)}
-                          className={`${dt.trClickable} select-none ${
-                            isExpanded
-                              ? "[&>td]:bg-zinc-950/70 [&>td]:border-b-0 [&>td:first-child]:rounded-bl-none [&>td:last-child]:rounded-br-none"
-                              : ""
-                          }`}
-                          title="Click row to view full details"
-                        >
-                          {/* Student name, roll & phone */}
-                          <td className={dt.td + openBg}>
+                  {paginatedStudents.map((s: any) => (
+                    <TapTableRow
+                      key={s.id}
+                      colSpan={5}
+                      details={() => renderDetails(s)}
+                      cells={(isExpanded, toggle) => (
+                        <>
+                          <td className={dt.td}>
                             <PersonCell
                               name={s.profile.name}
                               chip={s.studentRoll ? <span className={`shrink-0 ${dt.chip}`}>{s.studentRoll}</span> : undefined}
-                              sub={
-                                s.profile.phone ? (
-                                  <span className="inline-flex items-center gap-1 tabular-nums">
-                                    <Phone className="h-3 w-3" />
-                                    {s.profile.phone}
-                                  </span>
-                                ) : undefined
-                              }
                             />
                           </td>
-
-                          {/* Email */}
-                          <td className={dt.tdMuted + openBg}>
-                            <span className="break-all">{s.profile.email}</span>
+                          <td className={`${dt.td} text-[13px] font-medium`}>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {s.year ? (
+                                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${yearColorOf(s.year)?.pill ?? ""}`}>
+                                  {ordinal(s.year)} Year
+                                </span>
+                              ) : null}
+                              <span>
+                                {[getDepartmentCode(s.department) || s.department, s.section ? `Sec ${s.section}` : null]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </span>
+                            </div>
+                            {s.hostelBlock && (
+                              <div className="mt-0.5 text-zinc-400">
+                                {s.hostelBlock}
+                                {s.roomNumber ? ` · Room ${s.roomNumber}` : ""}
+                              </div>
+                            )}
                           </td>
-
-                          {/* Status */}
-                          <td className={dt.td + openBg}>
+                          <td className={`${dt.td} text-[13px] font-medium`}>
+                            <div className="min-w-0 break-all">{s.profile.email}</div>
+                            {s.profile.phone && <div className="mt-0.5 tabular-nums text-zinc-400">{s.profile.phone}</div>}
+                          </td>
+                          <td className={dt.td}>
                             <Badge variant={s.profile.active ? "success" : "danger"}>
                               {s.profile.active ? "Active" : "Disabled"}
                             </Badge>
                           </td>
-
-                          {/* Actions */}
-                          <td className={dt.tdActions + openBg}>
+                          <td className={dt.tdActions} onClick={(e) => e.stopPropagation()}>
                             <RowActions>
-                              <IconAction
-                                label="History"
-                                icon={<History />}
-                                href={`/warden/students/${s.profile.id}`}
-                              />
-                              <IconAction
-                                label="Edit Details"
-                                icon={<PencilLine />}
-                                tone="coral"
-                                onClick={() => handleOpenEdit(s)}
-                              />
+                              <IconAction label="History" icon={<History />} href={`/warden/students/${s.profile.id}`} />
+                              <IconAction label="Edit Details" icon={<PencilLine />} tone="coral" onClick={() => handleOpenEdit(s)} />
                               <IconAction
                                 label={isExpanded ? "Collapse details" : "View full details"}
-                                icon={<ChevronDown className={`transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`} />}
+                                icon={<ChevronDown className={isExpanded ? "rotate-180" : ""} />}
                                 active={isExpanded}
-                                onClick={() => setExpandedStudentId(isExpanded ? null : s.id)}
+                                onClick={toggle}
                               />
                             </RowActions>
                           </td>
-                        </tr>
-
-                        {/* Expanded details row */}
-                        {/* Always here: the details slide open and closed smoothly */}
-                        <tr aria-hidden={!isExpanded}>
-                            <td colSpan={4} className="p-0">
-                              <Collapse open={isExpanded}>
-                                <div className="pb-3">
-                              <div className="rounded-b-2xl bg-zinc-950/70 px-4 pb-5 pt-1 sm:px-5">
-                                {renderDetails(s)}
-                              </div>
-                                </div>
-                              </Collapse>
-                            </td>
-                        </tr>
-                      </React.Fragment>
-                    );
-                  })}
+                        </>
+                      )}
+                    />
+                  ))}
                 </tbody>
               </table>
             </div>

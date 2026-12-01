@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
+import { showToast } from "@/lib/toast";
 import { useSecurityLook } from "@/lib/ui/security-look";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +34,11 @@ export function InlineNotice({ message }: { message: string | null | undefined }
     return () => clearTimeout(id);
   }, [leaving]);
 
-  if (!shown) return null;
+  // Every other login: the floating notice at the top of the screen, nothing drawn here
+  useEffect(() => {
+    if (!security && message) showToast({ id: "inline-notice", message, tone: "success", place: "top", durationMs: 5000 });
+  }, [security, message]);
+  if (!security || !shown) return null;
   return (
     <div
       role="status"
