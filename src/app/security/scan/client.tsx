@@ -28,6 +28,7 @@ import {
   BedDouble,
   Briefcase,
   Clock,
+  ChevronDown,
 } from "lucide-react";
 import { BackButton } from "@/components/ui/back-button";
 import { GoBackButton } from "@/components/ui/go-back-button";
@@ -297,6 +298,12 @@ export function ScanClient({ user, gates, autoStart = false }: Props) {
   // Back from the camera the screen keeps its place (the details stay mounted
   // underneath); once the photo is taken, the next step (Register) scrolls into view
   const registerRef = useRef<HTMLDivElement>(null);
+  // Tapping "Send out / Let in" at the top: glide down to the next thing to press (photo, else register)
+  const photoRef = useRef<HTMLDivElement>(null);
+  const goToNextStep = () => {
+    const target = photoRef.current ?? registerRef.current;
+    target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
   useEffect(() => {
     if (!capturedImage || state !== "verified") return;
     const id = requestAnimationFrame(() => registerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
@@ -470,15 +477,20 @@ export function ScanClient({ user, gates, autoStart = false }: Props) {
             )}
 
             {/* 1. The verdict: what the guard is allowing */}
-            <div
+            <button
+              type="button"
+              onClick={goToNextStep}
               className={cn(
-                "flex items-center justify-center gap-3 rounded-3xl px-5 py-5 text-white shadow-card",
+                "flex w-full items-center justify-center gap-3 rounded-3xl px-5 py-5 text-white shadow-card transition-transform active:scale-[0.99]",
                 isExit ? "bg-sky-600" : "bg-emerald-600"
               )}
             >
               {isExit ? <LogOut className="h-7 w-7 shrink-0" aria-hidden="true" /> : <LogIn className="h-7 w-7 shrink-0" aria-hidden="true" />}
-              <p className="text-2xl font-bold leading-tight">{isExit ? t("Send out") : t("Let in")}</p>
-            </div>
+              <span className="text-2xl font-bold leading-tight">{isExit ? t("Send out") : t("Let in")}</span>
+              <span className="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/20" aria-hidden="true">
+                <ChevronDown className="h-5 w-5" />
+              </span>
+            </button>
 
             {/* Came back after the planned return: still allowed, recorded as a delayed return */}
             {verifyResult.delayedMinutes > 0 && (
@@ -639,10 +651,12 @@ export function ScanClient({ user, gates, autoStart = false }: Props) {
                       </div>
                     ) : (
                       // Camera only: a live photo at the gate (no uploading a saved picture)
+                      <div ref={photoRef}>
                       <Button onClick={startPhotoCapture} size="lg" className="mt-3 h-16 w-full text-lg">
                         <Camera className="h-6 w-6" />
                         {t("Take Photo with Camera")}
                       </Button>
+                      </div>
                     )}
                   </div>
                 )}
