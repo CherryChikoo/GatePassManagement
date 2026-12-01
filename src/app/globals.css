@@ -467,6 +467,11 @@ html.signed-out body {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes collapseLiteOut {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-4px); }
+}
+
 @keyframes collapseLite {
   from { opacity: 0.35; transform: translateY(-4px); }
   to { opacity: 1; transform: translateY(0); }

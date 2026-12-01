@@ -1,5 +1,5 @@
 "use client";
-import { Collapse } from "@/components/ui/collapse";
+import { Collapse, useLiteReveal } from "@/components/ui/collapse";
 import { Banner } from "@/components/ui/banner";
 import { actionErrorMessage } from "@/lib/deployment";
 
@@ -26,6 +26,12 @@ import { liftToTop, rememberScroll } from "@/lib/ui/scroll-top";
  * Phone / tablet user row. It keeps its own open state, so a tap redraws only this row,
  * at once — not the whole Users page. The details are built only while open.
  */
+/** A row's details: fade in on open, fade out on close */
+function RowReveal({ open, children }: { open: boolean; children: () => React.ReactNode }) {
+  const { shown, cls } = useLiteReveal(open);
+  return shown ? <div className={cls}>{children()}</div> : null;
+}
+
 function TapRow({ head, details }: { head: React.ReactNode; details: () => React.ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
@@ -41,7 +47,7 @@ function TapRow({ head, details }: { head: React.ReactNode; details: () => React
           <ChevronDown className={cn("h-4 w-4 text-zinc-500", open && "rotate-180 text-orange-500")} aria-hidden="true" />
         </span>
       </button>
-      {open && <div className="animate-[collapseLite_140ms_ease-out]">{details()}</div>}
+      <RowReveal open={open}>{details}</RowReveal>
     </li>
   );
 }

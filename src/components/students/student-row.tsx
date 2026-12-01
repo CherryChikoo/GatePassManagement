@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useLiteReveal } from "@/components/ui/collapse";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { dt } from "@/components/ui/data-table";
@@ -102,7 +103,7 @@ export function TapRow({ head, details }: { head: React.ReactNode; details: () =
           <ChevronDown className={cn("h-4 w-4 text-zinc-500", open && "rotate-180 text-orange-500")} aria-hidden="true" />
         </span>
       </button>
-      {open && <div className="animate-[collapseLite_140ms_ease-out]">{details()}</div>}
+      <RowDetails open={open}>{details}</RowDetails>
     </li>
   );
 }
@@ -131,15 +132,28 @@ export function TapTableRow({
       >
         {cells(open, toggle)}
       </tr>
-      {open && (
-        <tr>
-          <td colSpan={colSpan} className="p-0">
-            <div className="animate-[collapseLite_140ms_ease-out] pb-3">
-              <div className="rounded-b-2xl bg-zinc-950/70 px-4 pb-5 pt-1 sm:px-5">{details()}</div>
-            </div>
-          </td>
-        </tr>
-      )}
+      <TableDetails open={open} colSpan={colSpan}>{details}</TableDetails>
     </>
+  );
+}
+
+/** A phone row's details: fade in on open, fade out on close */
+function RowDetails({ open, children }: { open: boolean; children: () => React.ReactNode }) {
+  const { shown, cls } = useLiteReveal(open);
+  return shown ? <div className={cls}>{children()}</div> : null;
+}
+
+/** A table row's details (its own row under it): fade in on open, fade out on close */
+function TableDetails({ open, colSpan, children }: { open: boolean; colSpan: number; children: () => React.ReactNode }) {
+  const { shown, cls } = useLiteReveal(open);
+  if (!shown) return null;
+  return (
+    <tr>
+      <td colSpan={colSpan} className="p-0">
+        <div className={cn(cls, "pb-3")}>
+          <div className="rounded-b-2xl bg-zinc-950/70 px-4 pb-5 pt-1 sm:px-5">{children()}</div>
+        </div>
+      </td>
+    </tr>
   );
 }

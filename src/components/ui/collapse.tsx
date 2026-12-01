@@ -12,8 +12,42 @@ import { cn } from "@/lib/utils";
  * leaves the page entirely (no empty gap left in the spacing).
  */
 export function Collapse({ open, children, className, standalone = false, lite = false }: { open: boolean; children: React.ReactNode; className?: string; standalone?: boolean; lite?: boolean }) {
-  if (lite) return open ? <div className={cn("animate-[collapseLite_180ms_ease-out]", className)}>{children}</div> : null;
+  if (lite) return <LiteCollapse open={open} className={className}>{children}</LiteCollapse>;
   return <CollapseSlide open={open} className={className} standalone={standalone}>{children}</CollapseSlide>;
+}
+
+const LITE_OUT_MS = 160;
+
+/**
+ * Light open / close for rows in long lists: opens with a quick fade-and-drop, and on close the
+ * content fades and lifts away for a moment before it leaves (no height animation: smooth on tablets).
+ * Returns whether the content should still be drawn and the animation class for it.
+ */
+export function useLiteReveal(open: boolean): { shown: boolean; cls: string } {
+  const [shown, setShown] = useState(open);
+  const [closing, setClosing] = useState(false);
+  if (open && (!shown || closing)) {
+    setShown(true);
+    setClosing(false);
+  }
+  if (!open && shown && !closing) setClosing(true);
+  useEffect(() => {
+    if (!closing) return;
+    const id = setTimeout(() => {
+      setShown(false);
+      setClosing(false);
+    }, LITE_OUT_MS);
+    return () => clearTimeout(id);
+  }, [closing]);
+  return {
+    shown,
+    cls: closing ? "pointer-events-none animate-[collapseLiteOut_160ms_ease-in_forwards]" : "animate-[collapseLite_180ms_ease-out]",
+  };
+}
+
+function LiteCollapse({ open, className, children }: { open: boolean; className?: string; children: React.ReactNode }) {
+  const { shown, cls } = useLiteReveal(open);
+  return shown ? <div className={cn(cls, className)}>{children}</div> : null;
 }
 
 /**
