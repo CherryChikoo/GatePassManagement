@@ -263,20 +263,21 @@ export function NotificationBell({ showTest = true }: { showTest?: boolean } = {
             className="fixed inset-x-3 top-[4.75rem] z-[70] flex max-h-[min(55dvh,420px)] flex-col overflow-hidden rounded-3xl border border-zinc-800/80 bg-white shadow-[0_24px_60px_-20px_rgba(16,24,40,0.35)] animate-scale-in sm:inset-x-auto sm:right-6 sm:max-h-[min(62vh,500px)] sm:w-[380px]"
           >
             <div className="flex items-center justify-between gap-3 border-b border-zinc-800/70 px-4 py-3">
-              <h2 className="flex items-center gap-2 text-[15px] font-semibold text-zinc-100">
+              <h2 className="flex min-w-0 items-center gap-2 whitespace-nowrap text-[15px] font-semibold text-zinc-100">
                 {t("Notifications")}
                 {unread > 0 && (
                   <span className="rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-bold tabular-nums text-orange-600">{unread}</span>
                 )}
               </h2>
-              <span className="flex items-center gap-1">
+              <span className="flex shrink-0 items-center gap-1">
                 {unread > 0 && (
                   <button
                     type="button"
                     onClick={() => void markRead({ all: true })}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-orange-600 hover:bg-orange-500/10"
+                    // One line always: a tidy coral pill (the words never wrap, even in Telugu / large text)
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-orange-50 px-3 text-xs font-semibold text-[#b4412c] ring-1 ring-inset ring-orange-200 transition-colors hover:bg-orange-100"
                   >
-                    <CheckCheck className="h-3.5 w-3.5" /> {t("Mark all read")}
+                    <CheckCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {t("Mark all read")}
                   </button>
                 )}
                 <button
