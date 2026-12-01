@@ -15,6 +15,7 @@ import { prefetchGateData, useGateData } from "@/lib/gate-cache";
 import { callGate } from "@/lib/gate-call";
 import { actionErrorMessage } from "@/lib/deployment";
 import { cn, formatDate } from "@/lib/utils";
+import { nameMatches } from "@/lib/i18n/translit";
 import { addSirosPerson, updateSirosPerson, type SirosPerson } from "@/server/actions/siros-people";
 import { coolieKey } from "@/lib/registers/inside-key";
 import type { CoolieList } from "@/lib/registers/definitions";
@@ -88,7 +89,8 @@ export function CooliePicker({
   // On another entry (in either book) not yet marked Out: can't be added until then
   const isInside = (p: SirosPerson) => !!people?.inside.coolies.includes(coolieKey(p.list, p.no));
   const isAdded = (p: SirosPerson) => added.some((r) => r.no === String(p.no) && rowList(r) === p.list);
-  const matches = (p: SirosPerson) => String(p.no).startsWith(q) || p.name.toLowerCase().includes(q);
+  // English or Telugu typing finds the name in either script ("ramana" finds "N. రమణ")
+  const matches = (p: SirosPerson) => String(p.no).startsWith(q) || nameMatches(p.name, q) || (!!p.nameEnglish && nameMatches(p.nameEnglish, q));
   // Nothing typed: every coolie of this list by number; typing narrows the list
   const shown = q ? coolies.filter(matches).slice(0, 30) : [...coolies].sort((a, b) => Number(a.no) - Number(b.no));
   const exact = q !== "" && coolies.some((p) => p.name.trim().toLowerCase() === q || String(p.no) === q);
@@ -470,7 +472,7 @@ export function ContractorInput({
   id: string;
   value: string;
   onChange: (v: string) => void;
-  items: { fill: string; label?: string; extra?: string }[];
+  items: { fill: string; label?: string; extra?: string; alt?: string }[];
   loading: boolean;
   onPick?: (item: { fill: string; label?: string; extra?: string }) => void;
   required?: boolean;
@@ -479,7 +481,7 @@ export function ContractorInput({
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(-1);
   const q = value.trim().toLowerCase();
-  const matches = (q ? items.filter((i) => (i.label ?? i.fill).toLowerCase().includes(q)) : items).slice(0, 8);
+  const matches = (q ? items.filter((i) => nameMatches(i.label ?? i.fill, q) || (!!i.alt && nameMatches(i.alt, q))) : items).slice(0, 8);
   const known = q !== "" && items.some((i) => i.fill.trim().toLowerCase() === q);
   const pick = (i: { fill: string; label?: string; extra?: string }) => {
     onChange(i.fill);
@@ -565,7 +567,7 @@ export function contractorItems(data: SirosPeopleData | null, typedBefore: strin
   const inside = new Set(data?.inside.contractors ?? []);
   const registered = (data?.people ?? [])
     .filter((p) => p.kind === "CONTRACTOR" && !inside.has(p.name.trim().toLowerCase()))
-    .map((p) => ({ fill: p.name, label: tag(p), extra: p.phone ?? "" }));
+    .map((p) => ({ fill: p.name, label: tag(p), extra: p.phone ?? "", alt: p.nameEnglish ?? "" }));
   // Then names typed in earlier entries (not registered, not inside now)
   const known = new Set((data?.people ?? []).map((p) => p.name.trim().toLowerCase()));
   const typed = typedBefore

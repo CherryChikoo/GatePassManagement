@@ -30,6 +30,8 @@ const PHONE_RE = /^\+?[0-9]{10,15}$/;
 const PHOTO_RE = /^registers\/[A-Za-z0-9_\-./]+$/;
 
 export type SirosPerson = {
+  /** English spelling (names read from the paper register), for search */
+  nameEnglish?: string | null;
   id: string;
   no: number;
   kind: "COOLIE" | "CONTRACTOR";
@@ -50,7 +52,7 @@ function toPerson(r: { id: string; data: unknown }): SirosPerson | null {
   if (typeof d.no !== "number" || !d.name || (d.kind !== "COOLIE" && d.kind !== "CONTRACTOR")) return null;
   // Old separate College-list rows not yet moved (or merged into someone) are not part of the shared list
   if (d.list === "COLLEGE" || d.mergedInto !== undefined) return null;
-  return { id: r.id, no: d.no, kind: d.kind, name: d.name, gender: d.gender ?? null, phone: d.phone ?? null, list: "SIROS" };
+  return { id: r.id, no: d.no, kind: d.kind, name: d.name, nameEnglish: (d as { nameEnglish?: string }).nameEnglish ?? null, gender: d.gender ?? null, phone: d.phone ?? null, list: "SIROS" };
 }
 
 /** Everyone registered (coolies and contractors), by number. */
