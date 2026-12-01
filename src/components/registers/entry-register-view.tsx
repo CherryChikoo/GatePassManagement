@@ -2334,7 +2334,7 @@ function ValuesGrid({
           </div>
         );
       })}
-      {personRef !== null && <SirosPersonDialog no={personRef.no} list={personRef.list} onClose={() => setPersonRef(null)} />}
+      {personRef !== null && <SirosPersonDialog no={personRef.no} list={personRef.list} onClose={() => setPersonRef(null)} renderPhoto={(v, onPhoto) => <PhotoInput id="rf-siros-edit-photo" value={v} onChange={onPhoto} registerKey={def.key} label={t("Photo")} required />} />}
     </div>
   );
 }

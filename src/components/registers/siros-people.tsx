@@ -6,15 +6,16 @@
  * registering a new coolie / contractor with a photo (they get a number).
  */
 import { useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { ZoomablePhoto } from "@/components/ui/zoomable-photo";
-import { Check, Info, Loader2, Plus, Search, UserPlus, Users, X } from "lucide-react";
+import { Camera, Check, Info, Loader2, Pencil, Plus, Search, UserPlus, Users, X } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { Modal } from "@/components/ui/primitives";
 import { prefetchGateData, useGateData } from "@/lib/gate-cache";
 import { callGate } from "@/lib/gate-call";
 import { actionErrorMessage } from "@/lib/deployment";
 import { cn, formatDate } from "@/lib/utils";
-import { addSirosPerson, type SirosPerson } from "@/server/actions/siros-people";
+import { addSirosPerson, updateSirosPerson, type SirosPerson } from "@/server/actions/siros-people";
 import { coolieKey } from "@/lib/registers/inside-key";
 import type { CoolieList } from "@/lib/registers/definitions";
 
@@ -325,7 +326,7 @@ export function CooliePicker({
           add(p);
         }}
       />
-      <SirosPersonDialog no={viewNo?.no ?? null} list={viewNo?.list ?? list} onClose={() => setViewNo(null)} />
+      <SirosPersonDialog no={viewNo?.no ?? null} list={viewNo?.list ?? list} onClose={() => setViewNo(null)} renderPhoto={renderPhoto} />
     </fieldset>
   );
 }
@@ -615,11 +616,42 @@ export function prefetchSirosPerson(no: number | string | null | undefined, list
  * and "inside now" show at once (from the list already on the phone); the photo and
  * "registered on / by" load in the background.
  */
-export function SirosPersonDialog({ no, list = "SIROS", onClose }: { no: number | null; list?: CoolieList; onClose: () => void }) {
+export function SirosPersonDialog({
+  no,
+  list = "SIROS",
+  onClose,
+  renderPhoto,
+}: {
+  no: number | null;
+  list?: CoolieList;
+  onClose: () => void;
+  /** Gives the Edit button its photo picker (PhotoInput lives in register-form.tsx); without it the window is read-only */
+  renderPhoto?: (value: string, onChange: (v: string) => void) => React.ReactNode;
+}) {
   const t = useT();
+  // Only Security and Admin screens can edit (the server checks too)
+  const path = usePathname() ?? "";
+  const canEdit = !!renderPhoto && (path.startsWith("/security") || path.startsWith("/admin"));
+  const [editing, setEditing] = useState(false);
+  const [eName, setEName] = useState("");
+  const [eGender, setEGender] = useState("");
+  const [ePhone, setEPhone] = useState("");
+  const [ePhoto, setEPhoto] = useState("");
+  const [pickPhoto, setPickPhoto] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  // Always starts in view mode for the person opened
+  const [shownNo, setShownNo] = useState<number | null>(null);
+  if (no !== shownNo) {
+    setShownNo(no);
+    setEditing(false);
+    setEditError(null);
+    setNotice(null);
+  }
   const everyone = useSirosPeople(no !== null);
   const known = no !== null ? everyone?.people.find((x) => x.no === no && x.list === list) ?? null : null;
-  const { data, error, loading } = useGateData<{ person?: PersonDetails; error?: string }>(
+  const { data, error, loading, reload } = useGateData<{ person?: PersonDetails; error?: string }>(
     no ? personKey(no, list) : null,
     no ? loadPerson(no, list) : () => Promise.resolve({}),
     LIVE
@@ -632,6 +664,39 @@ export function SirosPersonDialog({ no, list = "SIROS", onClose }: { no: number 
         ? everyone.inside.coolies.includes(coolieKey(list, base.no))
         : everyone.inside.contractors.includes(base.name.trim().toLowerCase())
       : !!full?.inside;
+  const startEdit = () => {
+    if (!base) return;
+    setEName(base.name);
+    setEGender(base.gender ?? "");
+    setEPhone(base.phone ?? "");
+    setEPhoto("");
+    setPickPhoto(false);
+    setEditError(null);
+    setNotice(null);
+    setEditing(true);
+  };
+  const saveEdit = async () => {
+    if (!base || !no || busy) return;
+    const body: Parameters<typeof updateSirosPerson>[0] = { no, list };
+    if (eName.trim().replace(/\s+/g, " ") !== base.name) body.name = eName;
+    if (base.kind === "COOLIE" && eGender !== (base.gender ?? "")) body.gender = eGender;
+    if (base.kind === "CONTRACTOR" && ePhone.replace(/[\s-]/g, "") !== (base.phone ?? "")) body.phone = ePhone;
+    if (ePhoto) body.photoUrl = ePhoto;
+    if (Object.keys(body).length === 2) return setEditError(t("Nothing has changed."));
+    setBusy(true);
+    setEditError(null);
+    const res: any = await updateSirosPerson(body).catch((e) => ({ error: actionErrorMessage(e, "Could not save. Please try again.") }));
+    if (res?.error) {
+      setBusy(false);
+      return setEditError(t(res.error));
+    }
+    await reload();
+    setBusy(false);
+    setEditing(false);
+    setNotice(t("Details saved"));
+  };
+  const editInputCls =
+    "h-14 w-full rounded-2xl border-[1.5px] border-zinc-600 bg-zinc-950 px-4 text-lg text-zinc-100 outline-none focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15";
   const row = (label: string, value: React.ReactNode) => (
     <div className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-baseline gap-3 px-4 py-3">
       <dt className="text-base font-semibold text-zinc-300">{label}</dt>
@@ -640,14 +705,93 @@ export function SirosPersonDialog({ no, list = "SIROS", onClose }: { no: number 
   );
   const waiting = <span className="inline-block h-4 w-28 animate-pulse rounded bg-zinc-800" aria-hidden="true" />;
   return (
-    <Modal open={!!no} onClose={onClose} title={base ? (base.kind === "CONTRACTOR" ? t("Contractor") : t("Coolie")) : t("Details")} className="max-w-md">
+    <Modal open={!!no} onClose={() => !busy && onClose()} title={base ? (base.kind === "CONTRACTOR" ? t("Contractor") : t("Coolie")) : t("Details")} className="max-w-md">
       {!base ? (
         <p className="flex items-center justify-center gap-2 py-10 text-base text-zinc-500">
           {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
           {loading ? t("Loading…") : t(error ?? data?.error ?? "Not found")}
         </p>
+      ) : editing ? (
+        <div className="space-y-4">
+          <div className="flex flex-col items-center gap-3">
+            {pickPhoto ? (
+              <div className="flex w-full justify-center [&>*]:w-full [&>*]:max-w-[220px]">{renderPhoto?.(ePhoto, setEPhoto)}</div>
+            ) : (
+              <>
+                {full?.photo ? (
+                  <ZoomablePhoto src={full.photo} alt={base.name} className="aspect-square w-36 rounded-3xl object-cover shadow-card" />
+                ) : (
+                  <span className="flex aspect-square w-36 items-center justify-center rounded-3xl bg-zinc-950 text-4xl font-bold text-zinc-400">{base.name.charAt(0).toUpperCase()}</span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPickPhoto(true)}
+                  className="flex h-12 items-center justify-center gap-2 rounded-2xl border-2 border-zinc-700 bg-zinc-900 px-5 text-base font-bold text-zinc-100 hover:bg-zinc-800"
+                >
+                  <Camera className="h-5 w-5" aria-hidden="true" /> {t("Change photo")}
+                </button>
+              </>
+            )}
+          </div>
+          <label className="block space-y-1.5">
+            <span className="text-base font-bold text-zinc-100">
+              {t("Name")} <span className="text-orange-500">*</span>
+            </span>
+            <input value={eName} onChange={(e) => setEName(e.target.value)} maxLength={100} autoComplete="off" className={editInputCls} />
+          </label>
+          {base.kind === "COOLIE" ? (
+            <fieldset className="space-y-1.5">
+              <legend className="text-base font-bold text-zinc-100">{t("Gender")}</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {["Male", "Female"].map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    aria-pressed={eGender === g}
+                    onClick={() => setEGender(g)}
+                    className={cn(
+                      "h-14 rounded-2xl border-2 text-lg font-bold transition-colors",
+                      eGender === g ? "border-orange-600 bg-orange-600 text-white" : "border-zinc-700 bg-zinc-900 text-zinc-200"
+                    )}
+                  >
+                    {t(g)}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          ) : (
+            <label className="block space-y-1.5">
+              <span className="text-base font-bold text-zinc-100">{t("Phone Number")}</span>
+              <input value={ePhone} onChange={(e) => setEPhone(e.target.value)} type="tel" inputMode="tel" maxLength={15} autoComplete="off" className={editInputCls} />
+            </label>
+          )}
+          {editError && <p role="alert" className="rounded-2xl border-2 border-red-500 bg-red-50 px-4 py-3 text-base font-bold text-red-700">{editError}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => !busy && setEditing(false)}
+              disabled={busy}
+              className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-[#26272d] text-lg font-bold text-white hover:bg-black disabled:opacity-60"
+            >
+              <X className="h-5 w-5" aria-hidden="true" /> {t("Cancel")}
+            </button>
+            <button
+              type="button"
+              onClick={saveEdit}
+              disabled={busy}
+              className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-orange-600 text-lg font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />} {busy ? t("Saving…") : t("Save")}
+            </button>
+          </div>
+        </div>
       ) : (
         <div className="space-y-4">
+          {notice && (
+            <p role="status" className="flex items-center justify-center gap-2 rounded-2xl border-2 border-emerald-500 bg-emerald-50 px-4 py-3 text-base font-bold text-emerald-800">
+              <Check className="h-5 w-5" aria-hidden="true" /> {notice}
+            </p>
+          )}
           <div className="flex flex-col items-center gap-3 text-center">
             {full?.photo ? (
               <ZoomablePhoto src={full.photo} alt={base.name} className="aspect-square w-44 rounded-3xl object-cover shadow-card" />
@@ -676,6 +820,16 @@ export function SirosPersonDialog({ no, list = "SIROS", onClose }: { no: number 
             {row(t("Registered on"), full ? formatDate(full.registeredAt) : waiting)}
             {row(t("Registered by"), full ? full.registeredBy || "—" : waiting)}
           </dl>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={startEdit}
+              disabled={!full}
+              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-orange-600 text-lg font-bold text-white transition-colors hover:bg-orange-700 active:scale-[0.98] disabled:opacity-60"
+            >
+              <Pencil className="h-5 w-5" aria-hidden="true" /> {t("Edit")}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

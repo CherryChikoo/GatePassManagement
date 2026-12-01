@@ -2167,6 +2167,7 @@ export const te: Record<string, string> = {
   "This visit was already updated.": "ఈ సందర్శన ఇప్పటికే మార్చబడింది.",
   "Month": "నెల",
   "Nothing has changed.": "ఏమీ మార్చలేదు.",
+  "Details saved": "వివరాలు సేవ్ అయ్యాయి",
   "The photo is too dark. Take it again.": "ఫోటో చాలా చీకటిగా ఉంది. మళ్ళీ తీయండి.",
   "Enter your current password first": "ముందుగా మీ ప్రస్తుత పాస్‌వర్డ్ నమోదు చేయండి",
   "The two new passwords do not match": "రెండు కొత్త పాస్‌వర్డ్‌లు సరిపోలలేదు",

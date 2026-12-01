@@ -129,6 +129,73 @@ export async function addSirosPerson(input: { kind: string; name: string; gender
   return { error: "Could not save. Please try again." };
 }
 
+/** Change a coolie's / contractor's name, gender / phone or photo. Number, kind and list never change. */
+export async function updateSirosPerson(input: { no: number; list?: string; name?: string; gender?: string; phone?: string; photoUrl?: string }) {
+  const user = await requireRole("SECURITY", "ADMIN");
+  const n = Math.floor(Number(input?.no));
+  if (!Number.isFinite(n) || n < 1) return { error: "Not found" };
+  const list: CoolieList = input?.list === "COLLEGE" ? "COLLEGE" : "SIROS";
+  const row = await prisma.registerEntry.findUnique({
+    where: { clientToken: `${tokenPrefix(list)}${n}` },
+    select: { id: true, register: true, data: true },
+  });
+  if (!row || row.register !== PEOPLE_KEY) return { error: "Not found" };
+  const old = (row.data ?? {}) as PersonData & { previousPhotos?: string[] };
+  const kind = old.kind === "CONTRACTOR" ? "CONTRACTOR" : "COOLIE";
+
+  let name = old.name ?? "";
+  if (input.name !== undefined) {
+    name = typeof input.name === "string" ? input.name.trim().replace(/\s+/g, " ").slice(0, 100) : "";
+    if (name.length < 2) return { error: "Enter the name" };
+  }
+  let gender = old.gender ?? null;
+  let phone = old.phone ?? null;
+  if (kind === "COOLIE") {
+    if (input.gender !== undefined) {
+      if (input.gender !== "Male" && input.gender !== "Female") return { error: "Choose the gender" };
+      gender = input.gender;
+    }
+  } else if (input.phone !== undefined) {
+    const p = typeof input.phone === "string" ? input.phone.replace(/[\s-]/g, "") : "";
+    if (p && !PHONE_RE.test(p)) return { error: "Enter a valid phone number (10–15 digits)" };
+    phone = p || null;
+  }
+  let photoUrl = old.photoUrl ?? "";
+  let previousPhotos = Array.isArray(old.previousPhotos) ? old.previousPhotos : [];
+  if (input.photoUrl !== undefined && input.photoUrl !== photoUrl) {
+    const p = typeof input.photoUrl === "string" ? input.photoUrl.trim() : "";
+    if (!p || !PHOTO_RE.test(p) || p.includes("..") || !isSafeStoragePath(p)) return { error: "Take the photo first" };
+    if (photoUrl) previousPhotos = [photoUrl, ...previousPhotos].slice(0, 5);
+    photoUrl = p;
+  }
+  if (name === (old.name ?? "") && gender === (old.gender ?? null) && phone === (old.phone ?? null) && photoUrl === (old.photoUrl ?? "")) {
+    return { success: true, unchanged: true };
+  }
+  try {
+    await prisma.registerEntry.update({
+      where: { id: row.id },
+      data: {
+        data: {
+          ...old,
+          name,
+          gender,
+          phone,
+          photoUrl,
+          previousPhotos,
+          editedBy: user.name,
+          editedAt: new Date().toISOString(),
+        },
+        searchText: `${n} ${name}`.toLowerCase(),
+      },
+    });
+  } catch (err: any) {
+    console.error("[updateSirosPerson] failed:", err?.message);
+    return { error: "Could not save. Please try again." };
+  }
+  notifyLive(LIVE_TOPIC);
+  return { success: true };
+}
+
 /** One coolie / contractor by number: photo, details, who registered them and when, and whether inside now. */
 export async function getSirosPersonDetails(no: number, list?: string) {
   await requireRole("SECURITY", "ADMIN", "SECURITY_SUPERVISOR", "ESTATE_MANAGER", "CIVIL_ENGINEER", "CIVIL_SUPERVISOR");

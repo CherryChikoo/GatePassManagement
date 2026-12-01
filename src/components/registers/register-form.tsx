@@ -2196,7 +2196,7 @@ export function RegisterForm({
         </div>
       )}
 
-      {sirosBook && <SirosPersonDialog no={sirosView} onClose={() => setSirosView(null)} />}
+      {sirosBook && <SirosPersonDialog no={sirosView} list={coolieListOfBook(def.key)} onClose={() => setSirosView(null)} renderPhoto={(v, onPhoto) => <PhotoInput id="rf-siros-edit-photo" value={v} onChange={onPhoto} registerKey={def.key} label={t("Photo")} required />} />}
 
       {/* College Daily Labour: the workers first */}
       {(def.groups ?? [])
