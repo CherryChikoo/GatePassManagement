@@ -1,8 +1,9 @@
 import { requireRole } from "@/lib/auth/helpers";
+import { getHalfDayTimings } from "@/lib/passes/half-day-config";
 import { FacultyApplyClient } from "./client";
 
 export default async function FacultyApplyPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   await requireRole("FACULTY");
   const { tab } = await searchParams;
-  return <FacultyApplyClient initialTab={tab === "history" ? "HISTORY" : "APPLY"} />;
+  return <FacultyApplyClient initialTab={tab === "history" ? "HISTORY" : "APPLY"} halfDay={await getHalfDayTimings()} />;
 }

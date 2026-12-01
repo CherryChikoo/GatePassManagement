@@ -11,6 +11,9 @@ import { istDateString, istDayRangeFromParam, istStartOfDay } from "@/lib/time/i
 import { fillMovementPeople } from "@/lib/people";
 import { canScanReturn, delayMinutes, formatDelay, returnDueAt } from "@/lib/passes/return-scan";
 import { closeSupersededTrips } from "@/lib/passes/close-trips";
+import { PERMISSION_MINUTES, addMinutes, earliestScanAt, plannedScanAt, scanDelayMinutes } from "@/lib/passes/faculty-window";
+
+const istClock = (d: Date) => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 
 // No in-memory copies of these lists: several server instances run at once,
 // and a copy kept by one is not cleared by a change made on another (a saved
@@ -234,6 +237,18 @@ export async function verifyQrScan(token: string) {
     };
   }
 
+  // Faculty Permission / Half-Day CL: not before the planned time; later is fine (shown as delayed)
+  let scanDelay = 0;
+  let plannedAt: Date | null = null;
+  if (permission.facultyId && !permission.studentId && (allowedAction === "EXIT" || permission.type === "ENTRY")) {
+    const early = allowedAction === "EXIT" ? earliestScanAt(permission) : null;
+    if (early && early.getTime() > Date.now()) {
+      return { valid: false, error: `Too early. This pass can be used from ${istClock(early)}.` };
+    }
+    plannedAt = plannedScanAt(permission);
+    scanDelay = scanDelayMinutes(permission);
+  }
+
   const approvedBy = await approversOf(permission);
   const holder = permission.student?.profile ?? permission.faculty?.profile ?? null;
   // Coming back on the same pass after the planned return: still allowed — shown as a delayed return
@@ -249,6 +264,9 @@ export async function verifyQrScan(token: string) {
     /** Return after the planned time: minutes late (0 = on time), and when it was due */
     delayedMinutes,
     returnDueAt: delayedMinutes > 0 && dueAt ? dueAt.toISOString() : null,
+    /** Faculty exit / entry after the planned time: minutes late (0 = on time) and the planned time */
+    scanDelayMinutes: scanDelay,
+    plannedAt: scanDelay > 0 && plannedAt ? plannedAt.toISOString() : null,
     /** Who approved the pass: name + role (HOD and Dean both, for two-step passes) */
     approvedBy,
     /** The holder's profile photo, to compare with the person at the gate */
@@ -479,6 +497,18 @@ export async function registerExit(
       }
       assertPassWindow(permission.exitDate, permission.qr.expiresAt);
 
+      // Faculty Permission / Half-Day CL: not before the planned time; a later exit is allowed and
+      // recorded as delayed. Permission: the 1 hour then counts from this scan.
+      const facultyTimed = !!permission.facultyId && !permission.studentId;
+      const early = facultyTimed ? earliestScanAt(permission) : null;
+      if (early && early.getTime() > Date.now()) throw new Error(`Too early. This pass can be used from ${istClock(early)}.`);
+      const exitLate = facultyTimed ? scanDelayMinutes(permission) : 0;
+      const exitDelayNote = exitLate > 0 ? `Exit delayed: ${formatDelay(exitLate)}${permission.expectedExit ? ` (planned ${istClock(permission.expectedExit)})` : ""}` : null;
+      const scanNow = new Date();
+      const oneHour = facultyTimed && permission.requestType === "ONE_HOUR";
+      // Half-Day CL is one gate scan: the pass is closed after it (no return trip)
+      const oneScan = facultyTimed && permission.requestType === "HALF_DAY_CL";
+
       // Verify gate exists
       const gate = await tx.gate.findUnique({ where: { id: gateId } });
       if (!gate || !gate.active) {
@@ -495,13 +525,16 @@ export async function registerExit(
           securityUserId: securityStaff.id,
           type: "EXIT",
           imagePath: storedImage,
-          notes: notes || null,
+          notes: [exitDelayNote, notes].filter(Boolean).join(" · ") || null,
         },
       });
       // Mark permission as EXITED (they are currently outside) — only from APPROVED
       const moved = await tx.permission.updateMany({
         where: { id: permissionId, status: "APPROVED" },
-        data: { status: "EXITED" },
+        data: {
+          status: oneScan ? "COMPLETED" : "EXITED",
+          ...(oneHour ? { expectedExit: scanNow, expectedReturn: addMinutes(scanNow, PERMISSION_MINUTES) } : {}),
+        },
       });
       if (moved.count !== 1) throw new Error("Exit already registered for this permission");
       // Deactivate QR immediately upon exit: this pass is finished and cannot be used again
@@ -509,6 +542,7 @@ export async function registerExit(
         where: { id: permission.qr!.id },
         data: { 
           usedForExit: true,
+          ...(oneScan ? { usedForEntry: true } : {}),
           active: false, 
         },
       });
@@ -616,6 +650,9 @@ export async function registerEntry(
           throw new Error("Entry already registered for this permission");
         }
         assertPassWindow(permission.exitDate, permission.qr.expiresAt);
+        // Faculty coming in later than planned: allowed, recorded as delayed
+        const entryLate = permission.facultyId && !permission.studentId ? scanDelayMinutes(permission) : 0;
+        if (entryLate > 0) lateNote = `Entry delayed: ${formatDelay(entryLate)}${plannedScanAt(permission) ? ` (planned ${istClock(plannedScanAt(permission)!)})` : ""}`;
       }
 
       const gate = await tx.gate.findUnique({ where: { id: gateId } });

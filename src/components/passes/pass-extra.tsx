@@ -1,10 +1,14 @@
 import { facultyRequestTypeLabel } from "@/lib/registers/definitions";
+import { facultyWindowText, halfDaySession } from "@/lib/passes/faculty-window";
 import { formatDate } from "@/lib/utils";
 
 type PassLike = {
   facultyId?: string | null;
   passKind?: string | null;
   requestType?: string | null;
+  type?: string | null;
+  expectedExit?: string | Date | null;
+  expectedReturn?: string | Date | null;
   exitDate?: string | Date | null;
   endDate?: string | Date | null;
   numberOfDays?: number | null;
@@ -39,7 +43,9 @@ export function PassExtraDetails({ pass, className = "" }: { pass: PassLike; cla
     return (
       <p className={`text-xs text-zinc-300 ${className}`}>
         <span className="font-semibold text-orange-300">{facultyRequestTypeLabel(pass.requestType)}</span>
+        {halfDaySession(pass) && <> • {halfDaySession(pass) === "MORNING" ? "Morning" : "Afternoon"}</>}
         {range && <> • {range}</>}
+        {facultyWindowText(pass) && <> • {facultyWindowText(pass)}</>}
         {typeof pass.numberOfDays === "number" && pass.numberOfDays > 0 && (
           <> • {pass.numberOfDays} day{pass.numberOfDays === 1 ? "" : "s"}</>
         )}

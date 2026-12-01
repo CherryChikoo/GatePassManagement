@@ -63,6 +63,10 @@ export const facultyRequestSchema = z.object({
   }),
   startDate: dateField("Start date"),
   endDate: dateField("End date").optional().or(z.literal("")),
+  /** Permission: the time they go out ("HH:mm", IST) */
+  startTime: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a valid time").optional().or(z.literal("")),
+  /** Half-Day CL: which half of the day */
+  session: z.enum(["MORNING", "AFTERNOON"]).optional().or(z.literal("")),
   reason: z.string().trim().min(3, "Reason is required").max(500, "Reason too long"),
   note: z.string().trim().max(500, "Note too long").optional().or(z.literal("")),
 });

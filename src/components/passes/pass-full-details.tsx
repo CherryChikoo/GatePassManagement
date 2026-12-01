@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/ui/primitives";
 import { useT } from "@/components/providers/language-provider";
 import { formatDateTime } from "@/lib/utils";
 import { facultyRequestTypeLabel } from "@/lib/registers/definitions";
+import { facultyWindowText, halfDaySession } from "@/lib/passes/faculty-window";
 import { getPassFullDetails } from "@/server/actions/pass-details";
 import { studyLabel } from "@/lib/students/study";
 import { ZoomablePhoto } from "@/components/ui/zoomable-photo";
@@ -222,11 +223,12 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
       <Section title={t("Request")} icon={<ClipboardList />}>
         <Grid
           items={[
-            [t("Pass type"), p.requestType ? t(facultyRequestTypeLabel(p.requestType)) : p.passKind === "HOSTEL" ? t("Hostel pass") : p.type === "ENTRY" ? t("Entry pass") : p.endDate ? t("Outing pass") : t("Exit pass")],
+            [t("Pass type"), p.requestType ? t(facultyRequestTypeLabel(p.requestType)) + (halfDaySession(p) ? ` · ${t(halfDaySession(p) === "MORNING" ? "Morning" : "Afternoon")}` : "") : p.passKind === "HOSTEL" ? t("Hostel pass") : p.type === "ENTRY" ? t("Entry pass") : p.endDate ? t("Outing pass") : t("Exit pass")],
             [t("Purpose"), p.purpose],
             [t("Destination"), p.destination],
             [t("Pass dates"), dates],
             [t("Number of days"), p.numberOfDays != null ? String(p.numberOfDays) : null],
+            [t("Time window"), facultyWindowText(p)],
             [t("Expected exit"), dt(p.expectedExit)],
             [t("Expected return"), dt(p.expectedReturn)],
             [t("Contact number"), p.contactNumber],

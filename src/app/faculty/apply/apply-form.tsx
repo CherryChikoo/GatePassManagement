@@ -1,16 +1,19 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Briefcase, Building2, CalendarDays, ClipboardList, LogIn, LogOut, Send, UserCheck } from "lucide-react";
+import { Briefcase, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, Moon, Sun, LogIn, LogOut, Send, UserCheck } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { Textarea } from "@/components/ui/primitives";
+import { Time12Input } from "@/components/ui/time-field";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { createFacultyPermissionRequest } from "@/server/actions/faculty-permissions";
 import { FACULTY_REQUEST_TYPES, facultyRequestDays } from "@/lib/registers/definitions";
 import { istDateString } from "@/lib/time/ist";
+import { nextIstTime } from "@/lib/time/parse-time";
+import { PERMISSION_MINUTES, type HalfDayTimings } from "@/lib/passes/faculty-window";
 import { useAppStore } from "@/stores/app-store";
 import { cn } from "@/lib/utils";
 import { Cell, type FacultyApproverOptions } from "./parts";
@@ -104,7 +107,7 @@ function ApproverChoice({ options }: { options: FacultyApproverOptions | undefin
 }
 
 /** The request form: Exit / Entry switch, request type, dates, approver, reason, note. Calls onSubmitted after the server accepts it. */
-export function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
+export function ApplyForm({ onSubmitted, halfDay }: { onSubmitted: () => void; halfDay: HalfDayTimings }) {
   const t = useT();
   const approverOptions = useAppStore((s) => s.data.approverOptions) as FacultyApproverOptions | undefined;
   const userName = useAppStore((s) => s.user?.name) ?? "";
@@ -114,6 +117,10 @@ export function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
   const [requestType, setRequestType] = useState<string>("ONE_HOUR");
   const [startDate, setStartDate] = useState<string>(() => istDateString());
   const [endDate, setEndDate] = useState<string>("");
+  // Permission: the time they go out / come in. Half-Day CL: which half. OD: one day or several.
+  const [startTime, setStartTime] = useState<string>("");
+  const [session, setSession] = useState<"MORNING" | "AFTERNOON">("AFTERNOON");
+  const [odSeveral, setOdSeveral] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Campus date (IST): the same on server and client
@@ -123,8 +130,29 @@ export function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
     return () => clearInterval(interval);
   }, []);
 
-  const isMultiDay = requestType === "MULTI_DAY_CL" || requestType === "OD";
+  const isOd = requestType === "OD";
+  const isPermission = requestType === "ONE_HOUR";
+  const isHalfDay = requestType === "HALF_DAY_CL";
+  const isMultiDay = requestType === "MULTI_DAY_CL" || (isOd && odSeveral);
   const days = facultyRequestDays(requestType, startDate, isMultiDay ? endDate || startDate : startDate);
+  // The time shown to the faculty: Permission window, or the chosen half of the day
+  const clock12 = (hhmm: string) => {
+    const [h, m] = hhmm.split(":").map(Number);
+    return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  };
+  const backBy = (() => {
+    if (!startTime) return "";
+    const total = Number(startTime.slice(0, 2)) * 60 + Number(startTime.slice(3)) + PERMISSION_MINUTES;
+    return total >= 24 * 60 ? "" : clock12(`${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`);
+  })();
+  const sessions = [
+    { value: "MORNING" as const, label: t("Morning"), icon: <Sun className="h-5 w-5" />, range: `${clock12(halfDay.morningStart)} – ${clock12(halfDay.morningEnd)}` },
+    { value: "AFTERNOON" as const, label: t("Afternoon"), icon: <Moon className="h-5 w-5" />, range: `${clock12(halfDay.afternoonStart)} – ${clock12(halfDay.afternoonEnd)}` },
+  ];
+  // Pre-fill the next quarter hour once on the client (avoids a server / client mismatch)
+  useEffect(() => {
+    setStartTime((v) => v || nextIstTime(15));
+  }, []);
 
   async function handleSubmit(formData: FormData) {
     setLoading(true);
@@ -181,6 +209,7 @@ export function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
         <SectionTitle icon={<ClipboardList />}>{t("Request details")}</SectionTitle>
 
         {/* Exit / Entry: the coral pill slides under the chosen side */}
+        {!isHalfDay && (
         <div role="group" aria-label={t("Pass type")} className="relative isolate grid grid-cols-2 gap-1.5 rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)]">
           <span
             aria-hidden="true"
@@ -205,6 +234,7 @@ export function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
             </button>
           ))}
         </div>
+        )}
 
         <div>
           <label htmlFor="requestType" className={LABEL}>
@@ -219,6 +249,31 @@ export function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
           </ThemedSelect>
         </div>
 
+        {isOd && (
+          <div role="group" aria-label={t("Duration")} className="grid grid-cols-2 gap-1.5 rounded-full border border-orange-500/15 bg-white p-1.5 shadow-[inset_0_1px_2px_rgba(16,24,40,0.06)]">
+            {(
+              [
+                [false, t("One day"), <CalendarDays key="d" className="h-4 w-4" />],
+                [true, t("Several days"), <CalendarRange key="r" className="h-4 w-4" />],
+              ] as const
+            ).map(([several, label, icon]) => (
+              <button
+                key={String(several)}
+                type="button"
+                aria-pressed={odSeveral === several}
+                onClick={() => setOdSeveral(several)}
+                className={cn(
+                  "flex h-11 items-center justify-center gap-2 rounded-full text-[15px] font-semibold transition-colors",
+                  odSeveral === several ? "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[0_8px_18px_-10px_rgba(210,52,32,0.7)]" : "text-zinc-400 hover:text-zinc-100"
+                )}
+              >
+                {icon}
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="min-w-0">
             <label htmlFor="startDate" className={LABEL}>
@@ -226,6 +281,7 @@ export function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
             </label>
             <DateField id="startDate" name="startDate" value={startDate} min={today} onChange={(e) => setStartDate(e.target.value)} required className={INPUT} />
           </div>
+          {!isPermission && !isHalfDay && (
           <div className="min-w-0">
             <label htmlFor="endDate" className={LABEL}>
               {t("End Date")} {isMultiDay ? "*" : ""}
@@ -241,14 +297,64 @@ export function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
               className={cn(INPUT, !isMultiDay && "text-zinc-500")}
             />
           </div>
+          )}
+          {!isPermission && !isHalfDay && (
           <div className="min-w-0">
             <p className={LABEL}>{t("Number of Days")}</p>
             <div className="flex h-12 items-center gap-2 rounded-2xl bg-zinc-950 px-4 text-[15px] font-semibold text-zinc-100">
               <CalendarDays className="h-4 w-4 shrink-0 text-orange-500" aria-hidden="true" />
-              {days === null ? "—" : requestType === "ONE_HOUR" ? t("1 hour") : days}
+              {days === null ? "—" : days}
             </div>
           </div>
+          )}
         </div>
+
+        {/* Permission: the time they go out (or come in); out = back by one hour later */}
+        {isPermission && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <label htmlFor="startTime" className={LABEL}>
+                {type === "EXIT" ? t("Going out at") : t("Coming in at")} *
+              </label>
+              <Time12Input id="startTime" value={startTime} onChange={setStartTime} required />
+              <input type="hidden" name="startTime" value={startTime} />
+            </div>
+            {type === "EXIT" && (
+              <div className="min-w-0">
+                <p className={LABEL}>{t("Back by")}</p>
+                <div className="flex h-12 items-center gap-2 rounded-2xl bg-zinc-950 px-4 text-[15px] font-semibold text-zinc-100">
+                  <Clock className="h-4 w-4 shrink-0 text-orange-500" aria-hidden="true" />
+                  {backBy || "—"}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Half-Day CL: Morning (come in when it ends) or Afternoon (go out when it starts) */}
+        {isHalfDay && (
+          <fieldset className="min-w-0">
+            <legend className="sr-only">{t("Session")}</legend>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {sessions.map((o) => (
+                <label
+                  key={o.value}
+                  className={cn(
+                    "flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border bg-white px-4 py-3 transition-[border-color,box-shadow]",
+                    session === o.value ? "border-orange-500/70 shadow-[0_0_0_3px_rgba(255,99,74,0.16),0_10px_22px_-16px_rgba(207,62,37,0.6)]" : "border-orange-500/15 hover:border-orange-500/40"
+                  )}
+                >
+                  <input type="radio" name="session" value={o.value} checked={session === o.value} onChange={() => setSession(o.value)} className="sr-only" />
+                  <span className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">{o.icon}</span>
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-semibold text-zinc-100">{o.label}</span>
+                    <span className="block text-[14px] font-medium tabular-nums text-zinc-500">{o.range}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <div>
           <label htmlFor="reason" className={LABEL}>
@@ -277,7 +383,7 @@ export function ApplyForm({ onSubmitted }: { onSubmitted: () => void }) {
             t("Submitting…")
           ) : (
             <>
-              {type === "EXIT" ? t("Submit exit request") : t("Submit entry request")} <Send className="h-4 w-4" aria-hidden="true" />
+              {isHalfDay ? t("Submit request") : type === "EXIT" ? t("Submit exit request") : t("Submit entry request")} <Send className="h-4 w-4" aria-hidden="true" />
             </>
           )}
         </Button>

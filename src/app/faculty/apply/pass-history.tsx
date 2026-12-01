@@ -14,6 +14,7 @@ import { ViewingDay } from "@/components/ui/viewing-day";
 import { callList } from "@/lib/gate-call";
 import { useDebounced, usePagedList } from "@/hooks/use-paged-list";
 import { facultyRequestTypeLabel } from "@/lib/registers/definitions";
+import { facultyWindowText } from "@/lib/passes/faculty-window";
 import { istDateString } from "@/lib/time/ist";
 import { useAppStore } from "@/stores/app-store";
 import { cn, formatTime } from "@/lib/utils";
@@ -183,7 +184,7 @@ export function PassHistory({ pinnedId, onOpen }: { pinnedId: string | null; onO
           <ul className="space-y-2.5">
             {rows.map((p: any) => {
               const reqType = facultyRequestTypeLabel(p.requestType);
-              const when = [passDates(p), p.expectedExit ? formatTime(p.expectedExit) : null].filter(Boolean).join(" · ");
+              const when = [passDates(p), facultyWindowText(p) ?? (p.expectedExit ? formatTime(p.expectedExit) : null)].filter(Boolean).join(" · ");
               return (
                 <li key={p.id}>
                   <button

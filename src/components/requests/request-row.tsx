@@ -8,6 +8,7 @@ import { PassFullDetails, prefetchPassDetails } from "@/components/passes/pass-f
 import { ShortNoticeTag } from "@/components/requests/mentor-request-card";
 import { useT } from "@/components/providers/language-provider";
 import { formatDate, formatDateTime, formatTime, cn } from "@/lib/utils";
+import { facultyWindowText } from "@/lib/passes/faculty-window";
 import { delayMinutes, formatDelay, returnDueAt } from "@/lib/passes/return-scan";
 
 /**
@@ -172,6 +173,7 @@ export function RequestRow({
               {req.destination && <span className="hidden sm:inline"> · {req.destination}</span>}
             </span>
             {tag && <span className={cn(PILL, "shrink-0 bg-orange-50 text-[#b4412c] ring-orange-300/70")}>{tag}</span>}
+            {facultyWindowText(req) && <span className={cn(PILL, "shrink-0 bg-orange-50 text-[#b4412c] ring-orange-300/70")}>{facultyWindowText(req)}</span>}
             <MentorTag req={req} />
             {!req.facultyId && req.shortNotice && <ShortNoticeTag />}
             {req.approvalMode === "BOTH" && req.status === "PENDING" && (
@@ -377,7 +379,7 @@ function PopupBody({ req, decide: decideProp, mentor, note, withExpiry = true }:
                   </button>
                 </div>
               )}
-              {withExpiry && !mentor && (
+              {withExpiry && !mentor && !req.facultyId && (
                 <label className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-zinc-300">QR valid from the planned time for</span>
                   <ThemedSelect value={expiry} onChange={(e) => setExpiry(e.target.value)} className="w-full sm:w-44" aria-label="QR valid for">

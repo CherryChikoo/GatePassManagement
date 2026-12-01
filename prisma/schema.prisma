@@ -666,6 +666,18 @@ model NotificationConfig {
   @@map("notification_config")
 }
 
+/// Half-Day CL session timings for faculty passes (one row, id "default"; edited by Admin)
+model FacultyPassConfig {
+  id             String   @id @default("default")
+  morningStart   String   @default("09:00") @map("morning_start")
+  morningEnd     String   @default("12:30") @map("morning_end")
+  afternoonStart String   @default("12:30") @map("afternoon_start")
+  afternoonEnd   String   @default("16:50") @map("afternoon_end")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("faculty_pass_config")
+}
+
 /// A device (browser) that receives phone / desktop notifications for this person
 model PushSubscription {
   id         String    @id @default(uuid())

@@ -112,8 +112,10 @@ export async function handleApproval(
   const exitDay = istDayRange(permission.exitDate);
   // Coming in and the hostel pass are scanned when the student arrives, at a time nobody can
   // plan to the minute (the mentor step also delays approval): valid until the end of the day.
+  // Faculty passes are not cut short before use: the QR works until the end of the pass's first day
+  // (late exits and arrivals are allowed and shown as delayed at the gate).
   const expiresAt =
-    permission.type === "ENTRY" || permission.passKind === "HOSTEL"
+    permission.type === "ENTRY" || permission.passKind === "HOSTEL" || !!permission.facultyId
       ? exitDay.end
       : exitQrExpiresAt({
           exitDayStart: exitDay.start,

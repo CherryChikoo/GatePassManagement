@@ -10,7 +10,9 @@ import { closeAllSupersededTrips } from "@/lib/passes/close-trips";
 import { notifyApprovers, notifyPassHolder } from "@/lib/realtime/notify";
 import { resolveFacultyActivePass } from "@/lib/permissions/auto-expire";
 import { getDepartmentVariants } from "@/lib/constants";
-import { istDateToInstant, istStartOfDay, parseDateParam } from "@/lib/time/ist";
+import { istDateString, istDateTime, istDateToInstant, istDayRange, istStartOfDay, parseDateParam } from "@/lib/time/ist";
+import { PERMISSION_MINUTES, addMinutes } from "@/lib/passes/faculty-window";
+import { getHalfDayTimings } from "@/lib/passes/half-day-config";
 import { getFacultyApproverOptions, type FacultyApproverChoice } from "@/lib/permissions/approver";
 import { facultyRequestDays } from "@/lib/registers/definitions";
 
@@ -29,6 +31,8 @@ export async function createFacultyPermissionRequest(formData: FormData, type: "
     requestType: (formData.get("requestType") as string) || "",
     startDate: (formData.get("startDate") as string) || "",
     endDate: (formData.get("endDate") as string) || "",
+    startTime: (formData.get("startTime") as string) || "",
+    session: (formData.get("session") as string) || "",
     reason: (formData.get("reason") as string) || "",
     note: (formData.get("note") as string) || "",
   });
@@ -37,9 +41,10 @@ export async function createFacultyPermissionRequest(formData: FormData, type: "
   }
   const input = parsed.data;
 
-  // Single-day types end on the start date; multi-day CL and OD need an end date
+  // Single-day types end on the start date; multi-day CL needs an end date; OD may be one day
+  // (no end date) or a range
   const multiDay = input.requestType === "MULTI_DAY_CL" || input.requestType === "OD";
-  const endDateStr = multiDay ? input.endDate || "" : input.startDate;
+  const endDateStr = multiDay ? input.endDate || (input.requestType === "OD" ? input.startDate : "") : input.startDate;
   if (multiDay && !parseDateParam(endDateStr)) return { error: "End date is required" };
   if (endDateStr < input.startDate) return { error: "End date cannot be before the start date" };
   if (input.requestType === "MULTI_DAY_CL" && endDateStr === input.startDate) {
@@ -114,6 +119,35 @@ export async function createFacultyPermissionRequest(formData: FormData, type: "
   // Dates are IST calendar days
   const exitDate = istDateToInstant(input.startDate);
   const today = istStartOfDay();
+  const nowMs = Date.now();
+
+  // Planned times on the pass. Permission: the time they go out + 1 hour. Half-Day CL: the
+  // session (Admin's timings): Morning = they come IN when it ends (an Entry pass), Afternoon =
+  // they go OUT when it starts (an Exit pass); one gate scan and the pass is closed.
+  let passType: "EXIT" | "ENTRY" = type;
+  let expectedExit: Date | null = null;
+  let expectedReturn: Date | null = null;
+  if (input.requestType === "ONE_HOUR") {
+    const start = input.startTime ? istDateTime(input.startDate, input.startTime) : null;
+    if (!start) return { error: "Choose the time you are going out" };
+    if (input.startDate === istDateString() && start.getTime() < nowMs - 5 * 60_000) return { error: "That time has already passed. Choose a later time." };
+    expectedExit = start;
+    if (type === "EXIT") {
+      // Going out: back by start + 1 hour (counted from the gate scan if they leave later)
+      const end = addMinutes(start, PERMISSION_MINUTES);
+      if (end.getTime() > istDayRange(start).end.getTime()) return { error: "The hour must end within the day. Choose an earlier time." };
+      expectedReturn = end;
+    }
+  } else if (input.requestType === "HALF_DAY_CL") {
+    if (input.session !== "MORNING" && input.session !== "AFTERNOON") return { error: "Choose Morning or Afternoon" };
+    const timings = await getHalfDayTimings();
+    const morning = input.session === "MORNING";
+    expectedExit = istDateTime(input.startDate, morning ? timings.morningStart : timings.afternoonStart);
+    expectedReturn = istDateTime(input.startDate, morning ? timings.morningEnd : timings.afternoonEnd);
+    if (!expectedExit || !expectedReturn) return { error: "Invalid dates" };
+    if (!morning && expectedReturn.getTime() < nowMs) return { error: "This half of the day has already ended." };
+    passType = morning ? "ENTRY" : "EXIT";
+  }
   if (exitDate < today) {
     return { error: "Start date cannot be in the past." };
   }
@@ -142,11 +176,13 @@ export async function createFacultyPermissionRequest(formData: FormData, type: "
           approverType,
           approverId,
           approvalMode,
-          type,
+          type: passType,
           requestType: input.requestType,
           purpose: input.reason,
           remarks: input.note || null,
           exitDate,
+          expectedExit,
+          expectedReturn,
           endDate: istDateToInstant(endDateStr),
           numberOfDays,
           status: "PENDING",
@@ -399,7 +435,7 @@ export async function getMyFacultyPasses(params?: { tab?: string; kind?: string;
         take: pageSize,
         select: {
           id: true, type: true, status: true, purpose: true, requestType: true, destination: true,
-          exitDate: true, endDate: true, createdAt: true, approvedAt: true, rejectedAt: true, rejectionReason: true,
+          exitDate: true, endDate: true, expectedExit: true, expectedReturn: true, createdAt: true, approvedAt: true, rejectedAt: true, rejectionReason: true,
           approverType: true, approvalMode: true, hodApprovedAt: true, deanApprovedAt: true,
           movements: { select: { id: true, type: true, createdAt: true, gate: { select: { name: true } } }, orderBy: { createdAt: "asc" } },
         },

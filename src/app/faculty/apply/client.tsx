@@ -19,6 +19,7 @@ import { useStoreReady } from "@/components/providers/store-hydrator";
 import { delayMinutes, returnDueAt } from "@/lib/passes/return-scan";
 import { cn } from "@/lib/utils";
 import { ApplyForm } from "./apply-form";
+import type { HalfDayTimings } from "@/lib/passes/faculty-window";
 import { PassHistory } from "./pass-history";
 import { PinnedPass } from "./pinned-pass";
 import { isOutOnPass, type FacultyApproverOptions } from "./parts";
@@ -29,7 +30,7 @@ type TabState = "APPLY" | "HISTORY";
  * Faculty's own passes (FACULTY login only: /faculty/apply): the request form and
  * the pass history, with today's active pass pinned on top (its QR when approved).
  */
-export function FacultyApplyClient({ initialTab = "APPLY" }: { initialTab?: TabState }) {
+export function FacultyApplyClient({ initialTab = "APPLY", halfDay }: { initialTab?: TabState; halfDay: HalfDayTimings }) {
   const t = useT();
   const isReady = useStoreReady();
   const myPasses = useAppStore((s) => s.data.myPasses) as any[] | undefined;
@@ -283,7 +284,7 @@ export function FacultyApplyClient({ initialTab = "APPLY" }: { initialTab?: TabS
         </div>
       ) : activeTab === "APPLY" ? (
         // One request at a time: while a pass is pending, approved or out, no new form
-        pinnedCard ?? <ApplyForm onSubmitted={submitted} />
+        pinnedCard ?? <ApplyForm onSubmitted={submitted} halfDay={halfDay} />
       ) : (
         <PassHistory pinnedId={null} onOpen={setDetailsPass} />
       )}

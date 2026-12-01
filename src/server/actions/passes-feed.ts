@@ -96,7 +96,7 @@ async function decideScope(user: AuthUser): Promise<{ approvable: Prisma.Permiss
 
 const PASS_SELECT = {
   id: true, studentId: true, facultyId: true, type: true, passKind: true, status: true, purpose: true, destination: true,
-  exitDate: true, expectedExit: true, expectedReturn: true, endDate: true, shortNotice: true,
+  exitDate: true, expectedExit: true, expectedReturn: true, endDate: true, shortNotice: true, requestType: true,
   approvalMode: true, hodApprovedAt: true, deanApprovedAt: true,
   mentorId: true, mentorStatus: true, mentorApprovedAt: true, parentsInformedAt: true,
   rejectionReason: true, approvedAt: true, rejectedAt: true, createdAt: true,

@@ -9,7 +9,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { callGate } from "@/lib/gate-call";
 import { QrScanner } from "@/components/scan/qr-scanner";
-import { cn, formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime, formatTime } from "@/lib/utils";
+import { PERMISSION_MINUTES, halfDaySession } from "@/lib/passes/faculty-window";
 import {
   ScanLine,
   Camera,
@@ -492,6 +493,16 @@ export function ScanClient({ user, gates, autoStart = false }: Props) {
               </span>
             </button>
 
+            {/* Faculty went out / came in after the planned time: still allowed, recorded as delayed */}
+            {verifyResult.scanDelayMinutes > 0 && (
+              <div role="status" className="flex items-start gap-2.5 rounded-2xl bg-amber-500 px-4 py-3.5 text-white">
+                <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
+                <span className="text-xl font-bold leading-tight">
+                  {t(isExit ? "Exit delayed · {time}" : "Entry delayed · {time}", { time: formatDelay(verifyResult.scanDelayMinutes) })}
+                </span>
+              </div>
+            )}
+
             {/* Came back after the planned return: still allowed, recorded as a delayed return */}
             {verifyResult.delayedMinutes > 0 && (
               <div role="status" className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-600">
@@ -585,7 +596,10 @@ export function ScanClient({ user, gates, autoStart = false }: Props) {
                 <dl className="divide-y divide-zinc-800 overflow-hidden rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900">
                   <FactRow label={t("Purpose")} value={verifyResult.permission.purpose} />
                   {verifyResult.permission.requestType ? (
-                    <FactRow label={t("Request Type")} value={t(facultyRequestTypeLabel(verifyResult.permission.requestType))} />
+                    <FactRow
+                      label={t("Request Type")}
+                      value={t(facultyRequestTypeLabel(verifyResult.permission.requestType)) + (halfDaySession(verifyResult.permission) ? ` · ${t(halfDaySession(verifyResult.permission) === "MORNING" ? "Morning" : "Afternoon")}` : "")}
+                    />
                   ) : (
                     verifyResult.permission.destination && <FactRow label={t("Destination")} value={verifyResult.permission.destination} />
                   )}
@@ -594,6 +608,9 @@ export function ScanClient({ user, gates, autoStart = false }: Props) {
                   )}
                   {verifyResult.permission.expectedReturn && (
                     <FactRow label={t("Return Time")} value={formatDateTime(verifyResult.permission.expectedReturn)} />
+                  )}
+                  {isExit && verifyResult.permission.requestType === "ONE_HOUR" && (
+                    <FactRow label={t("Back by")} value={formatTime(new Date(Date.now() + PERMISSION_MINUTES * 60_000))} />
                   )}
                   {verifyResult.permission.endDate && (
                     <FactRow label={t("Pass Dates")} stacked value={<PassExtraDetails pass={verifyResult.permission} className="text-base" />} />

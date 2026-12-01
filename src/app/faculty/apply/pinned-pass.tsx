@@ -6,6 +6,7 @@ import { useT } from "@/components/providers/language-provider";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/primitives";
 import { facultyRequestTypeLabel } from "@/lib/registers/definitions";
+import { facultyWindowText, halfDaySession } from "@/lib/passes/faculty-window";
 import { formatDelay } from "@/lib/passes/return-scan";
 import { cn, formatDateTime } from "@/lib/utils";
 import { Cell, approverText, isOutOnPass, passDates, type FacultyApproverOptions } from "./parts";
@@ -79,6 +80,8 @@ export function PinnedPass({
       : t("HOD");
   const title = pending ? t("Waiting for approval") : out ? t("You're out on a pass") : t("Show this at the gate");
   const reqType = facultyRequestTypeLabel(pass.requestType);
+  const windowText = facultyWindowText(pass);
+  const session = halfDaySession(pass);
 
   return (
     <section className="glass-card relative overflow-hidden rounded-3xl">
@@ -108,6 +111,7 @@ export function PinnedPass({
           <dl className="grid grid-cols-2 gap-2 sm:gap-3">
             <Cell icon={<FileText />} label={t("Request type")} value={reqType || pass.purpose} />
             <Cell icon={<CalendarDays />} label={t("Date")} value={passDates(pass)} />
+            {windowText && <Cell icon={<Clock />} label={session ? t(session === "MORNING" ? "Morning" : "Afternoon") : t("Time")} value={windowText} />}
             <Cell icon={<UserRound />} label={t("Approver")} value={approverText(pass, options, t)} />
             <Cell icon={<Clock />} label={t("Requested")} value={pass.createdAt ? formatDateTime(pass.createdAt) : "—"} />
             <Cell icon={<FileText />} label={t("Reason")} value={pass.purpose} className="col-span-2" />
