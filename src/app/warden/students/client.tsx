@@ -1,5 +1,6 @@
 "use client";
 import { TapRow, TapTableRow, StudentHead, yearColorOf } from "@/components/students/student-row";
+import { StudentFilters, NO_STUDENT_FILTERS, studentFilterParams, type StudentFilterValues } from "@/components/students/student-filters";
 import { Banner } from "@/components/ui/banner";
 import { actionErrorMessage } from "@/lib/deployment";
 import { ResetPasswordButton } from "@/components/users/reset-password-button";
@@ -73,7 +74,9 @@ export function WardenStudentsClient({ user }: Props) {
   // One page at a time from the server (search runs in the database; only this
   // warden's hostellers). A page seen before shows at once.
   const debouncedSearch = useDebounced(search);
-  const params = { page: currentPage, pageSize, q: debouncedSearch };
+  // Year · Section · Day/Hostel · Status (server side, over every page)
+  const [filters, setFilters] = useState<StudentFilterValues>(NO_STUDENT_FILTERS);
+  const params = { page: currentPage, pageSize, q: debouncedSearch, ...studentFilterParams(filters) };
   const list = usePagedList<StudentsPage>("my-students", params, () => callGate("getExecutiveStudents", [params], 15_000));
 
   async function handleBatchGrant(e: React.FormEvent<HTMLFormElement>) {
@@ -332,6 +335,16 @@ export function WardenStudentsClient({ user }: Props) {
             />
           </div>
         </div>
+
+        {/* Filters */}
+        <StudentFilters
+          value={filters}
+          onChange={(next) => {
+            setFilters(next);
+            setCurrentPage(1);
+          }}
+          showType={false}
+        />
 
         {/* Success alert */}
         {success && (

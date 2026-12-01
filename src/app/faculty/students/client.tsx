@@ -1,5 +1,6 @@
 "use client";
 import { TapRow, TapTableRow, StudentHead, yearColorOf } from "@/components/students/student-row";
+import { StudentFilters, NO_STUDENT_FILTERS, studentFilterParams, type StudentFilterValues } from "@/components/students/student-filters";
 import { Banner } from "@/components/ui/banner";
 import { DepartmentSelect } from "@/components/ui/department-select";
 import { actionErrorMessage } from "@/lib/deployment";
@@ -83,7 +84,9 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
   // faculty member's / HOD's own students). A page seen before shows at once.
   const debouncedSearch = useDebounced(search);
   const [standing, setStanding] = useState<"CURRENT" | "GRADUATED">("CURRENT");
-  const params = { page: currentPage, pageSize, q: debouncedSearch, standing };
+  // Year · Section · Day/Hostel · Status (server side, over every page)
+  const [filters, setFilters] = useState<StudentFilterValues>(NO_STUDENT_FILTERS);
+  const params = { page: currentPage, pageSize, q: debouncedSearch, standing, ...studentFilterParams(filters) };
   const list = usePagedList<StudentsPage>("my-students", params, () => callGate("getExecutiveStudents", [params], 15_000));
 
   async function handleBatchGrant(e: React.FormEvent<HTMLFormElement>) {
@@ -364,6 +367,15 @@ export function FacultyStudentsClient({ user, detailBasePath = "/faculty/student
             </button>
           ))}
         </div>
+
+        {/* Filters */}
+        <StudentFilters
+          value={filters}
+          onChange={(next) => {
+            setFilters(next);
+            setCurrentPage(1);
+          }}
+        />
 
         {/* Success alert */}
         {success && (
