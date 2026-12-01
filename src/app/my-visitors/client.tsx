@@ -264,7 +264,7 @@ export function MyVisitorsClient() {
                           <CompleteButton busy={busyId === v.id} onClick={() => done(v.id)} className="w-full" />
                         </div>
                       )}
-                      <Collapse open={open}>
+                      <Collapse open={open} lite>
                         <div className="px-4 pb-4">{details(v)}</div>
                       </Collapse>
                     </li>
@@ -341,7 +341,7 @@ export function MyVisitorsClient() {
                           {/* Always here: its details slide open and closed smoothly */}
                           <tr aria-hidden={!open}>
                             <td colSpan={6} className="p-0">
-                              <Collapse open={open}>
+                              <Collapse open={open} lite>
                                 <div className="pb-3">
                                   <div className="rounded-b-2xl bg-zinc-950/70 px-4 pb-5 pt-1 sm:px-5">{details(v)}</div>
                                 </div>

@@ -998,7 +998,7 @@ export function UserManagementClient({
                             {/* Always here: the details slide open and closed smoothly */}
                             <tr aria-hidden={!isExpanded}>
                                 <td colSpan={role === "STUDENT" ? 4 : 5} className="p-0">
-                                  <Collapse open={isExpanded}>
+                                  <Collapse open={isExpanded} lite>
                                     <div className="pb-3">
                                   <div className="rounded-b-2xl bg-zinc-950/70 px-4 pb-5 pt-1 sm:px-5">
                                     {renderExpanded(u, role)}
