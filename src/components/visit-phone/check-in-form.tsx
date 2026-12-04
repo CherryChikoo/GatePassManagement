@@ -25,6 +25,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Clock, GraduationCap, KeyRound, Loader2, PencilLine, QrCode, RotateCcw, Search, Send, UserRound, Users, Car, MapPin, Phone, ArrowLeft, ArrowRight } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
+import { showToast } from "@/lib/toast";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ThemedSelect } from "@/components/ui/themed-select";
@@ -58,7 +59,7 @@ import {
   type CheckInRegister,
   type SentVisit,
 } from "@/components/visit-phone/visit-store";
-import { PhoneAlert, PhoneLoading, StateCard, bigButtonCls, plainButtonCls } from "@/components/visit-phone/parts";
+import { PhoneLoading, StateCard, bigButtonCls, plainButtonCls } from "@/components/visit-phone/parts";
 import { VisitSent } from "@/components/visit-phone/visit-sent";
 import { yearLabel } from "@/lib/students/study";
 
@@ -246,6 +247,10 @@ export function CheckInForm({ token }: { token: string }) {
   // Visitors Book: two steps — 1 why you are here, 2 your details (and vehicle)
   const [step, setStep] = useState<1 | 2>(1);
   const [error, setError] = useState<string | null>(null);
+  // A problem floats at the top of the screen (the box it is about is scrolled to and outlined)
+  useEffect(() => {
+    if (error) showToast({ id: "visit-form-error", message: error, tone: "error", durationMs: 6000 });
+  }, [error]);
   /** The box the message above the button is about (outlined in red until it is changed) */
   const [badField, setBadField] = useState<string | null>(null);
   /** The QR is too old to send the form: scan again (what was typed is kept) */
@@ -821,7 +826,6 @@ export function CheckInForm({ token }: { token: string }) {
               </>
             )}
 
-            {error && <PhoneAlert>{error}</PhoneAlert>}
 
             {isVisitors && step === 1 && !!comingFor && (
               <button type="button" className={bigButtonCls} onClick={goNext}>
