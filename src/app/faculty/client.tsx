@@ -1,11 +1,11 @@
 "use client";
 
 import { SlideTabs } from "@/components/ui/slide-tabs";
+import { PassFullDetails } from "@/components/passes/pass-full-details";
 import { StatGroup, StatCard, StatusBadge } from "@/components/ui/primitives";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/utils";
-import { gateMarkText } from "@/lib/pass-dates";
-import { Users, Clock, CheckCircle2, MapPin, ClipboardCheck, LogIn, LogOut, QrCode } from "lucide-react";
+import { Users, Clock, CheckCircle2, ClipboardCheck, LogIn, LogOut, QrCode } from "lucide-react";
 import { facultyRequestTypeLabel } from "@/lib/registers/definitions";
 import Link from "next/link";
 import { Modal } from "@/components/ui/primitives";
@@ -209,54 +209,15 @@ export function FacultyDashboardClient({ user }: Props) {
         </div>
       </div>
 
+      {/* Pass details: the same full view as the Passes page (who, pass type, exit / back-in times, request, approvals) */}
       <Modal
         open={!!selectedActivity}
+        anchor="top"
+        className="max-w-2xl"
         onClose={() => setSelectedActivity(null)}
-        title="Request Details"
+        title="Pass Details"
       >
-        {selectedActivity && (
-          <div className="space-y-4 pt-2">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-              <div>
-                <p className="text-xs text-zinc-500 mb-1">Student</p>
-                <p className="text-sm text-zinc-200">{selectedActivity.student?.profile?.name}</p>
-                <p className="text-xs text-zinc-400">{selectedActivity.student?.studentRoll}</p>
-              </div>
-              <div>
-                <p className="text-xs text-zinc-500 mb-1">Status</p>
-                <StatusBadge status={selectedActivity.status} pass={selectedActivity} />
-              </div>
-              <div className="col-span-2">
-                <p className="text-xs text-zinc-500 mb-1">Purpose</p>
-                <p className="text-sm text-zinc-200">{selectedActivity.purpose}</p>
-              </div>
-              {selectedActivity.destination && (
-                <div className="col-span-2">
-                  <p className="text-xs text-zinc-500 mb-1">Destination</p>
-                  <p className="text-sm text-zinc-200">{selectedActivity.destination}</p>
-                </div>
-              )}
-              <div>
-                <p className="text-xs text-zinc-500 mb-1">Expected Exit</p>
-                <p className="text-sm text-zinc-200">
-                  {selectedActivity.expectedExit ? formatDateTime(selectedActivity.expectedExit) : "None"}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-zinc-500 mb-1">Expected Return</p>
-                <p className="text-sm text-zinc-200">
-                  {selectedActivity.expectedReturn ? formatDateTime(selectedActivity.expectedReturn) : "None"}
-                </p>
-              </div>
-              {gateMarkText(selectedActivity.qr) && (
-                <div className="col-span-2 p-3 bg-zinc-900/50 rounded-lg border border-zinc-800">
-                   <p className="text-xs text-zinc-400 mb-1 flex items-center gap-2"><MapPin className="h-3 w-3" /> Gate</p>
-                   <p className="text-sm text-zinc-200">{gateMarkText(selectedActivity.qr)}</p>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        {selectedActivity?.id && <PassFullDetails permissionId={selectedActivity.id} preview={selectedActivity} />}
       </Modal>
     
     </>

@@ -1,18 +1,17 @@
 "use client";
 
 import { SlideTabs } from "@/components/ui/slide-tabs";
+import { PassFullDetails } from "@/components/passes/pass-full-details";
 import { useState } from "react";
 import Link from "next/link";
 import { StatGroup, StatCard, StatusBadge, Modal } from "@/components/ui/primitives";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/utils";
-import { gateMarkText } from "@/lib/pass-dates";
 import { getDepartmentCode, getDepartmentFullName } from "@/lib/constants";
 import {
   Users,
   CheckCircle2,
-  MapPin,
   ClipboardCheck,
   ShieldAlert,
   ArrowRight,
@@ -300,68 +299,15 @@ export function FacultyAdminDashboardClient({ user }: Props) {
       </div>
 
       {/* Request Details Modal */}
+      {/* Pass details: the same full view as the Passes page (who, pass type, exit / back-in times, request, approvals) */}
       <Modal
         open={!!selectedActivity}
+        anchor="top"
+        className="max-w-2xl"
         onClose={() => setSelectedActivity(null)}
-        title="Request Details"
+        title="Pass Details"
       >
-        {selectedActivity && (
-          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-            <div className="min-w-0">
-              <dt className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-                {selectedActivity.facultyId ? "Faculty Member" : "Student"}
-              </dt>
-              <dd className="text-sm font-medium text-zinc-200 break-words">
-                {selectedActivity.faculty?.profile?.name ||
-                  selectedActivity.student?.profile?.name ||
-                  "User"}
-              </dd>
-              <dd className="text-xs text-zinc-500 break-words">
-                {selectedActivity.faculty?.department ||
-                  selectedActivity.student?.studentRoll ||
-                  ""}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">Status</dt>
-              <dd><StatusBadge status={selectedActivity.status} pass={selectedActivity} /></dd>
-            </div>
-            <div className="sm:col-span-2 min-w-0">
-              <dt className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">Purpose</dt>
-              <dd className="text-sm text-zinc-200 break-words">{selectedActivity.purpose}</dd>
-            </div>
-            {selectedActivity.destination && (
-              <div className="sm:col-span-2 min-w-0">
-                <dt className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">Destination</dt>
-                <dd className="text-sm text-zinc-200 break-words">{selectedActivity.destination}</dd>
-              </div>
-            )}
-            <div className="min-w-0">
-              <dt className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">Expected Exit</dt>
-              <dd className="text-sm text-zinc-200">
-                {selectedActivity.expectedExit
-                  ? formatDateTime(selectedActivity.expectedExit)
-                  : "None"}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">Expected Return</dt>
-              <dd className="text-sm text-zinc-200">
-                {selectedActivity.expectedReturn
-                  ? formatDateTime(selectedActivity.expectedReturn)
-                  : "None"}
-              </dd>
-            </div>
-            {gateMarkText(selectedActivity.qr) && (
-              <div className="sm:col-span-2 rounded-2xl bg-zinc-950 p-3">
-                <dt className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1 flex items-center gap-1.5">
-                  <MapPin className="h-3 w-3" /> Gate
-                </dt>
-                <dd className="text-sm text-zinc-200">{gateMarkText(selectedActivity.qr)}</dd>
-              </div>
-            )}
-          </dl>
-        )}
+        {selectedActivity?.id && <PassFullDetails permissionId={selectedActivity.id} preview={selectedActivity} />}
       </Modal>
     </>
   );

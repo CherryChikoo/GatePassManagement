@@ -2,6 +2,7 @@
 
 
 import { SlideTabs } from "@/components/ui/slide-tabs";
+import { PassFullDetails } from "@/components/passes/pass-full-details";
 import { useWarmMentorRequests } from "@/components/requests/mentor-request-card";
 import { StatGroup, StatCard } from "@/components/ui/primitives";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +11,6 @@ import {
   Users,
   Clock,
   CheckCircle2,
-  MapPin,
   ClipboardCheck,
   Building2,
   LogIn,
@@ -22,7 +22,6 @@ import Link from "next/link";
 import { Modal, StatusBadge } from "@/components/ui/primitives";
 import { useState } from "react";
 import { formatDateTime } from "@/lib/utils";
-import { gateMarkText } from "@/lib/pass-dates";
 import { useAppStore } from "@/stores/app-store";
 import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
 import { useStoreReady } from "@/components/providers/store-hydrator";
@@ -242,54 +241,15 @@ export function WardenDashboardClient({ user }: Props) {
         </div>
       </div>
 
+      {/* Pass details: the same full view as the Passes page (who, pass type, exit / back-in times, request, approvals) */}
       <Modal
         open={!!selectedActivity}
+        anchor="top"
+        className="max-w-2xl"
         onClose={() => setSelectedActivity(null)}
-        title="Request Details"
+        title="Pass Details"
       >
-        {selectedActivity && (
-          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-            <div className="min-w-0">
-              <dt className="text-[11px] uppercase tracking-wider text-zinc-500">Student</dt>
-              <dd className="mt-1 text-sm text-zinc-200 break-words">{selectedActivity.student?.profile?.name}</dd>
-              <dd className="text-xs text-zinc-500">{selectedActivity.student?.studentRoll}</dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[11px] uppercase tracking-wider text-zinc-500">Status</dt>
-              <dd className="mt-1"><StatusBadge status={selectedActivity.status} by="student" /></dd>
-            </div>
-            <div className="min-w-0 sm:col-span-2">
-              <dt className="text-[11px] uppercase tracking-wider text-zinc-500">Purpose</dt>
-              <dd className="mt-1 text-sm text-zinc-200 break-words">{selectedActivity.purpose}</dd>
-            </div>
-            {selectedActivity.destination && (
-              <div className="min-w-0 sm:col-span-2">
-                <dt className="text-[11px] uppercase tracking-wider text-zinc-500">Destination</dt>
-                <dd className="mt-1 text-sm text-zinc-200 break-words">{selectedActivity.destination}</dd>
-              </div>
-            )}
-            <div className="min-w-0">
-              <dt className="text-[11px] uppercase tracking-wider text-zinc-500">Expected Exit</dt>
-              <dd className="mt-1 text-sm text-zinc-200">
-                {selectedActivity.expectedExit ? formatDateTime(selectedActivity.expectedExit) : "None"}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[11px] uppercase tracking-wider text-zinc-500">Expected Return</dt>
-              <dd className="mt-1 text-sm text-zinc-200">
-                {selectedActivity.expectedReturn ? formatDateTime(selectedActivity.expectedReturn) : "None"}
-              </dd>
-            </div>
-            {gateMarkText(selectedActivity.qr) && (
-              <div className="min-w-0 sm:col-span-2 rounded-2xl bg-zinc-950 p-3.5">
-                <dt className="text-[11px] uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
-                  <MapPin className="h-3 w-3" /> Gate
-                </dt>
-                <dd className="mt-1 text-sm text-zinc-200 break-words">{gateMarkText(selectedActivity.qr)}</dd>
-              </div>
-            )}
-          </dl>
-        )}
+        {selectedActivity?.id && <PassFullDetails permissionId={selectedActivity.id} preview={selectedActivity} />}
       </Modal>
     </>
   );
