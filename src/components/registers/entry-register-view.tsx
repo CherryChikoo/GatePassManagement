@@ -127,19 +127,37 @@ function WorkForFilter({ view, value, onChange }: { view: keyof typeof MERGED_VI
     bookKeysOf(view).map((k) => `reg:${k}`)
   );
   const known = v.values.map((x) => x.toLowerCase());
-  const others = (sug.data?.values?.[v.field] ?? []).filter((x) => !known.includes(x.toLowerCase()));
+  // "Siros" is the old short name of Siros Venture: not a value of its own
+  const others = (sug.data?.values?.[v.field] ?? []).filter((x) => !known.includes(x.toLowerCase()) && !/^siros( ?venture)?$/i.test(x.trim()));
+  const security = useSecurityLook();
+  const options = [{ value: "", label: t("All"), tone: "all" as const }, ...[...v.values, ...others].map((x, i) => ({ value: x, label: t(x), tone: i === 0 ? ("first" as const) : i === 1 ? ("second" as const) : ("other" as const) }))];
+  // Chosen: solid in its tag colour (All: orange); the rest white with a coloured dot
+  const ON = { all: "border-orange-600 bg-orange-600", first: "border-violet-600 bg-violet-600", second: "border-teal-600 bg-teal-600", other: "border-zinc-600 bg-zinc-600" };
+  const DOT = { all: "bg-orange-500", first: "bg-violet-500", second: "bg-teal-500", other: "bg-zinc-400" };
   return (
-    <label className="flex items-center gap-2.5">
-      <span className="shrink-0 text-sm font-bold text-zinc-300">{t(v.label)}</span>
-      <ThemedSelect value={value} onChange={(e) => onChange(e.target.value)} aria-label={t(v.label)} className="h-12 min-w-0 flex-1 rounded-full border-[1.5px] border-zinc-600 bg-zinc-950 px-4 text-base font-semibold text-zinc-100 sm:max-w-xs">
-        <option value="">{t("All")}</option>
-        {[...v.values, ...others].map((x) => (
-          <option key={x} value={x}>
-            {t(x)}
-          </option>
-        ))}
-      </ThemedSelect>
-    </label>
+    <div role="radiogroup" aria-label={t(v.label)} className="flex flex-wrap items-center gap-2">
+      <span className={cn("mr-1 shrink-0 font-bold text-zinc-300", security ? "text-base" : "text-sm")}>{t(v.label)}</span>
+      {options.map((o) => {
+        const on = value === o.value;
+        return (
+          <button
+            key={o.value || "all"}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              "inline-flex max-w-full items-center gap-2 rounded-full border-[1.5px] font-bold transition-[background-color,border-color,color,box-shadow] duration-150 active:scale-[0.98]",
+              security ? "h-12 px-5 text-base" : "h-10 px-4 text-sm",
+              on ? cn(ON[o.tone], "text-white shadow-[0_8px_16px_-10px_rgba(16,24,40,0.45)]") : "border-zinc-700 bg-white text-zinc-200 hover:border-zinc-500"
+            )}
+          >
+            {!on && <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", DOT[o.tone])} aria-hidden="true" />}
+            <span className="truncate">{o.label}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
