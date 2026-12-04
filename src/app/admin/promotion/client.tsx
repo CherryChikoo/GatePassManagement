@@ -448,6 +448,58 @@ export function PromotionClient() {
               </ThemedSelect>
             </div>
 
+            {/* Preview at the top, right under the filters: the numbers first, then the list to hold back / tick */}
+            <Button size="lg" onClick={onPreview} disabled={!!busy} className="w-full">
+              {busy === "preview" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />} Preview
+            </Button>
+
+            {preview && (
+              <div className="space-y-4 rounded-3xl border border-orange-500/25 bg-orange-500/[0.04] p-4 sm:p-5 animate-fade-in">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl bg-zinc-900 p-4 shadow-card">
+                    <p className="text-sm text-zinc-400">Move on</p>
+                    <p className="mt-1 text-3xl font-light tabular-nums text-emerald-600">{preview.moving}</p>
+                  </div>
+                  <div className="rounded-2xl bg-zinc-900 p-4 shadow-card">
+                    <p className="text-sm text-zinc-400">Graduate</p>
+                    <p className="mt-1 text-3xl font-light tabular-nums text-purple-600">{preview.graduating}</p>
+                  </div>
+                </div>
+                {preview.rows.length > 0 && (
+                  <ul className="divide-y divide-zinc-800/70 overflow-hidden rounded-2xl bg-zinc-900 shadow-card">
+                    {preview.rows.map((r) => (
+                      <li key={`${r.course}|${r.from}`} className="flex flex-wrap items-center gap-2 px-4 py-3">
+                        <span className="w-full truncate text-sm font-medium text-zinc-100 sm:w-auto sm:min-w-[8rem]">{r.course}</span>
+                        <Pill>{r.from}</Pill>
+                        <ArrowRight className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
+                        <Pill tone={r.graduate ? "purple" : "green"}>
+                          {r.graduate && <GraduationCap className="h-3.5 w-3.5" />}
+                          {r.to}
+                        </Pill>
+                        <span className="ml-auto text-xl font-light tabular-nums text-zinc-100">{r.n}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {(preview.noCourse > 0 || preview.noYear > 0) && (
+                  <p className="flex items-center gap-2 rounded-2xl bg-amber-500/10 px-4 py-2.5 text-sm font-medium text-amber-700">
+                    <TriangleAlert className="h-4 w-4 shrink-0" />
+                    {[preview.noCourse > 0 && `${preview.noCourse} without a course`, preview.noYear > 0 && `${preview.noYear} without a year`]
+                      .filter(Boolean)
+                      .join(" · ")}{" "}
+                    stay as they are
+                  </p>
+                )}
+                {preview.moving + preview.graduating > 0 ? (
+                  <Button size="lg" onClick={() => setConfirming(true)} disabled={!!busy} className="w-full">
+                    Promote {preview.moving + preview.graduating} students
+                  </Button>
+                ) : (
+                  <p className="text-center text-sm text-zinc-500">Nobody to promote</p>
+                )}
+              </div>
+            )}
+
             {/* Who: everyone shown (ticks hold back) or only the ticked */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="inline-flex rounded-full bg-zinc-950 p-1" role="tablist" aria-label="Who to promote">
@@ -535,56 +587,6 @@ export function PromotionClient() {
               <PagerBar inline page={page} pageSize={list.pageSize} total={list.total} onPageChange={setPage} itemLabel="students" />
             )}
 
-            <Button size="lg" onClick={onPreview} disabled={!!busy} className="w-full">
-              {busy === "preview" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />} Preview
-            </Button>
-
-            {preview && (
-              <div className="space-y-4 rounded-3xl border border-orange-500/25 bg-orange-500/[0.04] p-4 sm:p-5 animate-fade-in">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl bg-zinc-900 p-4 shadow-card">
-                    <p className="text-sm text-zinc-400">Move on</p>
-                    <p className="mt-1 text-3xl font-light tabular-nums text-emerald-600">{preview.moving}</p>
-                  </div>
-                  <div className="rounded-2xl bg-zinc-900 p-4 shadow-card">
-                    <p className="text-sm text-zinc-400">Graduate</p>
-                    <p className="mt-1 text-3xl font-light tabular-nums text-purple-600">{preview.graduating}</p>
-                  </div>
-                </div>
-                {preview.rows.length > 0 && (
-                  <ul className="divide-y divide-zinc-800/70 overflow-hidden rounded-2xl bg-zinc-900 shadow-card">
-                    {preview.rows.map((r) => (
-                      <li key={`${r.course}|${r.from}`} className="flex flex-wrap items-center gap-2 px-4 py-3">
-                        <span className="w-full truncate text-sm font-medium text-zinc-100 sm:w-auto sm:min-w-[8rem]">{r.course}</span>
-                        <Pill>{r.from}</Pill>
-                        <ArrowRight className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
-                        <Pill tone={r.graduate ? "purple" : "green"}>
-                          {r.graduate && <GraduationCap className="h-3.5 w-3.5" />}
-                          {r.to}
-                        </Pill>
-                        <span className="ml-auto text-xl font-light tabular-nums text-zinc-100">{r.n}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {(preview.noCourse > 0 || preview.noYear > 0) && (
-                  <p className="flex items-center gap-2 rounded-2xl bg-amber-500/10 px-4 py-2.5 text-sm font-medium text-amber-700">
-                    <TriangleAlert className="h-4 w-4 shrink-0" />
-                    {[preview.noCourse > 0 && `${preview.noCourse} without a course`, preview.noYear > 0 && `${preview.noYear} without a year`]
-                      .filter(Boolean)
-                      .join(" · ")}{" "}
-                    stay as they are
-                  </p>
-                )}
-                {preview.moving + preview.graduating > 0 ? (
-                  <Button size="lg" onClick={() => setConfirming(true)} disabled={!!busy} className="w-full">
-                    Promote {preview.moving + preview.graduating} students
-                  </Button>
-                ) : (
-                  <p className="text-center text-sm text-zinc-500">Nobody to promote</p>
-                )}
-              </div>
-            )}
           </CardContent>
         </Card>
       </section>

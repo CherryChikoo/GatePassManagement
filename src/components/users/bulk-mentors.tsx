@@ -19,8 +19,9 @@ import { yearLabel } from "@/lib/students/study";
 import { assignMentorsBulk, type BulkFilters } from "@/server/actions/mentor-bulk";
 import { cn } from "@/lib/utils";
 
-const MAX_PICKED = 500;
-const MAX_ALL = 1000;
+const MAX_PICKED = 1000;
+// The whole college (about 5,000 students) in one go: a few database steps whatever the number
+const MAX_ALL = 6000;
 const MAX_MENTORS_NEW = 3;
 
 type Mode = "replace" | "add";

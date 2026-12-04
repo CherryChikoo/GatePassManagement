@@ -13,8 +13,9 @@ import { MAX_MENTORS } from "@/lib/validation/schemas";
 import { containsText, pageOf, textOf } from "@/lib/activity/paged";
 
 const PAGE_SIZE = 50;
-const MAX_PICKED = 500;
-const MAX_ALL = 1000;
+const MAX_PICKED = 1000;
+// The whole college (about 5,000 students) in one go: a few database steps whatever the number
+const MAX_ALL = 6000;
 const MAX_NEW_MENTORS = 3;
 const MENTOR_CHOICES = 30;
 
