@@ -23,7 +23,7 @@
  * visit-sent.tsx): no more calls to the server.
  */
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock, GraduationCap, KeyRound, Loader2, PencilLine, QrCode, RotateCcw, Search, Send, UserRound, Users, Car, MapPin, Phone, ArrowLeft, ArrowRight } from "lucide-react";
+import { CheckCircle2, Clock, GraduationCap, KeyRound, Loader2, PencilLine, QrCode, RotateCcw, Search, Send, UserRound, Users, Car, MapPin, Phone, ArrowLeft, ArrowRight, Footprints } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { showToast } from "@/lib/toast";
 import { Card, CardContent } from "@/components/ui/card";
@@ -246,6 +246,8 @@ export function CheckInForm({ token }: { token: string }) {
   const [withFaculty, setWithFaculty] = useState<"" | "YES" | "NO">("");
   // Visitors Book: two steps — 1 why you are here, 2 your details (and vehicle)
   const [step, setStep] = useState<1 | 2>(1);
+  // How the visitor came: "" until answered (a kept draft remembers it)
+  const [cameBy, setCameBy] = useState<"" | "VEHICLE" | "FOOT">("");
   const [error, setError] = useState<string | null>(null);
   // A problem floats at the top of the screen (the box it is about is scrolled to and outlined)
   useEffect(() => {
@@ -390,6 +392,9 @@ export function CheckInForm({ token }: { token: string }) {
   const otherAnswered = comingFor !== "OTHER" || withFaculty !== "";
   const showVehicle = !!comingFor && (!isParent || !!parent.who) && otherAnswered && (!needsHost || !!meeting.hostId);
 
+  /** The answer to "How did you come?" (a kept draft: on foot, or a number already typed) */
+  const cameByNow: "" | "VEHICLE" | "FOOT" = cameBy || (visitors.onFoot ? "FOOT" : visitors.vehicleNumber.trim() ? "VEHICLE" : "");
+
   /** What step 1 still needs (message, its box), or null when Next can go on */
   const step1Problem = ((): [string, string] | null => {
     if (!comingFor) return ["Choose what you are coming for", "v-coming"];
@@ -478,6 +483,9 @@ export function CheckInForm({ token }: { token: string }) {
     let host: VisitHost | undefined;
     if (isVisitors) {
       if (!comingFor) return fail("Choose what you are coming for", "v-coming");
+      if (!cameByNow) return fail("Tell us how you came", "v-came-by");
+      // (A parent found on the record: an empty number uses their saved usual vehicle)
+      if (cameByNow === "VEHICLE" && !visitors.vehicleNumber.trim() && !(isParent && parent.found)) return fail("Enter the vehicle number", "v-vehicle");
       const vehicle = { vehicleNumber: visitors.onFoot ? "" : visitors.vehicleNumber.trim().toUpperCase(), onFoot: visitors.onFoot };
       const typed = { name: visitors.name.trim(), phone: visitors.phone.trim(), address: visitors.address.trim() };
       const detail = visitors.detail.trim();
@@ -760,39 +768,57 @@ export function CheckInForm({ token }: { token: string }) {
                 {step === 2 && !isParent && contactFields}
 
                 {showVehicle && step === 2 && (
-                  /* Vehicle number: required ("No vehicle" when on foot) */
-                  <div className="space-y-1.5">
-                    <label htmlFor="v-vehicle" className={labelCls}>
-                      {t("Vehicle Number")}
-                    </label>
-                    <Input
-                      id="v-vehicle"
-                      disabled={visitors.onFoot}
-                      maxLength={30}
-                      autoComplete="off"
-                      autoCapitalize="characters"
-                      placeholder={visitors.onFoot ? t("No vehicle") : undefined}
-                      icon={<Car className="h-4 w-4" />}
-                      value={visitors.onFoot ? "" : visitors.vehicleNumber}
-                      onChange={(e) => setV({ vehicleNumber: upperLatin(e.target.value) })}
-                      className="text-base disabled:opacity-60"
-                    />
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={visitors.onFoot}
-                      onClick={() => setV({ onFoot: !visitors.onFoot })}
-                      className={cn(
-                        "h-12 w-full rounded-2xl border-[1.5px] px-4 text-[15px] font-semibold transition-colors",
-                        visitors.onFoot
-                          ? // Chosen in blue, like Yes / No (coral is kept for Next / Send)
-                            "border-transparent bg-gradient-to-b from-[#4f7cf0] to-[#2448c4] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_8px_16px_-10px_rgba(36,72,196,0.75)]"
-                          : "border-zinc-500 bg-white text-zinc-200 hover:border-orange-500/60"
-                      )}
-                    >
-                      {visitors.onFoot ? "✓ " : ""}
-                      {t("No vehicle (on foot)")}
-                    </button>
+                  /* How they came: two answers; the number box only "With a vehicle" */
+                  <div className="space-y-2.5">
+                    <p className={labelCls}>
+                      {t("How did you come?")} <Star />
+                    </p>
+                    <div id="v-came-by" role="radiogroup" tabIndex={-1} className="grid grid-cols-2 gap-2 rounded-2xl outline-none">
+                      {(["VEHICLE", "FOOT"] as const).map((m) => {
+                        const on = cameByNow === m;
+                        const Icon = m === "VEHICLE" ? Car : Footprints;
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            onClick={() => {
+                              setError(null);
+                              setCameBy(m);
+                              setV(m === "FOOT" ? { onFoot: true } : { onFoot: false });
+                            }}
+                            className={cn(
+                              "flex h-14 items-center justify-center gap-2 rounded-2xl border-[1.5px] px-3 text-[15px] font-semibold transition-colors",
+                              on
+                                ? "border-transparent bg-gradient-to-b from-[#4f7cf0] to-[#2448c4] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_8px_16px_-10px_rgba(36,72,196,0.75)]"
+                                : "border-zinc-500 bg-white text-zinc-200 hover:border-orange-500/60"
+                            )}
+                          >
+                            <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                            {t(m === "VEHICLE" ? "With a vehicle" : "On foot")}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {cameByNow === "VEHICLE" && (
+                      <div className="space-y-1.5">
+                        <label htmlFor="v-vehicle" className={labelCls}>
+                          {t("Vehicle Number")} <Star />
+                        </label>
+                        <Input
+                          id="v-vehicle"
+                          maxLength={30}
+                          autoComplete="off"
+                          autoCapitalize="characters"
+                          placeholder={t("e.g. AP 39 AB 1234")}
+                          icon={<Car className="h-4 w-4" />}
+                          value={visitors.vehicleNumber}
+                          onChange={(e) => setV({ vehicleNumber: upperLatin(e.target.value) })}
+                          className="text-base"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </>
