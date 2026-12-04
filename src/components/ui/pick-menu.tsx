@@ -49,13 +49,26 @@ export function PickMenu({
     setPos({ left, top: up ? b.top - 8 - height : b.bottom + 8, up, width });
   }, [columns]);
 
+  // Placed before it is ever painted (both passes run before the screen updates), so it opens right
+  // where it belongs — no first frame in the corner or at the last place it was opened
+  const measuredHeight = useRef(0);
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setPos(null);
+      measuredHeight.current = 0;
+      return;
+    }
     place();
-    // Second pass once the panel has its real height
-    const r = requestAnimationFrame(place);
-    return () => cancelAnimationFrame(r);
   }, [open, place]);
+  useLayoutEffect(() => {
+    // Second pass with the panel's real size (still before paint)
+    if (!open || !pos || !panel.current) return;
+    const h = panel.current.offsetHeight;
+    if (h && h !== measuredHeight.current) {
+      measuredHeight.current = h;
+      place();
+    }
+  }, [open, pos, place]);
 
   useEffect(() => {
     if (!open) return;
@@ -159,12 +172,14 @@ export function PickMenu({
             onKeyDown={onPanelKey}
             className={cn(
               "fixed z-[80] grid gap-1.5 rounded-2xl border border-orange-500/15 bg-white p-2 shadow-[0_18px_40px_-16px_rgba(16,24,40,0.35),0_4px_12px_-6px_rgba(207,62,37,0.25)]",
-              "animate-in fade-in-0 zoom-in-95 duration-150 motion-reduce:animate-none",
+              // Fades in only once it is in place
+              pos && "animate-in fade-in-0 zoom-in-95 duration-150 motion-reduce:animate-none",
               pos?.up ? "origin-bottom" : "origin-top"
             )}
             style={{
-              left: pos?.left ?? -9999,
-              top: pos?.top ?? -9999,
+              left: pos?.left ?? 0,
+              top: pos?.top ?? 0,
+              visibility: pos ? undefined : "hidden",
               width: pos?.width,
               gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
             }}

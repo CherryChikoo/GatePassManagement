@@ -162,6 +162,8 @@ export async function createFacultyPermissionRequest(formData: FormData, type: "
       // the day: they come IN (scanned at / after the end time). Otherwise they go OUT (at / after the start).
       if (!input.customStart || !input.customEnd) return { error: "Choose the start and end time" };
       if (input.customEnd <= input.customStart) return { error: "The end time must be after the start time" };
+      // College hours only
+      if (input.customStart < "09:00" || input.customEnd > "17:00") return { error: "Custom time must be between 9:00 AM and 5:00 PM" };
       startHm = input.customStart;
       endHm = input.customEnd;
       passType = startHm <= timings.morningStart ? "ENTRY" : "EXIT";

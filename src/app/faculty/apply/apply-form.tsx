@@ -124,6 +124,8 @@ export function ApplyForm({ onSubmitted, halfDay }: { onSubmitted: () => void; h
   const [endTime, setEndTime] = useState<string>("17:00");
   const [customStart, setCustomStart] = useState<string>(halfDay.afternoonStart);
   const [customEnd, setCustomEnd] = useState<string>(halfDay.afternoonEnd);
+  // Custom half day: within college hours, 9:00 AM – 5:00 PM
+  const customOutside = !!customStart && !!customEnd && (customStart < "09:00" || customEnd > "17:00");
   const [odSeveral, setOdSeveral] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -372,13 +374,15 @@ export function ApplyForm({ onSubmitted, halfDay }: { onSubmitted: () => void; h
         {isHalfDay && (
           <fieldset className="min-w-0 space-y-3">
             <legend className="sr-only">{t("Session")}</legend>
-            <div className="grid grid-cols-1 gap-2.5 min-[480px]:grid-cols-3">
+            {/* Morning and Afternoon side by side; Custom on its own line below them */}
+            <div className="grid grid-cols-1 gap-2.5 min-[480px]:grid-cols-2">
               {sessions.map((o) => {
                 const on = session === o.value;
                 return (
                   <label
                     key={o.value}
                     className={cn(
+                      o.value === "CUSTOM" && "min-[480px]:col-span-2",
                       "relative flex min-h-[68px] cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-3 transition-[border-color,background-color,box-shadow]",
                       on ? "border-[#f2492f] bg-orange-500/[0.09] shadow-[0_10px_22px_-16px_rgba(207,62,37,0.6)]" : "border-zinc-800 bg-white hover:border-orange-500/40"
                     )}
@@ -406,6 +410,7 @@ export function ApplyForm({ onSubmitted, halfDay }: { onSubmitted: () => void; h
               })}
             </div>
             {session === "CUSTOM" && (
+              <>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="min-w-0">
                   <label htmlFor="customStart" className={LABEL}>
@@ -422,6 +427,12 @@ export function ApplyForm({ onSubmitted, halfDay }: { onSubmitted: () => void; h
                   <input type="hidden" name="customEnd" value={customEnd} />
                 </div>
               </div>
+              {customOutside && (
+                <p role="alert" className="text-sm font-semibold text-red-600">
+                  {t("Custom time must be between 9:00 AM and 5:00 PM")}
+                </p>
+              )}
+              </>
             )}
           </fieldset>
         )}
