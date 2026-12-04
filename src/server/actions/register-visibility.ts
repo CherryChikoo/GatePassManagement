@@ -17,7 +17,7 @@ export async function setRegisterSecurityHidden(key: string, hidden: boolean): P
   const current = await getSecurityHiddenRegisters();
   const next = hidden ? Array.from(new Set([...current, key])) : current.filter((k) => k !== key);
   if (!(await saveSecurityHiddenRegisters(next))) {
-    return { error: "Could not save. Has register_settings.sql been run in Supabase?" };
+    return { error: "Could not save. Please try again." };
   }
   return { success: true, hidden: next };
 }

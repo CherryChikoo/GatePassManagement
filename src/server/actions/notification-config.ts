@@ -30,7 +30,7 @@ export async function saveNotificationSettings(input: NotificationTimers): Promi
   try {
     await prisma.notificationConfig.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
   } catch {
-    return { error: "Could not save. Has notification_timers.sql been run?" };
+    return { error: "Could not save. Please try again." };
   }
   revalidatePath("/admin/notifications");
   return { success: true };

@@ -24,16 +24,30 @@ export async function getSecurityHiddenRegisters(): Promise<string[]> {
   }
 }
 
-/** Saves the list. Returns false when the table does not exist yet (register_settings.sql not run). */
+const save = (keys: string[]) => prisma.$executeRaw`
+  INSERT INTO register_settings (id, hidden_from_security, updated_at)
+  VALUES ('default', ${keys}::text[], now())
+  ON CONFLICT (id) DO UPDATE SET hidden_from_security = EXCLUDED.hidden_from_security, updated_at = now()`;
+
+/**
+ * Saves the list. The first save makes its small table if it is not there yet (the same as
+ * prisma/migrations/register_settings.sql), so nobody has to run anything. False when it still fails.
+ */
 export async function saveSecurityHiddenRegisters(keys: string[]): Promise<boolean> {
   try {
-    await prisma.$executeRaw`
-      INSERT INTO register_settings (id, hidden_from_security, updated_at)
-      VALUES ('default', ${keys}::text[], now())
-      ON CONFLICT (id) DO UPDATE SET hidden_from_security = EXCLUDED.hidden_from_security, updated_at = now()`;
-    cache = { keys, at: Date.now() };
-    return true;
+    await save(keys);
   } catch {
-    return false;
+    try {
+      await prisma.$executeRawUnsafe(
+        `CREATE TABLE IF NOT EXISTS "register_settings" ("id" TEXT NOT NULL DEFAULT 'default', "hidden_from_security" TEXT[] NOT NULL DEFAULT '{}', "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "register_settings_pkey" PRIMARY KEY ("id"))`
+      );
+      await prisma.$executeRawUnsafe(`ALTER TABLE "register_settings" ENABLE ROW LEVEL SECURITY`);
+      await save(keys);
+    } catch (err) {
+      console.error("[register_settings] could not save:", (err as Error)?.message);
+      return false;
+    }
   }
+  cache = { keys, at: Date.now() };
+  return true;
 }

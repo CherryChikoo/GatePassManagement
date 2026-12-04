@@ -400,7 +400,7 @@ export function RegistersHub({
                   </span>
                 </div>
                 {visError && (
-                  <p role="alert" className="text-sm font-semibold text-red-600">
+                  <p role="alert" data-keep className="w-fit max-w-full rounded-2xl border border-red-500/20 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 shadow-[0_12px_28px_-18px_rgba(217,45,32,0.45)]">
                     {visError}
                   </p>
                 )}

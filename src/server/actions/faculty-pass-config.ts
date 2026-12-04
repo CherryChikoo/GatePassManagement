@@ -19,7 +19,7 @@ export async function saveHalfDaySettings(input: HalfDayTimings): Promise<{ succ
   if (v.morningStart >= v.morningEnd) return { error: "The morning must end after it starts" };
   if (v.afternoonStart >= v.afternoonEnd) return { error: "The afternoon must end after it starts" };
   if (v.morningEnd > v.afternoonStart) return { error: "The afternoon cannot start before the morning ends" };
-  if (!(await saveHalfDayTimings(v))) return { error: "Could not save. Has faculty_pass_config.sql been run?" };
+  if (!(await saveHalfDayTimings(v))) return { error: "Could not save. Please try again." };
   revalidatePath("/admin/notifications");
   return { success: true };
 }
