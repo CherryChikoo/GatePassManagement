@@ -5,7 +5,7 @@ import { useSecurityLook } from "@/lib/ui/security-look";
 
 import { useEffect, useRef, useState } from "react";
 import { revealBelow } from "@/lib/ui/scroll-top";
-import { CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, History, Search } from "lucide-react";
+import { CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { istDateString } from "@/lib/time/ist";
 
 export type RegisterFilters = ReturnType<typeof useRegisterFilters>;
@@ -133,27 +133,6 @@ export function RegisterToolbar({ filters, action, searchPlaceholder = "Searchâ€
       {action && <div className="order-first sm:order-last sm:ml-auto [&>*]:w-full sm:[&>*]:w-auto">{action}</div>}
       {dates}
       {search(false)}
-    </div>
-  );
-}
-
-/**
- * Nothing on the chosen day: one clear line at the top of the list with "Show previous records"
- * (switches to All dates), so earlier records are one tap away.
- */
-export function ShowPreviousRecords({ onShow }: { onShow: () => void }) {
-  const t = useT();
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-500/15 bg-white px-4 py-3 shadow-[0_10px_24px_-20px_rgba(207,62,37,0.5)] animate-in fade-in-0 duration-200">
-      <span className="text-sm font-medium text-zinc-300">{t("No records on this day.")}</span>
-      <button
-        type="button"
-        onClick={onShow}
-        className="inline-flex h-10 items-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_8px_16px_-10px_rgba(210,52,32,0.75)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
-      >
-        <History className="h-4 w-4" aria-hidden="true" />
-        {t("Show previous records")}
-      </button>
     </div>
   );
 }

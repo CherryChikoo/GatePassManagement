@@ -36,8 +36,7 @@ import {
   Undo2,
   UsersRound,
   GraduationCap,
-  type LucideIcon,
-} from "lucide-react";
+  type LucideIcon, History } from "lucide-react";
 import { BackButton } from "@/components/ui/back-button";
 import { GoBackButton } from "@/components/ui/go-back-button";
 import { REGISTERS, REGISTER_BY_KEY, SECURITY_EDITABLE_REGISTERS, canEstateAct, isEntryRegister, type RegisterDef, type RegisterKey } from "@/lib/registers/definitions";
@@ -640,7 +639,9 @@ export function RegisterPage({
   const isSecurity = viewer === "SECURITY";
   // Car Book / Auto Book (Security): the vehicle cards only; the records open with a button
   const boardBook = def.key === "CAR_BOOK" || def.key === "AUTO_IN_OUT";
-  const [showRecords, setShowRecords] = useState(!isSecurity);
+  // Car / Auto Book: the vehicle cards first; the records open from the button at the top (every login).
+  // Other books show their records straight away.
+  const [showRecords, setShowRecords] = useState(!boardBook);
   // "Still inside" (opened from the Registers list pop-up): only the records not marked Out yet
   const params = useSearchParams();
   const canInside = isEntryRegister(def) && hasInsideChoice(def) && !boardBook;
@@ -668,6 +669,37 @@ export function RegisterPage({
     body = (
       <>
         {/* Car Book / Auto Book: "View records" at the top, then the vehicles with one-tap Mark Out / Mark In */}
+        {/* Other logins: the same button at the top, in the portal's premium look; the records open right under it */}
+        {boardBook && !isSecurity && (
+          <button
+            type="button"
+            onClick={() => setShowRecords((v) => !v)}
+            aria-expanded={showRecords}
+            className={cn(
+              "flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl text-[15px] font-semibold transition-[filter,transform,background-color] active:scale-[0.99] sm:w-auto sm:px-6",
+              showRecords
+                ? "border border-orange-500/25 bg-white text-orange-600 shadow-card hover:bg-orange-50"
+                : "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_20px_-12px_rgba(207,62,37,0.7)] hover:brightness-105"
+            )}
+          >
+            <History className="h-5 w-5" aria-hidden="true" />
+            {showRecords ? t("Hide previous records") : t("Show previous records")}
+          </button>
+        )}
+        {boardBook && !isSecurity && showRecords && (
+          <EntryRegisterView
+            def={def}
+            canCreate={canCreate}
+            canAdminEdit={viewer === "ADMIN"}
+            canEdit={false}
+            canVerify={estateActs}
+            canAddDetails={viewer !== "ESTATE_MANAGER"}
+            canEstateEdit={estateActs}
+            canCoolieOut={estateActs || viewer === "ADMIN"}
+            canCooliePay={(estateActs && (estateRole === "CIVIL_ENGINEER" || estateRole === "CIVIL_SUPERVISOR")) || viewer === "ADMIN"}
+            insideOnly={false}
+          />
+        )}
         {boardBook && isSecurity && (
           <button
             type="button"
@@ -710,7 +742,7 @@ export function RegisterPage({
             })}
           </div>
         )}
-        {(!boardBook || showRecords) && (
+        {(!boardBook || (isSecurity && showRecords)) && (
         <EntryRegisterView
           key={insideView ? "inside" : "all"}
           def={def}

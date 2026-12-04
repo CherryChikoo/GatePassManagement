@@ -1879,6 +1879,7 @@ export const te: Record<string, string> = {
   "Not scanned yet": "ఇంకా స్కాన్ చేయలేదు",
   "Entry only": "లోపలికి మాత్రమే",
   "Exit only": "బయటకు మాత్రమే",
+  "Hide previous records": "మునుపటి రికార్డులు దాచు",
   "Show previous records": "మునుపటి రికార్డులు చూపించు",
   "No records on this day.": "ఈ రోజు రికార్డులు లేవు.",
   "More pages below": "మరిన్ని పేజీలు క్రింద",

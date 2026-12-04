@@ -23,7 +23,7 @@ import {
 } from "@/server/actions/registers";
 import { formatDay, formatInstant, newClientToken } from "./format";
 import { formatTime } from "@/lib/utils";
-import { RegisterToolbar, ShowPreviousRecords, useRegisterFilters } from "./toolbar";
+import { RegisterToolbar, useRegisterFilters } from "./toolbar";
 import { prefetchGateData, useGateData } from "@/lib/gate-cache";
 import { formatDelay } from "@/lib/passes/return-scan";
 import { FactList, InOutCard, RecordHeader } from "./record-layout";
@@ -92,21 +92,17 @@ function Shell({
   empty,
   children,
   onRetry,
-  showPrevious,
 }: {
   loading: boolean;
   error: string | null;
   empty: boolean;
   children: React.ReactNode;
   onRetry?: () => void;
-  /** Nothing on the chosen day: "Show previous records" at the top (switches to All dates) */
-  showPrevious?: () => void;
 }) {
   const t = useT();
   return (
     <>
       <LoadingPill active={loading} />
-      {empty && showPrevious && <ShowPreviousRecords onShow={showPrevious} />}
       {error && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <span>{t(error)}</span>
@@ -229,7 +225,7 @@ export function FacultyBookView({ canMarkIn }: { canMarkIn: boolean }) {
     <div className="space-y-4">
       <RegisterToolbar filters={f} searchPlaceholder="Search name, department, employee ID…" />
       {msg && <Banner tone={msg === t("Return marked.") ? "success" : "error"} onClose={() => setMsg(null)}>{msg}</Banner>}
-      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0} showPrevious={f.allDates ? undefined : () => f.setAllDates(true)}>
+      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0}>
         {/* Phones */}
         {data?.rows.length > 0 && (
           <ul className={cn(dt.mobileList, "xl:hidden")}>
@@ -402,7 +398,7 @@ export function StudentBookView() {
   return (
     <div className="space-y-4">
       <RegisterToolbar filters={f} searchPlaceholder="Search name, roll number, department…" />
-      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0} showPrevious={f.allDates ? undefined : () => f.setAllDates(true)}>
+      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0}>
         {/* Phones */}
         {data?.rows.length > 0 && (
           <ul className={cn(dt.mobileList, "xl:hidden")}>
@@ -545,7 +541,7 @@ export function VisitorsBookView({ canRegister, canAdminEdit = false }: { canReg
           ) : null
         }
       />
-      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0} showPrevious={f.allDates ? undefined : () => f.setAllDates(true)}>
+      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0}>
         {/* Phones */}
         {data?.rows.length > 0 && (
           <ul className={cn(dt.mobileList, "xl:hidden")}>
@@ -909,7 +905,7 @@ export function HostelOutingView({ hostel }: { hostel: "BOYS" | "LADIES" }) {
           {t("{n} hosteller(s) have no Boys / Ladies hostel set in their profile and are not listed here. Set it in Admin → Users.", { n: data.unassignedHostellers })}
         </p>
       )}
-      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0} showPrevious={f.allDates ? undefined : () => f.setAllDates(true)}>
+      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0}>
         {/* Phones */}
         {data?.rows.length > 0 && (
           <ul className={cn(dt.mobileList, "xl:hidden")}>
