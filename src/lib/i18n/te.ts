@@ -2230,4 +2230,5 @@ export const te: Record<string, string> = {
   "the college": "కళాశాల",
   "Set my own password": "నా స్వంత పాస్‌వర్డ్ పెట్టుకోండి",
   "Your password was changed": "మీ పాస్‌వర్డ్ మార్చబడింది",
+  "Change your starting password": "మీ ప్రారంభ పాస్‌వర్డ్ మార్చండి",
 };

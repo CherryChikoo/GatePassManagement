@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { KeyRound, X } from "lucide-react";
 import { Banner } from "@/components/ui/banner";
 import { useT } from "@/components/providers/language-provider";
 
@@ -59,22 +60,31 @@ export function StartingPasswordAlert() {
     }
     setShow(false);
   };
+  // A small calm-blue strip on one line: short words, a small Change button, ✕
   return (
-    <Banner
-      tone="info"
-      keep
-      onClose={hide}
-      className="mb-5"
-      action={
-        <Link
-          href="/set-password"
-          className="inline-flex h-10 w-full shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-5 text-sm font-semibold text-white sm:w-auto shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_6px_14px_-8px_rgba(210,52,32,0.7)] transition-[filter] hover:brightness-105"
-        >
-          {t("Change password")}
-        </Link>
-      }
+    <div
+      role="status"
+      data-keep
+      className="mb-4 flex items-center gap-2.5 rounded-2xl border border-sky-500/25 bg-sky-50 py-2 pl-2.5 pr-1.5 animate-in fade-in-0 slide-in-from-top-1 duration-200"
     >
-      {t("You are using the starting password. Change it to keep your account safe.")}
-    </Banner>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#38bdf8] to-[#0284c7] text-white shadow-[0_4px_10px_-6px_rgba(2,132,199,0.7)]">
+        <KeyRound className="h-4 w-4" aria-hidden="true" />
+      </span>
+      <p className="min-w-0 flex-1 truncate text-sm font-semibold text-sky-950">{t("Change your starting password")}</p>
+      <Link
+        href="/set-password"
+        className="inline-flex h-8 shrink-0 items-center rounded-full bg-sky-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-sky-700"
+      >
+        {t("Change")}
+      </Link>
+      <button
+        type="button"
+        onClick={hide}
+        aria-label={t("Dismiss")}
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sky-700/70 transition-colors hover:bg-sky-100 hover:text-sky-900"
+      >
+        <X className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
   );
 }
