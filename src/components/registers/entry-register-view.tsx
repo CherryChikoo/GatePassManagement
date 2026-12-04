@@ -133,16 +133,17 @@ function WorkForFilter({ view, value, onChange }: { view: keyof typeof MERGED_VI
   const filtered = value !== "";
   // A dropdown: full width on phones; coral edge and tint while a choice other than All is on
   return (
-    <label className="flex w-full flex-col gap-1.5 sm:w-auto sm:flex-row sm:items-center sm:gap-2.5">
+    <label className="flex w-full items-center gap-2.5">
       <span className={cn("shrink-0 font-bold text-zinc-300", security ? "text-base" : "text-sm")}>{t(v.label)}</span>
       <ThemedSelect
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={t(v.label)}
         className={cn(
-          "w-full min-w-0 rounded-full border-[1.5px] px-4 font-semibold transition-colors sm:w-64",
+          // Fills the row (phone or tablet); a clear dark edge, coral while filtered (wins over the shared field styles)
+          "min-w-0 flex-1 rounded-full border-2! px-4 font-bold transition-colors sm:max-w-md",
           security ? "h-12 text-base" : "h-11 text-sm",
-          filtered ? "border-orange-500 bg-orange-50 text-orange-700" : "border-zinc-600 bg-white text-zinc-100"
+          filtered ? "border-orange-600! bg-orange-50! text-orange-800" : "border-zinc-500! bg-white! text-zinc-100"
         )}
       >
         <option value="">{t("All")}</option>
