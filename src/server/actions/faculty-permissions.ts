@@ -286,55 +286,34 @@ export async function cancelFacultyPermissionRequest(permissionId: string) {
   return { success: true };
 }
 
-/**
- * Fetch complete gate pass history and stats for a specific faculty member (HOD / Admin / Director / Dean view)
- */
-export async function getFacultyPassHistory(profileIdOrFacultyId: string) {
-  const user = await requireRole("FACULTY_ADMIN", "ADMIN", "DIRECTOR", "DEAN");
-  if (typeof profileIdOrFacultyId !== "string" || !profileIdOrFacultyId) {
-    return { error: "Faculty member record not found" };
-  }
+const FACULTY_HISTORY_PAGE = 30;
 
-  // HODs may only view faculty of their own department
+/** The faculty member a viewer may open (HODs: own-department teaching faculty only), or null. */
+async function facultyForViewer(user: { role: string; profileId: string }, profileIdOrFacultyId: string) {
+  if (typeof profileIdOrFacultyId !== "string" || !profileIdOrFacultyId) return null;
   let departmentFilter: Prisma.FacultyWhereInput = {};
   if (user.role === "FACULTY_ADMIN") {
     const hod = await prisma.faculty.findUnique({ where: { profileId: user.profileId }, select: { department: true } });
     const variants = getDepartmentVariants(hod?.department);
-    if (variants.length === 0) return { error: "Faculty member record not found" };
-    // …and only teaching faculty (not the Dean, Director or another HOD who
+    if (variants.length === 0) return null;
+    // ...and only teaching faculty (not the Dean, Director or another HOD who
     // happens to share the department)
     departmentFilter = { department: { in: variants }, profile: { role: "FACULTY" } };
   }
-
-  const faculty = await prisma.faculty.findFirst({
-    where: {
-      ...departmentFilter,
-      OR: [
-        { id: profileIdOrFacultyId },
-        { profileId: profileIdOrFacultyId },
-      ],
-    },
-    include: {
-      profile: {
-        select: { id: true, name: true, email: true, phone: true, active: true },
-      },
-    },
+  return prisma.faculty.findFirst({
+    where: { ...departmentFilter, OR: [{ id: profileIdOrFacultyId }, { profileId: profileIdOrFacultyId }] },
+    include: { profile: { select: { id: true, name: true, email: true, phone: true, active: true } } },
   });
+}
 
-  if (!faculty) {
-    return { error: "Faculty member record not found" };
-  }
-
-  const permissions = await prisma.permission.findMany({
-    where: { facultyId: faculty.id },
+function facultyPassRows(facultyId: string, skip: number, take: number) {
+  return prisma.permission.findMany({
+    where: { facultyId },
     orderBy: { createdAt: "desc" },
-    take: 500,
+    skip,
+    take,
     include: {
-      approval: {
-        include: {
-          faculty: { include: { profile: { select: { name: true } } } },
-        },
-      },
+      approval: { include: { faculty: { include: { profile: { select: { name: true } } } } } },
       movements: {
         orderBy: { createdAt: "asc" },
         include: {
@@ -342,13 +321,13 @@ export async function getFacultyPassHistory(profileIdOrFacultyId: string) {
           securityUser: { include: { profile: { select: { name: true } } } },
         },
       },
-      qr: {
-        select: { active: true, usedForExit: true, usedForEntry: true, expiresAt: true },
-      },
+      qr: { select: { active: true, usedForExit: true, usedForEntry: true, expiresAt: true } },
     },
   });
+}
 
-  const serializedPermissions = permissions.map((p) => ({
+function serializeFacultyPasses(permissions: Awaited<ReturnType<typeof facultyPassRows>>) {
+  return permissions.map((p) => ({
     id: p.id,
     type: p.type,
     status: p.status,
@@ -376,6 +355,19 @@ export async function getFacultyPassHistory(profileIdOrFacultyId: string) {
     })),
     approverName: p.approval?.faculty?.profile?.name || null,
   }));
+}
+
+export async function getFacultyPassHistory(profileIdOrFacultyId: string) {
+  const user = await requireRole("FACULTY_ADMIN", "ADMIN", "DIRECTOR", "DEAN");
+  const faculty = await facultyForViewer(user, profileIdOrFacultyId);
+  if (!faculty) return { error: "Faculty member record not found" };
+
+  // Newest page + exact totals, in parallel (older passes: getFacultyPassHistoryMore)
+  const [permissions, byStatus] = await Promise.all([
+    facultyPassRows(faculty.id, 0, FACULTY_HISTORY_PAGE),
+    prisma.permission.groupBy({ by: ["status"], where: { facultyId: faculty.id }, _count: { _all: true } }),
+  ]);
+  const count = (...names: string[]) => byStatus.filter((r) => names.includes(r.status)).reduce((n, r) => n + r._count._all, 0);
 
   return {
     success: true,
@@ -390,14 +382,24 @@ export async function getFacultyPassHistory(profileIdOrFacultyId: string) {
       employeeId: faculty.employeeId,
       active: faculty.profile.active,
     },
-    permissions: serializedPermissions,
+    permissions: serializeFacultyPasses(permissions),
     stats: {
-      total: permissions.length,
-      approved: permissions.filter((p) => ["APPROVED", "EXITED", "COMPLETED"].includes(p.status)).length,
-      rejected: permissions.filter((p) => p.status === "REJECTED").length,
-      pending: permissions.filter((p) => p.status === "PENDING").length,
+      total: byStatus.reduce((n, r) => n + r._count._all, 0),
+      approved: count("APPROVED", "EXITED", "COMPLETED"),
+      rejected: count("REJECTED"),
+      pending: count("PENDING"),
     },
   };
+}
+
+/** Older passes of one faculty member (same permission check as getFacultyPassHistory). */
+export async function getFacultyPassHistoryMore(profileIdOrFacultyId: string, skip: number, take = FACULTY_HISTORY_PAGE) {
+  const user = await requireRole("FACULTY_ADMIN", "ADMIN", "DIRECTOR", "DEAN");
+  const faculty = await facultyForViewer(user, profileIdOrFacultyId);
+  if (!faculty) return null;
+  const n = (v: number) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  const rows = await facultyPassRows(faculty.id, n(skip), Math.min(Math.max(n(take), 1), 500));
+  return serializeFacultyPasses(rows);
 }
 
 const MY_PASS_TABS = {

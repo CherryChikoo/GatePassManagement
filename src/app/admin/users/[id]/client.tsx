@@ -17,7 +17,7 @@ import { scheduledNote } from "@/lib/pass-dates";
 import { actionErrorMessage } from "@/lib/deployment";
 import { adminNavItems, facultyNavItems, facultyAdminNavItems, wardenNavItems, securityNavItems, deanNavItems, directorNavItems } from "@/components/dashboard/layout";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
@@ -39,8 +39,7 @@ import {
   cn,
 } from "@/lib/utils";
 import { logoutAction } from "@/server/actions/auth";
-import {
-} from "@/server/actions/admin";
+import { getAllFaculty, getAllWardens, getAllGates, getStudentHistoryMore } from "@/server/actions/admin";
 import { BackButton } from "@/components/ui/back-button";
 import {
   ArrowLeft,
@@ -75,9 +74,10 @@ import { studyLabel } from "@/lib/students/study";
 interface Props {
   currentUser: { name: string; email: string; role: string };
   targetUser: any;
-  faculty: any[];
-  wardens: any[];
-  gates: any[];
+  /** Lists for the Edit window: loaded when it is first needed (pass them only if already known) */
+  faculty?: any[];
+  wardens?: any[];
+  gates?: any[];
   /** Last "sign out of all devices" for this person (null = never) */
   signedOut?: { at: string; by: string } | null;
 }
@@ -85,9 +85,9 @@ interface Props {
 export function UserDetailClient({
   currentUser,
   targetUser,
-  faculty,
-  wardens,
-  gates,
+  faculty: facultyProp,
+  wardens: wardensProp,
+  gates: gatesProp,
   signedOut = null,
 }: Props) {
   const router = useRouter();
@@ -95,9 +95,45 @@ export function UserDetailClient({
   const [signedOutInfo, setSignedOutInfo] = useState<{ at: string; by: string } | null>(signedOut);
   // Saved in the Edit window → the page reloads its data: show the new details
   const [shownTarget, setShownTarget] = useState(targetUser);
+  const [morePerms, setMorePerms] = useState<any[]>([]);
+  const [moreMoves, setMoreMoves] = useState<any[]>([]);
   if (targetUser !== shownTarget) {
     setShownTarget(targetUser);
     setUser(targetUser);
+    setMorePerms([]);
+    setMoreMoves([]);
+  }
+  // Older history (the page brings the newest ~30 of each; the rest loads on demand)
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  // Edit-window lists: loaded on first use
+  const [lists, setLists] = useState<{ faculty: any[]; wardens: any[]; gates: any[] } | null>(
+    facultyProp && wardensProp && gatesProp ? { faculty: facultyProp, wardens: wardensProp, gates: gatesProp } : null
+  );
+  const [listsLoading, setListsLoading] = useState(false);
+  const listsPromise = React.useRef<Promise<void> | null>(null);
+  function loadLists() {
+    if (lists) return Promise.resolve();
+    if (!listsPromise.current) {
+      listsPromise.current = Promise.all([getAllFaculty(), getAllWardens(), getAllGates()])
+        .then(([f, w, g]) => setLists({ faculty: f, wardens: w, gates: g }))
+        .catch(() => {
+          listsPromise.current = null;
+          throw new Error("lists");
+        });
+    }
+    return listsPromise.current;
+  }
+  async function openEdit() {
+    setListsLoading(true);
+    try {
+      await loadLists();
+      setEditOpen(true);
+    } catch {
+      setToggleError("Could not load the Edit window. Please try again.");
+    } finally {
+      setListsLoading(false);
+    }
   }
   const [activeTab, setActiveTab] = useState<
     "overview" | "activity" | "permissions" | "movements"
@@ -137,23 +173,52 @@ export function UserDetailClient({
 
   const isStudent = user.role === "STUDENT";
   const student = user.student;
-  const permissions: any[] = student?.permissions || [];
-  const movements: any[] = student?.movements || [];
+  const permissions: any[] = React.useMemo(() => {
+    const first: any[] = student?.permissions || [];
+    const seen = new Set(first.map((p) => p.id));
+    return [...first, ...morePerms.filter((p) => !seen.has(p.id))];
+  }, [student?.permissions, morePerms]);
+  const movements: any[] = React.useMemo(() => {
+    const first: any[] = student?.movements || [];
+    const seen = new Set(first.map((m) => m.id));
+    return [...first, ...moreMoves.filter((m) => !seen.has(m.id))];
+  }, [student?.movements, moreMoves]);
 
-  // Computed stats for student
-  const totalPermissions = permissions.length;
-  const approvedPermissions = permissions.filter((p) =>
-    ["APPROVED", "EXITED", "COMPLETED"].includes(p.status),
-  ).length;
-  const pendingPermissions = permissions.filter(
-    (p) => p.status === "PENDING",
-  ).length;
-  const rejectedPermissions = permissions.filter(
-    (p) => p.status === "REJECTED",
-  ).length;
-  const totalMovements = movements.length;
-  const totalExits = movements.filter((m) => m.type === "EXIT").length;
-  const totalEntries = movements.filter((m) => m.type === "ENTRY").length;
+  // Exact totals come from the server (the lists above may hold only the newest part)
+  const totals = student?.historyTotals;
+  const totalPermissions = totals?.permissions ?? permissions.length;
+  const approvedPermissions = totals?.approved ?? 0;
+  const pendingPermissions = totals?.pending ?? 0;
+  const rejectedPermissions = totals?.rejected ?? 0;
+  const totalMovements = totals?.movements ?? movements.length;
+  const totalExits = totals?.exits ?? 0;
+  const totalEntries = totals?.entries ?? 0;
+  // Only passes are listed on this page (each with its own gate scans), so only they page
+  const hasMore = isStudent && permissions.length < totalPermissions;
+
+  async function loadMore(count: number) {
+    if (loadingMore || !isStudent) return;
+    setLoadingMore(true);
+    setLoadError(false);
+    try {
+      const res = await getStudentHistoryMore(user.id, permissions.length, movements.length, count);
+      if (!res) setLoadError(true);
+      else {
+        setMorePerms((prev) => [...prev, ...res.permissions]);
+        setMoreMoves((prev) => [...prev, ...res.movements]);
+      }
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+  // Any filter, search or date looks at the whole history: load the rest first (up to 500 more)
+  const filtering = dateFilter !== "ALL" || permissionFilter !== "ALL" || !!permSearch.trim();
+  useEffect(() => {
+    if (filtering && hasMore && !loadingMore && !loadError) void loadMore(500);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtering, hasMore, loadingMore, loadError]);
 
   // Date Filtering Helper
   const isWithinDate = (dateString: string) => {
@@ -393,7 +458,7 @@ export function UserDetailClient({
               {/* Right: Quick Actions */}
               <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
                 {canEdit && (
-                  <Button onClick={() => setEditOpen(true)} variant="outline" size="sm" className="h-10 sm:h-9">
+                  <Button onClick={openEdit} onPointerEnter={() => { void loadLists().catch(() => {}); }} loading={listsLoading} variant="outline" size="sm" className="h-10 sm:h-9">
                     <Pencil className="h-3.5 w-3.5 text-orange-400" />
                     Edit details
                   </Button>
@@ -1122,6 +1187,18 @@ export function UserDetailClient({
                 </table>
               </div>
 
+              {hasMore && (
+                <div className="flex flex-col items-center gap-2 border-t border-zinc-800/70 px-5 py-4 text-center">
+                  <p className="text-xs text-zinc-500">
+                    {loadError
+                      ? "Could not load older passes."
+                      : `Showing the latest ${permissions.length} of ${totalPermissions} passes${filtering ? " (older ones are loading)" : ""}.`}
+                  </p>
+                  <Button variant="outline" size="sm" disabled={loadingMore} onClick={() => { setLoadError(false); void loadMore(filtering ? 500 : 30); }}>
+                    {loadingMore ? "Loading…" : loadError ? "Try again" : "Load more"}
+                  </Button>
+                </div>
+              )}
               <PagerBar page={safePermPage} pageSize={PERM_PAGE_SIZE} total={filteredPermissions.length} onPageChange={setPermPage} itemLabel="passes" />
 
               {filteredPermissions.length === 0 && (
@@ -1156,9 +1233,9 @@ export function UserDetailClient({
           showToast({ id: "user-edit", message, tone: "success", durationMs: 4000 });
           savedWhileOpen.current = true;
         }}
-        faculty={faculty}
-        wardens={wardens}
-        gates={gates}
+        faculty={lists?.faculty ?? []}
+        wardens={lists?.wardens ?? []}
+        gates={lists?.gates ?? []}
         canSetPassword={canSetPassword}
         viewer={{ role: currentUser.role, profileId: (currentUser as { profileId?: string }).profileId, email: currentUser.email }}
       />

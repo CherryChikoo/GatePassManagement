@@ -909,7 +909,7 @@ async function preloadDirector(profileId: string, light = false) {
         ],
       },
       orderBy: { createdAt: "desc" },
-      take: 500,
+      take: light ? 60 : 500,
       include: {
         faculty: {
           select: {
@@ -1108,7 +1108,7 @@ async function preloadDean(profileId: string, light = false) {
         ],
       },
       orderBy: { createdAt: "desc" },
-      take: 500,
+      take: light ? 60 : 500,
       include: {
         faculty: {
           select: {

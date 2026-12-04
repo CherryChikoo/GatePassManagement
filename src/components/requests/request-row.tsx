@@ -179,8 +179,12 @@ export function RequestRow({
             {req.approvalMode === "BOTH" && req.status === "PENDING" && (
               <span className={cn(PILL, "shrink-0 bg-zinc-950 text-zinc-300 ring-zinc-300/60")}>{req.hodApprovedAt ? "HOD ✓ · Dean next" : req.deanApprovedAt ? "Dean ✓ · HOD next" : "HOD + Dean"}</span>
             )}
-            {/* Still out past the planned return (the return QR keeps working) */}
-            {req.status === "EXITED" && !req.qr?.usedForEntry && delayMinutes(returnDueAt(req)) > 0 && (
+            {/* Still out past the planned return (the return QR keeps working). Only passes that come
+                back on the same QR (a hosteller's outing, a faculty pass); a day scholar's exit pass
+                ends at the gate, so it shows just Out / In. */}
+            {req.status === "EXITED" && !req.qr?.usedForEntry && req.passKind !== "HOSTEL" &&
+              ((req.facultyId && !req.studentId) || (req.studentId && req.approverType === "WARDEN")) &&
+              delayMinutes(returnDueAt(req)) > 0 && (
               <span className={cn(PILL, "shrink-0 bg-amber-50 text-amber-800 ring-amber-300/70")}>Delayed · {formatDelay(delayMinutes(returnDueAt(req)))}</span>
             )}
           </span>

@@ -3,7 +3,8 @@ import { DateField } from "@/components/ui/date-field";
 import { ResetPasswordButton } from "@/components/users/reset-password-button";
 import { istDateString } from "@/lib/time/ist";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { getFacultyPassHistoryMore } from "@/server/actions/faculty-permissions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PagerBar } from "@/components/ui/pager-bar";
@@ -77,7 +78,30 @@ interface Props {
   };
 }
 
-export function FacultyPassHistoryClient({ faculty, permissions, stats }: Props) {
+export function FacultyPassHistoryClient({ faculty, permissions: firstPage, stats }: Props) {
+  // The newest passes come with the page; older ones load on demand
+  const [older, setOlder] = useState<Props["permissions"]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const permissions = React.useMemo(() => {
+    const seen = new Set(firstPage.map((p) => p.id));
+    return [...firstPage, ...older.filter((p) => !seen.has(p.id))];
+  }, [firstPage, older]);
+  const hasMore = permissions.length < stats.total;
+  async function loadMore(count: number) {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    setLoadError(false);
+    try {
+      const rows = await getFacultyPassHistoryMore(faculty.profileId, permissions.length, count);
+      if (!rows) setLoadError(true);
+      else setOlder((prev) => [...prev, ...rows]);
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
   const [activeTab, setActiveTab] = useState<"ALL" | "APPROVED" | "PENDING" | "REJECTED">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [passDate, setPassDate] = useState("");
@@ -90,6 +114,13 @@ export function FacultyPassHistoryClient({ faculty, permissions, stats }: Props)
   const [active, setActive] = useState(faculty.active);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [disabledInfo, setDisabledInfo] = useState<DisabledInfo | undefined>(undefined);
+
+  // A filter looks at every pass: load the rest (up to 500 more) before it answers
+  const filtering = activeTab !== "ALL" || !!passDate || !!searchQuery.trim();
+  useEffect(() => {
+    if (filtering && hasMore && !loadingMore && !loadError) void loadMore(500);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtering, hasMore, loadingMore, loadError]);
 
   const filteredPermissions = permissions.filter((p) => {
     // Filter by tab status
@@ -472,6 +503,17 @@ export function FacultyPassHistoryClient({ faculty, permissions, stats }: Props)
               </CardContent>
             </Card>
           ))}
+        </div>
+      )}
+
+      {hasMore && (
+        <div className="flex flex-col items-center gap-2 text-center">
+          <p className="text-xs text-zinc-500">
+            {loadError ? "Could not load older passes." : `Showing the latest ${permissions.length} of ${stats.total} passes${filtering ? " (older ones are loading)" : ""}.`}
+          </p>
+          <Button variant="outline" size="sm" disabled={loadingMore} onClick={() => { setLoadError(false); void loadMore(filtering ? 500 : 30); }}>
+            {loadingMore ? "Loading…" : loadError ? "Try again" : "Load more"}
+          </Button>
         </div>
       )}
 

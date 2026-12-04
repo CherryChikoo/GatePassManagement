@@ -1312,7 +1312,8 @@ export async function getUserFullHistory(profileId: string): Promise<any> {
   profileId = target.id;
   const pid = profileId;
 
-  const HISTORY_LIMIT = 500;
+  // The newest page only; older rows load on demand (getStudentHistoryMore)
+  const HISTORY_LIMIT = 30;
   const nameOnly = { include: { profile: { select: { name: true } } } } as const;
   const contact = { select: { id: true, name: true, email: true, phone: true } } as const;
   const gateAndGuard = {
@@ -1348,22 +1349,32 @@ export async function getUserFullHistory(profileId: string): Promise<any> {
           take: HISTORY_LIMIT,
           include: { ...gateAndGuard, permission: { select: { purpose: true, destination: true, status: true } } },
         }),
-      ]).then(([permissions, movements]) => ({ permissions, movements })),
+        // Exact totals for the counters and "Load more" (not just the loaded page)
+        prisma.permission.groupBy({ by: ["status"], where: { student: { profileId: pid } }, _count: { _all: true } }),
+        prisma.movement.groupBy({ by: ["type"], where: { student: { profileId: pid } }, _count: { _all: true } }),
+      ]).then(([permissions, movements, byStatus, byType]) => {
+        const st = (...names: string[]) => byStatus.filter((r) => names.includes(r.status)).reduce((n, r) => n + r._count._all, 0);
+        const ty = (name: string) => byType.filter((r) => r.type === name).reduce((n, r) => n + r._count._all, 0);
+        return {
+          permissions,
+          movements,
+          historyTotals: {
+            permissions: byStatus.reduce((n, r) => n + r._count._all, 0),
+            approved: st("APPROVED", "EXITED", "COMPLETED"),
+            pending: st("PENDING"),
+            rejected: st("REJECTED"),
+            movements: byType.reduce((n, r) => n + r._count._all, 0),
+            exits: ty("EXIT"),
+            entries: ty("ENTRY"),
+          },
+        };
+      }),
     faculty: () =>
       Promise.all([
         // Only how many (the screen shows the number; a warden can have 2,000 hostellers)
         prisma.student.count({ where: { faculty: { profileId: pid } } }),
-        prisma.permission.findMany({
-          where: { faculty: { profileId: pid } },
-          orderBy: { createdAt: "desc" },
-          take: HISTORY_LIMIT,
-          include: {
-            approval: { include: { faculty: nameOnly } },
-            movements: { orderBy: { createdAt: "asc" }, include: gateAndGuard },
-          },
-        }),
         approvalsOf("faculty"),
-      ]).then(([assignedStudentsCount, permissions, permissionApprovals]) => ({ assignedStudentsCount, permissions, permissionApprovals })),
+      ]).then(([assignedStudentsCount, permissionApprovals]) => ({ assignedStudentsCount, permissionApprovals })),
     warden: () =>
       Promise.all([prisma.student.count({ where: { warden: { profileId: pid } } }), approvalsOf("warden")]).then(
         ([assignedHostellersCount, permissionApprovals]) => ({ assignedHostellersCount, permissionApprovals })
@@ -1430,6 +1441,43 @@ export async function getUserFullHistory(profileId: string): Promise<any> {
   // Never ship the Supabase auth user id to the browser.
   const { userId: _authUserId, ...safeProfile } = profile;
   return safeProfile;
+}
+
+/**
+ * The next older part of a student's history (Load more, and filters that need
+ * the whole list). Same permission check as getUserFullHistory.
+ */
+export async function getStudentHistoryMore(
+  profileId: string,
+  skipPermissions: number,
+  skipMovements: number,
+  take = 30
+): Promise<{ permissions: any[]; movements: any[] } | null> {
+  const user = await requireRole("ADMIN", "FACULTY", "FACULTY_ADMIN", "WARDEN");
+  if (typeof profileId !== "string" || !profileId) return null;
+  const n = (v: number) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  const limit = Math.min(Math.max(n(take), 1), 500);
+  const [target, scope] = await Promise.all([
+    prisma.profile.findFirst({ where: { id: profileId, role: "STUDENT" }, select: { id: true } }),
+    getStaffScope(user),
+  ]);
+  if (!target || !(await canViewProfile(scope, target.id))) return null;
+
+  const nameOnly = { include: { profile: { select: { name: true } } } } as const;
+  const gateAndGuard = { gate: { select: { name: true, location: true } }, securityUser: nameOnly } as const;
+  // Only passes page on the screen (each carries its own gate scans); the separate movement list is not shown
+  void skipMovements;
+  const permissions = await prisma.permission.findMany({
+    where: { student: { profileId: target.id } },
+    orderBy: { createdAt: "desc" },
+    skip: n(skipPermissions),
+    take: limit,
+    include: {
+      approval: { include: { faculty: nameOnly, warden: nameOnly } },
+      movements: { orderBy: { createdAt: "asc" }, include: gateAndGuard },
+    },
+  });
+  return { permissions, movements: [] };
 }
 
 /**

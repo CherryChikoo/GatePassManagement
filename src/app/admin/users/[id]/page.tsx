@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/helpers";
-import { getUserFullHistory, getAllFaculty, getAllWardens, getAllGates } from "@/server/actions/admin";
+import { getUserFullHistory } from "@/server/actions/admin";
 import { readSignedOutInfo } from "@/lib/auth/sign-out-all";
 import { prisma } from "@/lib/db/prisma";
 import { UserDetailClient } from "./client";
@@ -13,12 +13,7 @@ export default async function UserDetailsPage({
   const { id } = await params;
   const currentUser = await requireRole("ADMIN", "FACULTY", "WARDEN");
 
-  const [targetUser, faculty, wardens, gates] = await Promise.all([
-    getUserFullHistory(id),
-    getAllFaculty(),
-    getAllWardens(),
-    getAllGates(),
-  ]);
+  const targetUser = await getUserFullHistory(id);
 
   if (!targetUser) {
     notFound();
@@ -35,9 +30,6 @@ export default async function UserDetailsPage({
     <UserDetailClient
       currentUser={currentUser}
       targetUser={targetUser}
-      faculty={faculty}
-      wardens={wardens}
-      gates={gates}
       signedOut={signedOut}
     />
   );
