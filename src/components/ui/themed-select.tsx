@@ -52,6 +52,9 @@ export type ThemedSelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElemen
 
 const SEARCH_FROM = 12;
 
+/** Inside it, lists open right under their box on phones too (no bottom sheet): the visitor's check-in pages */
+export const InlineSelectContext = React.createContext(false);
+
 export function ThemedSelect({
   id,
   name,
@@ -78,6 +81,7 @@ export function ThemedSelect({
   const [active, setActive] = React.useState(0);
   const [pos, setPos] = React.useState<{ top: number; left: number; width: number; up: boolean; maxH: number } | null>(null);
   const [sheet, setSheet] = React.useState(false);
+  const inlineOnly = React.useContext(InlineSelectContext);
   // Phone sheet: dragged down by its handle / title (closes past a threshold)
   const [dragY, setDragY] = React.useState(0);
   const [dragging, setDragging] = React.useState(false);
@@ -103,9 +107,10 @@ export function ThemedSelect({
   const openList = () => {
     if (disabled) return;
     setDragY(0);
+    const useSheet = !inlineOnly && window.innerWidth < 640;
     // A keyboard left open from the last box would hide the sheet's options
-    if (window.innerWidth < 640) (document.activeElement as HTMLElement | null)?.blur?.();
-    setSheet(window.innerWidth < 640);
+    if (useSheet) (document.activeElement as HTMLElement | null)?.blur?.();
+    setSheet(useSheet);
     setQuery("");
     setActive(Math.max(0, items.findIndex((i) => i.value === current)));
     place();

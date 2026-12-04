@@ -345,7 +345,7 @@ export function CheckInForm({ token }: { token: string }) {
   /** A parent picked from the record, or typing their own details */
   const parentTyping = parent.who === "TYPED" && (!!parent.found || parent.notFound);
   /** The vehicle question shows once the rest is known (a parent: after picking Father / Mother / Guardian or typing) */
-  const showVehicle = !!comingFor && (!isParent || !!parent.who);
+  const showVehicle = !!comingFor && (!isParent || !!parent.who) && (comingFor !== "MEETING" || !!meeting.hostId);
 
   /** "Coming for": the extra box of the other choice is cleared */
   function pickComingFor(value: string) {
@@ -573,6 +573,7 @@ export function CheckInForm({ token }: { token: string }) {
             {isVisitors ? (
               <>
                 {/* "Coming for" first: the rest of the form follows from it */}
+                {/* "Coming for" first: the rest of the form follows from it (the list opens right under the box) */}
                 <div className="space-y-1.5">
                   <label htmlFor="v-coming" className={labelCls}>
                     {t("Coming for")} <Star />
@@ -599,7 +600,7 @@ export function CheckInForm({ token }: { token: string }) {
                   />
                 ) : comingFor ? (
                   <>
-                    {contactFields}
+                    {/* Meeting: Department, then the faculty member, and only then the visitor's own details */}
                     {comingFor === "MEETING" && (
                       <HostPicker
                         meeting={meeting}
@@ -624,6 +625,7 @@ export function CheckInForm({ token }: { token: string }) {
                         />
                       </div>
                     )}
+                    {(comingFor !== "MEETING" || !!meeting.hostId) && contactFields}
                   </>
                 ) : null}
 
