@@ -5,7 +5,7 @@
  * registered ones (by name or number, like adding security to a shift), and
  * registering a new coolie / contractor with a photo (they get a number).
  */
-import { useRef, useState } from "react";
+import { useRef, useState, startTransition } from "react";
 import { usePathname } from "next/navigation";
 import { ZoomablePhoto } from "@/components/ui/zoomable-photo";
 import { Camera, Check, Info, Loader2, Pencil, Plus, Search, UserPlus, Users, X } from "lucide-react";
@@ -76,7 +76,19 @@ export function CooliePicker({
   renderPhoto: (value: string, onChange: (v: string) => void) => React.ReactNode;
 }) {
   const t = useT();
-  const added = rows.filter((r) => (r.name ?? "").trim() !== "");
+  // Add / Remove show at once from this list; the form behind is updated right after (in a transition),
+  // so a tap never waits for the whole entry form to redraw
+  const [localRows, setLocalRows] = useState<Values[] | null>(null);
+  const [seenRows, setSeenRows] = useState(rows);
+  if (rows !== seenRows) {
+    setSeenRows(rows);
+    setLocalRows(null);
+  }
+  const added = (localRows ?? rows).filter((r) => (r.name ?? "").trim() !== "");
+  const commit = (next: Values[]) => {
+    setLocalRows(next);
+    startTransition(() => onChange(next));
+  };
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [newName, setNewName] = useState<string | null>(null);
@@ -97,13 +109,15 @@ export function CooliePicker({
   const canAddNew = q !== "" && !/^\d+$/.test(q) && !exact;
   const [viewNo, setViewNo] = useState<{ no: number; list: CoolieList } | null>(null);
   const add = (p: SirosPerson) => {
-    onChange([...added, { no: String(p.no), name: p.name, gender: p.gender ?? "", list: p.list }]);
-    // Ready for the next one
-    setQuery("");
-    requestAnimationFrame(() => searchRef.current?.focus());
+    commit([...added, { no: String(p.no), name: p.name, gender: p.gender ?? "", list: p.list }]);
+    // Searching: ready for the next name (only then: on a tablet the keyboard would pop up every time)
+    if (q) {
+      setQuery("");
+      requestAnimationFrame(() => searchRef.current?.focus());
+    }
   };
-  const remove = (r: Values) => onChange(added.filter((x) => x !== r));
-  const removeNo = (p: SirosPerson) => onChange(added.filter((x) => !(x.no === String(p.no) && rowList(x) === p.list)));
+  const remove = (r: Values) => commit(added.filter((x) => x !== r));
+  const removeNo = (p: SirosPerson) => commit(added.filter((x) => !(x.no === String(p.no) && rowList(x) === p.list)));
 
   const renderRow = (p: SirosPerson) => {
       const on = isAdded(p);
@@ -123,15 +137,15 @@ export function CooliePicker({
             <button
               type="button"
               onClick={() => removeNo(p)}
-              className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-base font-bold text-white transition-colors hover:bg-red-700 active:scale-[0.98]"
+              className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl border-2 border-emerald-600 bg-white px-3.5 text-base font-bold text-emerald-700 transition-colors hover:bg-emerald-50 active:scale-[0.98]"
             >
-              <X className="h-5 w-5" aria-hidden="true" /> {t("Remove")}
+              <Check className="h-5 w-5" aria-hidden="true" /> {t("Added")}
             </button>
           ) : away ? null : (
             <button
               type="button"
               onClick={() => add(p)}
-              className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-orange-600 px-4 text-base font-bold text-white transition-colors hover:bg-orange-700 active:scale-[0.98]"
+              className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-4 text-base font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_8px_16px_-10px_rgba(210,52,32,0.75)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
             >
               <Plus className="h-5 w-5" aria-hidden="true" /> {t("Add")}
             </button>
@@ -219,19 +233,18 @@ export function CooliePicker({
               <span className="rounded-full bg-emerald-600 px-3 py-0.5 text-lg font-bold tabular-nums text-white">{added.length}</span>
             </div>
             {added.length > 0 && (
-              <ul className="max-h-[24dvh] divide-y divide-emerald-600/15 overflow-y-auto overscroll-contain border-t border-emerald-600/20 bg-white">
+              <ul className="grid max-h-[18dvh] grid-cols-1 gap-1.5 overflow-y-auto overscroll-contain border-t border-emerald-600/20 bg-white p-2 sm:grid-cols-2">
                 {[...added].reverse().map((r) => (
-                  <li key={`${rowList(r)}${r.no || r.name}`} className="flex min-h-16 items-center gap-3 px-3 py-2">
+                  <li key={`${rowList(r)}${r.no || r.name}`} className="flex min-h-12 items-center gap-2 rounded-xl border border-emerald-600/25 bg-emerald-50/60 py-1 pl-1.5 pr-1">
                     <NoBadge no={r.no || "—"} />
-                    <span className="min-w-0 flex-1 truncate text-lg font-semibold text-zinc-100">
-                      {r.name}
-                    </span>
+                    <span className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-100">{r.name}</span>
                     <button
                       type="button"
                       onClick={() => remove(r)}
-                      className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-base font-bold text-white transition-colors hover:bg-red-700 active:scale-[0.98]"
+                      aria-label={`${t("Remove")} — ${r.name}`}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-600 text-white transition-colors hover:bg-red-700 active:scale-95"
                     >
-                      <X className="h-5 w-5" aria-hidden="true" /> {t("Remove")}
+                      <X className="h-5 w-5" aria-hidden="true" />
                     </button>
                   </li>
                 ))}
@@ -264,7 +277,7 @@ export function CooliePicker({
           </label>
 
           {/* Every coolie (or the matches): Add / Remove right on the row, Details beside it */}
-          <div className="h-[38dvh] min-h-56 overflow-y-auto overscroll-contain rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900">
+          <div className="h-[32dvh] min-h-52 overflow-y-auto overscroll-contain rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900">
             <ul className="divide-y divide-zinc-800/70">
               {people === null ? (
                 <li className="flex items-center justify-center gap-2 px-4 py-5 text-base text-zinc-500">
