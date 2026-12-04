@@ -211,6 +211,8 @@ export function CheckInForm({ token }: { token: string }) {
   const [finding, setFinding] = useState(false);
   const [findError, setFindError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  // Other work: is it with a faculty member? "YES" → Department and faculty, like a meeting
+  const [withFaculty, setWithFaculty] = useState<"" | "YES" | "NO">("");
   const [error, setError] = useState<string | null>(null);
   /** The box the message above the button is about (outlined in red until it is changed) */
   const [badField, setBadField] = useState<string | null>(null);
@@ -345,11 +347,16 @@ export function CheckInForm({ token }: { token: string }) {
   /** A parent picked from the record, or typing their own details */
   const parentTyping = parent.who === "TYPED" && (!!parent.found || parent.notFound);
   /** The vehicle question shows once the rest is known (a parent: after picking Father / Mother / Guardian or typing) */
-  const showVehicle = !!comingFor && (!isParent || !!parent.who) && (comingFor !== "MEETING" || !!meeting.hostId);
+  /** A faculty member is picked for this visit: Meeting, or Other work answered "Yes, with a faculty member" */
+  const needsHost = comingFor === "MEETING" || (comingFor === "OTHER" && withFaculty === "YES");
+  /** Other work: the Yes / No about a faculty member is answered */
+  const otherAnswered = comingFor !== "OTHER" || withFaculty !== "";
+  const showVehicle = !!comingFor && (!isParent || !!parent.who) && otherAnswered && (!needsHost || !!meeting.hostId);
 
   /** "Coming for": the extra box of the other choice is cleared */
   function pickComingFor(value: string) {
     setError(null);
+    setWithFaculty("");
     setVisitors((v) => (v.comingFor === value ? v : { ...v, comingFor: value, detail: "" }));
   }
 
@@ -432,7 +439,9 @@ export function CheckInForm({ token }: { token: string }) {
         };
         typedName = typing ? typed.name : parent.found?.studentName ?? "";
       } else {
-        host = comingFor === "MEETING" ? hosts.find((h) => h.id === meeting.hostId) : undefined;
+        host = needsHost ? hosts.find((h) => h.id === meeting.hostId) : undefined;
+        if (comingFor === "OTHER" && !withFaculty) return fail("Tell us if the work is with a faculty member", "v-with-faculty");
+        if (comingFor === "OTHER" && withFaculty === "YES" && !host) return fail("Select the faculty member", meeting.hostGroup ? "v-host" : "v-host-group");
         const typedMissing = checkTyped();
         if (typedMissing) return fail(...typedMissing);
         const missing = missingComingForDetail(comingFor, { detail, hostProfileId: host?.id });
@@ -625,7 +634,43 @@ export function CheckInForm({ token }: { token: string }) {
                         />
                       </div>
                     )}
-                    {(comingFor !== "MEETING" || !!meeting.hostId) && contactFields}
+                    {/* Other work: with a faculty member? Yes → Department and faculty (they are told, like a meeting) */}
+                    {comingFor === "OTHER" && (
+                      <div className="space-y-1.5">
+                        <p className={labelCls}>
+                          {t("Is the work with a faculty member?")} <Star />
+                        </p>
+                        <div id="v-with-faculty" role="radiogroup" tabIndex={-1} className="grid grid-cols-2 gap-2 rounded-2xl outline-none">
+                          {(["YES", "NO"] as const).map((v) => {
+                            const on = withFaculty === v;
+                            return (
+                              <button
+                                key={v}
+                                type="button"
+                                role="radio"
+                                aria-checked={on}
+                                onClick={() => {
+                                  setError(null);
+                                  setWithFaculty(v);
+                                  if (v === "NO") setMeeting((m) => ({ ...m, hostGroup: "", hostId: "" }));
+                                }}
+                                className={cn(
+                                  "h-12 rounded-2xl border-[1.5px] text-base font-semibold transition-colors",
+                                  on ? "border-orange-500 bg-orange-50 text-orange-700" : "border-zinc-800 bg-white text-zinc-200 hover:border-orange-500/40"
+                                )}
+                              >
+                                {on ? "✓ " : ""}
+                                {t(v === "YES" ? "Yes" : "No")}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {comingFor === "OTHER" && withFaculty === "YES" && (
+                      <HostPicker meeting={meeting} setMeeting={setMeeting} hostGroups={hostGroups} groupLabel={groupLabel} groupHosts={groupHosts} />
+                    )}
+                    {otherAnswered && (!needsHost || !!meeting.hostId) && contactFields}
                   </>
                 ) : null}
 
