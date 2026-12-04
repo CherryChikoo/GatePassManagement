@@ -375,7 +375,7 @@ const WORK_FOR_FIELD: FieldDef = {
   label: "Work for",
   type: "text",
   combo: "suggest",
-  suggestFirst: ["Siros", "General"],
+  suggestFirst: ["Siros Venture", "General"],
   upFront: true,
   formHidden: true,
 };
@@ -408,7 +408,7 @@ export const MERGED_VIEWS = {
     books: ["SIROS_DAILY_LABOUR", "COLLEGE_COOLIE"],
     field: "workFor",
     label: "Work for",
-    values: ["Siros", "General"],
+    values: ["Siros Venture", "General"],
     typed: true,
   },
   STOCK: {
@@ -417,7 +417,7 @@ export const MERGED_VIEWS = {
     books: ["SIROS_STOCK", "COLLEGE_STOCK"],
     field: "workFor",
     label: "Work for",
-    values: ["Siros", "General"],
+    values: ["Siros Venture", "General"],
     typed: true,
   },
   LABOUR: {
@@ -458,7 +458,9 @@ export function mergedKeyOfBook(book: string): MergedKey | null {
 export function cleanMergedValue(view: MergedKey, raw: unknown): { value: string } | { error: string } {
   const { values, typed } = view_(view);
   const v = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
-  const known = values.find((x) => x.toLowerCase() === v.toLowerCase());
+  // "Siros" (the short name) is the same as "Siros Venture"
+  const alias = typed && /^siros( ?venture)?$/i.test(v) ? values[0] : null;
+  const known = alias ?? values.find((x) => x.toLowerCase() === v.toLowerCase());
   if (known) return { value: known };
   if (!typed) return { error: `Choose ${values[0]} or ${values[1]}` };
   if (!v) return { error: "Work for is required" };
@@ -478,6 +480,8 @@ export function mergedValueOf(book: string, data: Record<string, unknown> | null
   if (!view) return "";
   const { books, values, field, typed } = view_(view);
   const saved = typed && typeof data?.[field] === "string" ? (data[field] as string).trim() : "";
+  // The first book is always "Siros Venture" (also records saved as "Siros")
+  if (typed && books.indexOf(book) === 0) return values[0];
   return saved || values[books.indexOf(book)];
 }
 
