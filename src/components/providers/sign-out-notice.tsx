@@ -32,7 +32,9 @@ export function SignOutNotice() {
 
   // Back / swipe after signing out: never show the old screen (reload → the server sends it to sign-in)
   useEffect(() => {
-    const onLogin = window.location.pathname === "/login";
+    // Every sign-in screen (the gate tablet one too) and the visitor check-in page are safe to show
+    const isSignInPage = () => /^/(login|gate-login|set-password|forgot-password|v)(/|$)/.test(window.location.pathname);
+    const onLogin = isSignInPage();
     // Signed out in this tab (kept until the next sign-in, up to 12 hours): a signed-in screen reached
     // by Back / swipe goes straight to the sign-in page, showing nothing. Used once, so it can never loop.
     const signedOutHere = () => {
@@ -58,7 +60,7 @@ export function SignOutNotice() {
       } catch {}
     // The only back / forward-cache handler in the portal (the store has none)
     const onShow = (e: PageTransitionEvent) => {
-      if (!e.persisted || window.location.pathname === "/login") return;
+      if (!e.persisted || isSignInPage()) return;
       if (signedOutHere()) return toSignIn();
       document.documentElement.classList.add("signed-out");
       window.location.reload();
