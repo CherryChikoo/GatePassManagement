@@ -730,7 +730,8 @@ export function CheckInForm({ token }: { token: string }) {
                                 className={cn(
                                   "h-12 rounded-2xl border-[1.5px] text-base font-semibold transition-colors",
                                   on
-                                    ? "border-transparent bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[0_8px_16px_-10px_rgba(210,52,32,0.75)]"
+                                    ? // Chosen answer in blue (coral is kept for Next / Send)
+                                      "border-transparent bg-gradient-to-b from-[#4f7cf0] to-[#2448c4] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_8px_16px_-10px_rgba(36,72,196,0.75)]"
                                     : "border-zinc-500 bg-white text-zinc-200 hover:border-orange-500/60"
                                 )}
                               >

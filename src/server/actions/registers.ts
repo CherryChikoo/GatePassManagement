@@ -317,7 +317,9 @@ export async function createRegisterEntry(registerKey: string, payload: RawPaylo
   let chosen: { field: string; value: string } | null = null;
   if (view) {
     const field = MERGED_VIEWS[view].field;
-    const raw = (payload as Record<string, unknown> | null | undefined)?.[field];
+    // The form sends its boxes under "fields" (a direct call may put it at the top)
+    const p = (payload ?? {}) as RawPayload & Record<string, unknown>;
+    const raw = (p.fields as Record<string, unknown> | undefined)?.[field] ?? p[field];
     // A book posted to directly (no merged form): the book's own value
     const given = cleanMergedValue(view, raw === undefined && !isMergedKey(registerKey) ? mergedValueOf(registerKey, null) : raw);
     if ("error" in given) return { error: given.error };
@@ -333,7 +335,11 @@ export async function createRegisterEntry(registerKey: string, payload: RawPaylo
 
   // "Meeting (faculty / staff)": kept outside the record's own fields (see VisitPass)
   const { visitHost, ...fields } = (payload ?? {}) as RawPayload & { visitHost?: unknown };
-  if (chosen) (fields as Record<string, unknown>)[chosen.field] = chosen.value;
+  if (chosen) {
+    // The chooser value is saved on the record itself (it decides the book; the form box may be hidden in the book)
+    const fieldBoxes = { ...(((fields as RawPayload).fields ?? {}) as Record<string, unknown>), [chosen.field]: chosen.value };
+    (fields as RawPayload).fields = fieldBoxes;
+  }
   const recorderLookup = recorderSnapshot(user);
   recorderLookup.catch(() => {});
   // Siros labour: who is inside, read while the entry is checked (not after)
@@ -341,6 +347,7 @@ export async function createRegisterEntry(registerKey: string, payload: RawPaylo
   insideLookup?.catch(() => {});
   const result = await validateNewRecord(def, fields as RawPayload, resolveStaff);
   if ("error" in result) return { error: result.error };
+  if (chosen) (result.data as Record<string, unknown>)[chosen.field] = chosen.value;
   // Siros labour: a coolie / contractor still inside on another entry can't be added again until it is marked Out
   if (COOLIE_BOOKS.includes(def.key)) {
     const busy = await sirosAlreadyInside(result.data as Record<string, unknown>, def.key, insideLookup);
