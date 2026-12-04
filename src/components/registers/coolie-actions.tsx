@@ -7,7 +7,7 @@
  * Engineer, Paid. Office logins get the clean white look; Security's tablet keeps
  * the bigger, bolder one (big).
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BadgeCheck, CheckCircle2, Loader2, LogIn, LogOut, Power, Wallet, X } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { BILL_PAY_MODES } from "@/lib/registers/definitions";
@@ -22,9 +22,9 @@ export const digitsOnly = (v: string) => v.replace(/\D/g, "").slice(0, 9);
 
 const GRADIENT = "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)]";
 /** One colour per action, solid (Security): Out for a break = amber, back In = green, Final Out for the day = rose */
-const OUT_BTN = "bg-gradient-to-b from-[#fbbf24] to-[#d97706] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_16px_-10px_rgba(217,119,6,0.75)] hover:brightness-105";
-const IN_BTN = "bg-gradient-to-b from-[#34d399] to-[#059669] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_16px_-10px_rgba(5,150,105,0.7)] hover:brightness-105";
-const FINAL_BTN = "bg-gradient-to-b from-[#fb7185] to-[#e11d48] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_16px_-10px_rgba(225,29,72,0.7)] hover:brightness-105";
+const OUT_BTN = "bg-gradient-to-b from-[#f59e0b] to-[#b45309] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_16px_-10px_rgba(217,119,6,0.75)] hover:brightness-105";
+const IN_BTN = "bg-gradient-to-b from-[#10b981] to-[#047857] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_16px_-10px_rgba(5,150,105,0.7)] hover:brightness-105";
+const FINAL_BTN = "bg-gradient-to-b from-[#e11d48] to-[#9f1239] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_16px_-10px_rgba(225,29,72,0.7)] hover:brightness-105";
 const OUTLINE = "border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50";
 const BOX = "field-box flex h-12 w-full rounded-2xl border-[1.5px] border-zinc-300 bg-zinc-50 px-4 text-base text-zinc-100 outline-none";
 
@@ -250,6 +250,12 @@ export function CoolieActionForm({
   onCancel: () => void;
 }) {
   const t = useT();
+  // Opening it brings it into view with a smooth glide (in a pop-up it may open below the fold)
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => boxRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+    return () => cancelAnimationFrame(id);
+  }, []);
   const [remark, setRemark] = useState("");
   const [amount, setAmount] = useState("");
   const [mode, setMode] = useState<string>(BILL_PAY_MODES[0]);
@@ -267,7 +273,7 @@ export function CoolieActionForm({
   };
   const Icon = kind === "pay" ? CheckCircle2 : kind === "in" ? LogIn : kind === "final" ? Power : LogOut;
   return (
-    <div className="space-y-4">
+    <div ref={boxRef} className="scroll-mb-6 space-y-4">
       {kind === "pay" && (
         <>
           <label className="block space-y-1.5">
