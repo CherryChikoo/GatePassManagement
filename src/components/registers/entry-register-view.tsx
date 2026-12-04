@@ -797,10 +797,19 @@ export function EntryRegisterView({
     const name = first ? displayValue(first, cellOf(first, e.current), t) : formatFieldValue({ key: "d", label: "", type: "date" }, e.entryDate);
     const phoneKey = def.visitHost?.phoneField;
     const phone = phoneKey && typeof e.current[phoneKey] === "string" ? (e.current[phoneKey] as string) : null;
-    const details = rest
-      .filter((c) => c.type !== "time")
-      .map((c) => displayValue(c, cellOf(c, e.current), t))
-      .filter((v) => v && v !== "—")
+    // Each detail says what it is ("Total Coolies: 5", not a bare 5); merged books: who the work is for first
+    const workFor = hasWorkFor(def.key) ? mergedValueOf(e.register ?? def.key, e.current) : "";
+    const details = [
+      workFor ? t(workFor) : "",
+      ...rest
+        .filter((c) => c.type !== "time")
+        .map((c) => {
+          const v = displayValue(c, cellOf(c, e.current), t);
+          if (!v || v === "—") return "";
+          return c.type === "number" || /^d+$/.test(String(v)) ? `${t(c.label)}: ${v}` : v;
+        }),
+    ]
+      .filter(Boolean)
       .join(" · ");
     const timeIn = inField && e.current[inField.key] ? displayValue(inField, e.current[inField.key], t) : null;
     const pend = canCreate ? pendingActions(def, e.current) : null;
@@ -2940,7 +2949,7 @@ function EntryDetails({
           <button
             type="button"
             onClick={() => setConfirmClose(true)}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#e11d48] to-[#9f1239] text-base font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(225,29,72,0.7)] active:scale-[0.98]"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-rose-700 text-base font-semibold text-white shadow-sm hover:bg-rose-800 active:scale-[0.98]"
           >
             <Power className="h-5 w-5" aria-hidden="true" /> {t("Final Out (all)")}
           </button>

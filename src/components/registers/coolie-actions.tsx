@@ -22,9 +22,9 @@ export const digitsOnly = (v: string) => v.replace(/\D/g, "").slice(0, 9);
 
 const GRADIENT = "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)]";
 /** One colour per action, solid (Security): Out for a break = amber, back In = green, Final Out for the day = rose */
-const OUT_BTN = "bg-gradient-to-b from-[#f59e0b] to-[#b45309] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_16px_-10px_rgba(217,119,6,0.75)] hover:brightness-105";
-const IN_BTN = "bg-gradient-to-b from-[#10b981] to-[#047857] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_16px_-10px_rgba(5,150,105,0.7)] hover:brightness-105";
-const FINAL_BTN = "bg-gradient-to-b from-[#e11d48] to-[#9f1239] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_16px_-10px_rgba(225,29,72,0.7)] hover:brightness-105";
+const OUT_BTN = "bg-amber-700 text-white shadow-sm hover:bg-amber-800";
+const IN_BTN = "bg-emerald-700 text-white shadow-sm hover:bg-emerald-800";
+const FINAL_BTN = "bg-rose-700 text-white shadow-sm hover:bg-rose-800";
 const OUTLINE = "border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50";
 const BOX = "field-box flex h-12 w-full rounded-2xl border-[1.5px] border-zinc-300 bg-zinc-50 px-4 text-base text-zinc-100 outline-none";
 
@@ -59,17 +59,17 @@ function TripLine({ r, big }: { r: CoolieRowInfo; big: boolean }) {
     { i: r.inTime, o: r.outTime },
   ].filter((x) => x.i || x.o);
   if (parts.length === 0) return null;
-  // Each trip as one clear box: "In" over its time, a hairline, "Out" over its time
+  // Each trip on one line: "In 1:49 AM → Out —" (short: more coolies fit on the screen)
   const cell = (label: string, time: string | null, tone: string) => (
-    <span className={cn("flex flex-col justify-center leading-none", big ? "px-3.5 py-2" : "px-3 py-1.5")}>
+    <span className={cn("inline-flex items-baseline gap-1.5 leading-none", big ? "px-3 py-1.5" : "px-2.5 py-1.5")}>
       <span className={cn("font-semibold uppercase tracking-wide", tone, big ? "text-xs" : "text-[11px]")}>{label}</span>
-      <span className={cn("mt-1 font-bold tabular-nums", time ? "text-zinc-100" : "text-zinc-400", big ? "text-lg" : "text-[15px]")}>{time ? clock12(time) : "—"}</span>
+      <span className={cn("font-bold tabular-nums", time ? "text-zinc-100" : "text-zinc-400", big ? "text-base" : "text-sm")}>{time ? clock12(time) : "—"}</span>
     </span>
   );
   return (
     <span className="flex flex-wrap items-center gap-2">
       {parts.map((p, k) => (
-        <span key={k} className="inline-flex items-stretch overflow-hidden rounded-xl border border-zinc-800 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
+        <span key={k} className="inline-flex items-center overflow-hidden rounded-lg border border-zinc-800 bg-white">
           {cell(t("In"), p.i, "text-orange-600")}
           <span className="w-px bg-zinc-800" aria-hidden="true" />
           {cell(t("Out"), p.o, "text-slate-500")}
@@ -136,12 +136,12 @@ export function CoolieRowCard({
   children?: ReactNode;
 }) {
   const t = useT();
-  const btn = cn("inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-semibold transition-transform active:scale-[0.97]", big ? "h-12 px-5 text-base" : "h-11 px-4 text-[15px]");
+  const btn = cn("inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-semibold transition-transform active:scale-[0.97]", big ? "h-11 px-4 text-base" : "h-10 px-3.5 text-sm");
   const icon = big ? "h-5 w-5" : "h-4 w-4";
   const note = [r.outRemark, r.outBy].filter(Boolean).join(" · ");
   const hasActions = (open && !!(actions.out || actions.in || actions.final)) || (!!actions.pay && !r.paid);
   return (
-    <li className={cn("bg-white", big ? "px-4 py-4" : "px-3.5 py-3.5 sm:px-5")}>
+    <li className={cn("bg-white", big ? "px-4 py-3" : "px-3 py-2.5 sm:px-4")}>
       {/* Who: tick, number, name and book — the date and the way into the record on the right */}
       <div className="flex items-center gap-3">
         {tick && (
@@ -161,7 +161,7 @@ export function CoolieRowCard({
           onClick={onOpen}
           className={cn("flex min-w-0 flex-1 items-center gap-3", onOpen && "cursor-pointer")}
         >
-          <span className={cn("icon-tile flex shrink-0 items-center justify-center rounded-2xl px-2 font-bold tabular-nums", big ? "h-12 min-w-12 text-lg" : "h-11 min-w-11 text-base")}>
+          <span className={cn("icon-tile flex shrink-0 items-center justify-center rounded-xl px-1.5 font-bold tabular-nums", big ? "h-10 min-w-10 text-base" : "h-9 min-w-9 text-sm")}>
             {r.no ?? "–"}
           </span>
           <span className="min-w-0 flex-1">
@@ -172,13 +172,13 @@ export function CoolieRowCard({
             {r.sub && <span className={cn("mt-0.5 block break-words text-zinc-500", big ? "text-base" : "text-[13px]")}>{r.sub}</span>}
           </span>
         </div>
+        <StatusPill r={r} big={big} />
         {extra && <div className="flex shrink-0 items-center gap-2">{extra}</div>}
       </div>
 
-      {/* Where they are: status, times and paid — then the buttons that apply */}
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-2xl bg-zinc-950 px-3 py-2.5">
+      {/* Second line: times and paid, then the buttons that apply */}
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <StatusPill r={r} big={big} />
           <TripLine r={r} big={big} />
           {r.paid && <PaidPill paid={r.paid} big={big} />}
         </div>
