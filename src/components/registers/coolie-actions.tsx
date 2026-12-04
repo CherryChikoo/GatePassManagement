@@ -21,6 +21,10 @@ export type CoolieKind = Exclude<CoolieForm, null>;
 export const digitsOnly = (v: string) => v.replace(/\D/g, "").slice(0, 9);
 
 const GRADIENT = "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)]";
+/** One colour per action, solid (Security): Out for a break = amber, back In = green, Final Out for the day = rose */
+const OUT_BTN = "bg-gradient-to-b from-[#fbbf24] to-[#d97706] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_16px_-10px_rgba(217,119,6,0.75)] hover:brightness-105";
+const IN_BTN = "bg-gradient-to-b from-[#34d399] to-[#059669] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_16px_-10px_rgba(5,150,105,0.7)] hover:brightness-105";
+const FINAL_BTN = "bg-gradient-to-b from-[#fb7185] to-[#e11d48] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_16px_-10px_rgba(225,29,72,0.7)] hover:brightness-105";
 const OUTLINE = "border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50";
 const BOX = "field-box flex h-12 w-full rounded-2xl border-[1.5px] border-zinc-300 bg-zinc-50 px-4 text-base text-zinc-100 outline-none";
 
@@ -181,17 +185,17 @@ export function CoolieRowCard({
         {hasActions && (
           <div className="flex flex-wrap items-center gap-2">
             {open && actions.out && (
-              <button type="button" onClick={(e) => { e.stopPropagation(); actions.out!.onClick(); }} className={cn(btn, "border border-slate-400/50 bg-white text-slate-700 hover:bg-slate-500/10")}>
+              <button type="button" onClick={(e) => { e.stopPropagation(); actions.out!.onClick(); }} className={cn(btn, OUT_BTN)}>
                 <LogOut className={icon} aria-hidden="true" /> {t("Mark Out")}
               </button>
             )}
             {open && actions.in && (
-              <button type="button" onClick={(e) => { e.stopPropagation(); actions.in!.onClick(); }} className={cn(btn, "border border-orange-500/40 bg-white text-orange-700 hover:bg-orange-50")}>
+              <button type="button" onClick={(e) => { e.stopPropagation(); actions.in!.onClick(); }} className={cn(btn, IN_BTN)}>
                 <LogIn className={icon} aria-hidden="true" /> {t("Mark In")}
               </button>
             )}
             {open && actions.final && (
-              <button type="button" onClick={(e) => { e.stopPropagation(); actions.final!.onClick(); }} className={cn(btn, "bg-slate-700 text-white hover:bg-slate-800")}>
+              <button type="button" onClick={(e) => { e.stopPropagation(); actions.final!.onClick(); }} className={cn(btn, FINAL_BTN)}>
                 <Power className={icon} aria-hidden="true" /> {t("Final Out")}
               </button>
             )}
@@ -396,17 +400,17 @@ export function CoolieBar({
       {form === null && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {on.out && can.out && (
-            <button type="button" onClick={() => setForm("out")} className={cn(btn, "border border-slate-400/50 bg-white text-slate-700 hover:bg-slate-500/10")}>
+            <button type="button" onClick={() => setForm("out")} className={cn(btn, OUT_BTN)}>
               <LogOut className="h-5 w-5" aria-hidden="true" /> {t("Mark selected Out")}
             </button>
           )}
           {on.in && can.in && (
-            <button type="button" onClick={() => setForm("in")} className={cn(btn, "border border-orange-500/40 bg-orange-50 text-orange-700 hover:bg-orange-100")}>
+            <button type="button" onClick={() => setForm("in")} className={cn(btn, IN_BTN)}>
               <LogIn className="h-5 w-5" aria-hidden="true" /> {t("Mark selected In")}
             </button>
           )}
           {on.final && can.final && (
-            <button type="button" onClick={() => setForm("final")} className={cn(btn, "bg-slate-700 text-white hover:bg-slate-800")}>
+            <button type="button" onClick={() => setForm("final")} className={cn(btn, FINAL_BTN)}>
               <Power className="h-5 w-5" aria-hidden="true" /> {t("Final Out selected")}
             </button>
           )}

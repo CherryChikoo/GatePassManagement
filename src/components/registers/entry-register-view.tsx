@@ -2940,7 +2940,7 @@ function EntryDetails({
           <button
             type="button"
             onClick={() => setConfirmClose(true)}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-base font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)] active:scale-[0.98]"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#fb7185] to-[#e11d48] text-base font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(225,29,72,0.7)] active:scale-[0.98]"
           >
             <Power className="h-5 w-5" aria-hidden="true" /> {t("Final Out (all)")}
           </button>
