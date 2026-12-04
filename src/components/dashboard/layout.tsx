@@ -157,6 +157,13 @@ function subscribeCollapsed(listener: () => void) {
   };
 }
 
+/**
+ * Kept between pages: some pages (Settings, My Visitors) draw their own copy of this layout, so the
+ * sidebar is built afresh there. It reopens at the same scroll, with the highlight where it was.
+ */
+let lastSideNavScroll = 0;
+let lastIndicator: { top: number; height: number } | null = null;
+
 export function DashboardLayout({
   children,
   role,
@@ -192,6 +199,17 @@ export function DashboardLayout({
   // The page scrolls under the floating glass bars; keep their space measured
   const mainRef = useRef<HTMLElement>(null);
   const sideNavRef = useRef<HTMLElement>(null);
+  // Same scroll as on the last page (set before it is drawn), and remembered as it changes
+  useLayoutEffect(() => {
+    const nav = sideNavRef.current;
+    if (!nav) return;
+    nav.scrollTop = lastSideNavScroll;
+    const save = () => {
+      lastSideNavScroll = nav.scrollTop;
+    };
+    nav.addEventListener("scroll", save, { passive: true });
+    return () => nav.removeEventListener("scroll", save);
+  }, []);
   // The section tapped in the sidebar lights up at once (before its page arrives); the real page takes over after
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [navPath, setNavPath] = useState(pathname);
@@ -351,7 +369,9 @@ export function DashboardLayout({
 
   // One highlight that slides from section to section (instead of jumping), and the list scrolls
   // smoothly to keep the chosen section in view
-  const [indicator, setIndicator] = useState<{ top: number; height: number; animate: boolean } | null>(null);
+  const [indicator, setIndicator] = useState<{ top: number; height: number; animate: boolean } | null>(() =>
+    lastIndicator ? { ...lastIndicator, animate: false } : null
+  );
   useLayoutEffect(() => {
     const nav = sideNavRef.current;
     if (!nav) return;
@@ -359,11 +379,18 @@ export function DashboardLayout({
       const link = activeHref ? nav.querySelector<HTMLElement>(`[data-nav-href="${CSS.escape(activeHref)}"]`) : null;
       if (!link) return setIndicator(null);
       const top = link.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
-      setIndicator((prev) => ({ top, height: link.offsetHeight, animate: animate && !!prev }));
+      const height = link.offsetHeight;
+      lastIndicator = { top, height };
+      setIndicator((prev) => (prev && prev.top === top && prev.height === height ? prev : { top, height, animate: animate && !!prev }));
     };
     place(true);
     const link = activeHref ? nav.querySelector<HTMLElement>(`[data-nav-href="${CSS.escape(activeHref)}"]`) : null;
-    link?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    // Only when it is not fully in view already (then a smooth glide, never a jump)
+    if (link) {
+      const n = nav.getBoundingClientRect();
+      const r = link.getBoundingClientRect();
+      if (r.top < n.top || r.bottom > n.bottom) link.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
     const ro = new ResizeObserver(() => place(false));
     ro.observe(nav);
     return () => ro.disconnect();
