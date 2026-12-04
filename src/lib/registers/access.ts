@@ -10,6 +10,7 @@
 import { prisma } from "@/lib/db/prisma";
 import type { AuthUser } from "@/lib/auth/helpers";
 import { REGISTER_KEYS, checkerBooks, isChecker, type RegisterKey } from "./definitions";
+import { getSecurityHiddenRegisters } from "./security-hidden";
 
 const ATTENDANCE: RegisterKey = "SECURITY_ATTENDANCE";
 /** Duty plan for the coming days: Head Security only (like attendance) */
@@ -45,7 +46,9 @@ async function isHeadSecurityStaff(profileId: string): Promise<boolean> {
 }
 
 export async function getRegisterAccess(user: AuthUser): Promise<RegisterAccess> {
-  const isHeadSecurity = user.role === "SECURITY" ? await isHeadSecurityStaff(user.profileId) : false;
+  // Security: also the registers the Admin / Supervisor switched off for Security (read together)
+  const [isHeadSecurity, offForSecurity] =
+    user.role === "SECURITY" ? await Promise.all([isHeadSecurityStaff(user.profileId), getSecurityHiddenRegisters()]) : [false, [] as string[]];
   // Estate Manager / Civil Engineer / Civil Supervisor: only the books they check
   const estate = isChecker(user.role);
   const books = checkerBooks(user.role);
@@ -53,7 +56,7 @@ export async function getRegisterAccess(user: AuthUser): Promise<RegisterAccess>
   const hidden: RegisterKey[] = estate
     ? REGISTER_KEYS.filter((k) => !books.includes(k))
     : user.role === "SECURITY"
-    ? [...(isHeadSecurity ? [] : [ATTENDANCE, DUTY_PLAN, PIN_BOOK]), ...RETIRED, FLEET]
+    ? [...(isHeadSecurity ? [] : [ATTENDANCE, DUTY_PLAN, PIN_BOOK]), ...RETIRED, FLEET, ...(offForSecurity as RegisterKey[])]
     : user.role === "SECURITY_SUPERVISOR"
     ? [FLEET, PIN_BOOK]
     : [FLEET];
@@ -64,7 +67,8 @@ export async function getRegisterAccess(user: AuthUser): Promise<RegisterAccess>
     // Checkers: only their books (no portal-made registers)
     canView: (key) => viewer && !hidden.includes(key as RegisterKey) && (!estate || books.includes(key)),
     canCreate: (key) =>
-      estate
+      // Switched off for Security by the Admin / Supervisor: no new entries from Security either
+      estate || (user.role === "SECURITY" && offForSecurity.includes(key))
         ? false
         :
       key === FLEET

@@ -36,7 +36,7 @@ import {
   Undo2,
   UsersRound,
   GraduationCap,
-  type LucideIcon, History } from "lucide-react";
+  type LucideIcon, History, EyeOff, X } from "lucide-react";
 import { BackButton } from "@/components/ui/back-button";
 import { GoBackButton } from "@/components/ui/go-back-button";
 import { REGISTERS, REGISTER_BY_KEY, SECURITY_EDITABLE_REGISTERS, canEstateAct, isEntryRegister, type RegisterDef, type RegisterKey } from "@/lib/registers/definitions";
@@ -49,6 +49,8 @@ import { prefetchEntryList } from "./entry-list-cache";
 import { useLiveTopics } from "@/lib/realtime/live";
 import dynamic from "next/dynamic";
 import { Modal } from "@/components/ui/primitives";
+import { Switch } from "@/components/ui/switch";
+import { setRegisterSecurityHidden } from "@/server/actions/register-visibility";
 import { QuickEntryModal } from "./quick-entry";
 import type { CheckInRegister } from "@/components/visits/arrival-alert";
 import { warmCheckInQr } from "@/components/visits/checkin-qr-cache";
@@ -134,6 +136,13 @@ export const REGISTER_ICON: Record<RegisterKey, LucideIcon> = {
 };
 
 
+/** Create & manage registers (the builder): loaded when its panel is first opened (or the button touched) */
+const loadRegisterBuilder = () => import("./register-builder");
+const RegisterManager = dynamic(() => loadRegisterBuilder().then((m) => m.RegisterManager), {
+  ssr: false,
+  loading: () => <p className="py-6 text-center text-sm text-zinc-500">Loading…</p>,
+});
+
 /** Show QR (QR code library + visitor review): loaded only when a QR button is
  *  touched, so the registers list itself stays light. Meanwhile the pop-up shows
  *  the QR's own frame with a QR-shaped placeholder (nothing moves when it loads). */
@@ -175,6 +184,7 @@ export function RegistersHub({
   canBuild = false,
   only,
   footer,
+  securityHidden = [],
 }: {
   viewer: RegisterViewer;
   hidden?: string[];
@@ -190,6 +200,8 @@ export function RegistersHub({
   only?: { title: string; keys: string[] };
   /** Extra tiles after the books (e.g. Gate Logs on the Passes tab) */
   footer?: React.ReactNode;
+  /** Registers switched off for Security (Admin / Supervisor see them marked "Disabled for Security") */
+  securityHidden?: string[];
 }) {
   const t = useT();
   const router = useRouter();
@@ -208,6 +220,28 @@ export function RegistersHub({
   }, [isSecurity]);
 
   const [query, setQuery] = useState("");
+  // Create & manage registers: opens right here (no separate page); Security on / off per register
+  const [managing, setManaging] = useState(false);
+  const [offForSecurity, setOffForSecurity] = useState<string[]>(securityHidden);
+  const [visBusy, setVisBusy] = useState<string | null>(null);
+  const [visError, setVisError] = useState<string | null>(null);
+  const setSecurityAccess = async (key: string, visible: boolean) => {
+    setVisBusy(key);
+    setVisError(null);
+    const before = offForSecurity;
+    setOffForSecurity((cur) => (visible ? cur.filter((k) => k !== key) : [...cur, key]));
+    try {
+      const res = await setRegisterSecurityHidden(key, !visible);
+      if ("error" in res) {
+        setOffForSecurity(before);
+        setVisError(t(res.error));
+      } else setOffForSecurity(res.hidden);
+    } catch {
+      setOffForSecurity(before);
+      setVisError(t("Could not save. Please try again."));
+    }
+    setVisBusy(null);
+  };
   const [quickKey, setQuickKey] = useState<string | null>(null);
   // Visitors Book / Admission Book: the check-in QR shown as a pop-up right on the list
   const [qrKey, setQrKey] = useState<CheckInRegister | null>(null);
@@ -267,16 +301,73 @@ export function RegistersHub({
           </h1>
         </div>
         {canBuild && (
-          <Link
-            href={`${base}/registers/manage`}
-            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_20px_-12px_rgba(207,62,37,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
+          <button
+            type="button"
+            onPointerEnter={() => void loadRegisterBuilder()}
+            onPointerDown={() => void loadRegisterBuilder()}
+            onClick={() => setManaging((v) => !v)}
+            aria-expanded={managing}
+            className={cn(
+              "inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-[filter,transform,background-color] active:scale-[0.98]",
+              managing
+                ? "border border-orange-500/25 bg-white text-orange-600 shadow-card hover:bg-orange-50"
+                : "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_20px_-12px_rgba(207,62,37,0.7)] hover:brightness-105"
+            )}
           >
-            <Plus className="h-4 w-4" />
-            <span className="hidden sm:inline">{t("Create & manage registers")}</span>
-            <span className="sm:hidden">{t("New register")}</span>
-          </Link>
+            {managing ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            <span className="hidden sm:inline">{managing ? t("Done") : t("Create & manage registers")}</span>
+            <span className="sm:hidden">{managing ? t("Done") : t("Manage")}</span>
+          </button>
         )}
       </div>
+
+      {/* Create & manage registers, right on this page */}
+      {canBuild && managing && (
+        <div className="space-y-5 animate-in fade-in-0 slide-in-from-top-1 duration-200">
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-orange-500">{t("Security can see it")}</h2>
+              <p className="mt-1 text-sm text-zinc-500">
+                {t("Switch a register off and Security will not see it. Every other login still sees it, marked Disabled for Security. Records are kept.")}
+              </p>
+            </div>
+            {visError && (
+              <p role="alert" className="text-sm font-semibold text-red-600">
+                {visError}
+              </p>
+            )}
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {visible.map((r) => {
+                const Icon = REGISTER_ICON[r.key as RegisterKey] ?? ClipboardList;
+                const on = !offForSecurity.includes(r.key);
+                return (
+                  <li key={r.key} className="flex items-center gap-3 rounded-2xl border border-zinc-800/80 bg-white px-3.5 py-2.5 shadow-card">
+                    <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", on ? "bg-orange-500/10 text-orange-600" : "bg-zinc-950 text-zinc-500")}>
+                      <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={cn("block truncate text-sm font-semibold", on ? "text-zinc-100" : "text-zinc-500")}>{t(r.title)}</span>
+                      <span className={cn("block text-[11px] font-medium", on ? "text-emerald-600" : "text-zinc-500")}>
+                        {on ? t("Security sees it") : t("Disabled for Security")}
+                      </span>
+                    </span>
+                    <Switch
+                      on={on}
+                      onChange={(v) => void setSecurityAccess(r.key, v)}
+                      disabled={visBusy === r.key}
+                      label={`${t("Security can see it")} — ${t(r.title)}`}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+          <section className="space-y-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-orange-500">{t("Your registers")}</h2>
+            <RegisterManager base={base} />
+          </section>
+        </div>
+      )}
 
       {/* Find a register quickly */}
       {!only && (
@@ -465,7 +556,15 @@ export function RegistersHub({
                   <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ring-1 ring-inset ring-white/60", tone.icon)}>
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </span>
-                  <span className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-zinc-100">{t(r.title)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold leading-snug text-zinc-100">{t(r.title)}</span>
+                    {offForSecurity.includes(r.key) && (
+                      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-zinc-950 px-2 py-0.5 text-[11px] font-semibold text-zinc-400 ring-1 ring-inset ring-zinc-800">
+                        <EyeOff className="h-3 w-3" aria-hidden="true" />
+                        {t("Disabled for Security")}
+                      </span>
+                    )}
+                  </span>
                   {action ? (
                     <span className="h-10 w-10 shrink-0" aria-hidden="true" />
                   ) : (
