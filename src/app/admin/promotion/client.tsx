@@ -1,6 +1,7 @@
 "use client";
 
 import { Banner } from "@/components/ui/banner";
+import { callGate } from "@/lib/gate-call";
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -96,7 +97,7 @@ export function PromotionClient() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<Course | null>(null);
   const loadCourses = useCallback(async () => {
-    const res = await listCourses();
+    const res = await callGate("listCourses", []);
     setCourses(res.courses);
     setNoCourse(res.noCourse);
   }, []);
@@ -137,7 +138,7 @@ export function PromotionClient() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [, deps, l, g] = await Promise.all([loadCourses(), listStudentDepartments(), getLastPromotion(), listGraduates()]);
+      const [, deps, l, g] = await Promise.all([loadCourses(), callGate("listStudentDepartments", []), callGate("getLastPromotion", []), callGate("listGraduates", [])]);
       setDepartments(deps);
       setLast(l);
       setGrads(g);
@@ -155,7 +156,7 @@ export function PromotionClient() {
     let stop = false;
     const id = setTimeout(async () => {
       try {
-        const res = await listPromotionStudents({ course: filter.course, department: filter.department, year: filter.year }, page, q);
+        const res = await callGate("listPromotionStudents", [{ course: filter.course, department: filter.department, year: filter.year }, page, q]);
         if (!stop) setList(res);
       } catch (err) {
         if (!stop) setError(actionErrorMessage(err, "Could not load the students."));
@@ -205,7 +206,7 @@ export function PromotionClient() {
     setBusy("preview");
     setError(null);
     try {
-      setPreview(await previewPromotion(chosen()));
+      setPreview(await callGate("previewPromotion", [chosen()]));
     } catch (err) {
       setError(actionErrorMessage(err, "Could not make the preview."));
     }
@@ -220,7 +221,7 @@ export function PromotionClient() {
       const res = await promoteStudents(chosen(), { moving: preview.moving, graduating: preview.graduating });
       if (res.error) {
         setError(res.error);
-        if ("changed" in res && res.changed) setPreview(await previewPromotion(chosen()));
+        if ("changed" in res && res.changed) setPreview(await callGate("previewPromotion", [chosen()]));
       } else {
         setDone(`Promoted · ${res.moved} moved on · ${res.graduated} graduated`);
         setPreview(null);

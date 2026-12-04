@@ -59,7 +59,7 @@ import { SecurityDutyView, prefetchSecurityDuty } from "./security-duty";
 import { GuardPinBook } from "./guard-pin-book";
 import { CarBoard } from "./car-board";
 import { localizeRegister } from "./localize";
-import { FacultyBookView,
+import { FacultyBookView, prefetchBookView,
   StudentBookView, HomeOutingSummaryView, HostelOutingView, VisitorsBookView } from "./derived-views";
 import { rememberSecurityTab } from "@/lib/security-tab";
 
@@ -345,6 +345,8 @@ export function RegistersHub({
             router.prefetch(href);
             if (isEntryRegister(r) && !["SECURITY_ATTENDANCE", "SECURITY_DAILY", "GUARD_PINS"].includes(r.key)) prefetchEntryList(r.key);
             if (r.key === "SECURITY_DAILY") prefetchSecurityDuty();
+            // Pass books (Faculty, Students, Visitors, Hostel): their records start loading now too
+            prefetchBookView(r.key);
           };
           const tone = GROUP_TONE[group.title] ?? OTHER_TONE;
           const tileName = r.key === "VISITORS" ? t("Visitors Book") : t(r.title);
@@ -360,7 +362,8 @@ export function RegistersHub({
                     // Both books start loading while the tap completes
                     for (const k of HOSTEL_KEYS) {
                       router.prefetch(`${base}/registers/${slugForKey(k)}`);
-                      prefetchEntryList(k);
+                      // The hostel books are pass books (not entry lists): their own first screen
+                      prefetchBookView(k);
                     }
                   }}
                   onClick={() => setHostelPick(true)}
@@ -450,7 +453,9 @@ export function RegistersHub({
             <li key={r.key} data-register-row={r.key} className="relative min-w-0 rounded-3xl transition-colors duration-700">
               <Link
                 href={href}
-                // Start loading the list on tap, while the page opens
+                // The page is loaded in the background while the card is on screen, so a tap opens it at
+                // once (light: the page itself only checks access); the records start loading on touch
+                prefetch={true}
                 onPointerDown={prefetch}
                 onFocus={prefetch}
                 onClick={(e) => openRegister(e, r.key, href, t(r.title))}

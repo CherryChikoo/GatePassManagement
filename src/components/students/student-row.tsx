@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { useLiteReveal } from "@/components/ui/collapse";
+import { useLiteReveal, LiteFold, foldOuter, foldInner } from "@/components/ui/collapse";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { dt } from "@/components/ui/data-table";
@@ -139,19 +139,23 @@ export function TapTableRow({
 
 /** A phone row's details: fade in on open, fade out on close */
 function RowDetails({ open, children }: { open: boolean; children: () => React.ReactNode }) {
-  const { shown, cls } = useLiteReveal(open);
-  return shown ? <div className={cls}>{children()}</div> : null;
+  return <LiteFold open={open}>{children}</LiteFold>;
 }
 
 /** A table row's details (its own row under it): fade in on open, fade out on close */
 function TableDetails({ open, colSpan, children }: { open: boolean; colSpan: number; children: () => React.ReactNode }) {
-  const { shown, cls } = useLiteReveal(open);
+  const { shown, closing } = useLiteReveal(open);
   if (!shown) return null;
   return (
     <tr>
       <td colSpan={colSpan} className="p-0">
-        <div className={cn(cls, "pb-3")}>
-          <div className="rounded-b-2xl bg-zinc-950/70 px-4 pb-5 pt-1 sm:px-5">{children()}</div>
+        {/* Folds its height away on close (the rows below glide up, no jump) */}
+        <div className={foldOuter(closing)}>
+          <div className={foldInner(closing)}>
+            <div className="pb-3">
+              <div className="rounded-b-2xl bg-zinc-950/70 px-4 pb-5 pt-1 sm:px-5">{children()}</div>
+            </div>
+          </div>
         </div>
       </td>
     </tr>

@@ -7,7 +7,8 @@ import { useT } from "@/components/providers/language-provider";
 import { formatDateTime } from "@/lib/utils";
 import { facultyRequestTypeLabel } from "@/lib/registers/definitions";
 import { facultyWindowText, halfDayText } from "@/lib/passes/faculty-window";
-import { getPassFullDetails } from "@/server/actions/pass-details";
+import type { getPassFullDetails } from "@/server/actions/pass-details";
+import { callGate } from "@/lib/gate-call";
 import { studyLabel } from "@/lib/students/study";
 import { ZoomablePhoto } from "@/components/ui/zoomable-photo";
 
@@ -47,7 +48,7 @@ function load(permissionId: string, preview?: any): Promise<any> {
   if (cache.has(permissionId)) cache.delete(permissionId);
   let p = inFlight.get(permissionId);
   if (!p) {
-    p = getPassFullDetails(permissionId)
+    p = callGate("getPassFullDetails", [permissionId], 20_000)
       .then((res: any) => {
         if (!res?.error) cache.set(permissionId, { at: Date.now(), data: res });
         return res;

@@ -56,7 +56,9 @@ import { registerOutsider, markOutsiderExited, getOutsiders } from "@/server/act
 import { uploadOutsiderPhoto, uploadRegisterPhoto, getRegisterPhotoUrl, getExitPhotoUrl } from "@/lib/storage/image-upload";
 import { getVisitHostOptions, listMyVisits } from "@/server/actions/visits";
 import { generateLiveQrToken } from "@/server/actions/permissions";
-import { getUsers, getActivityData } from "@/server/actions/admin";
+import { getUsers, getActivityData, getAccountSyncStatus } from "@/server/actions/admin";
+import { getPassFullDetails } from "@/server/actions/pass-details";
+import { listCourses, listStudentDepartments, getLastPromotion, listGraduates, listPromotionStudents, previewPromotion } from "@/server/actions/promotion";
 import { getCampusActivity, getExecutiveFaculty, getExecutiveStudents } from "@/server/actions/executive";
 import { getHodActivity } from "@/server/actions/hod-activity";
 import { confirmHostelArrival, getHostelPassesToday, verifyHostelPass } from "@/server/actions/warden-scan";
@@ -195,6 +197,16 @@ const GATE_FUNCTIONS = {
   rejectArrival,
   getCheckInPhotoUrl,
   searchStudentParents,
+  // Reads that used to be server actions: the browser runs those one at a time, so one slow load
+  // (e.g. the account check) held up every other load on the screen. Here they run side by side.
+  getAccountSyncStatus,
+  getPassFullDetails,
+  listCourses,
+  listStudentDepartments,
+  getLastPromotion,
+  listGraduates,
+  listPromotionStudents,
+  previewPromotion,
 } as const;
 
 export type GateFunctions = typeof GATE_FUNCTIONS;

@@ -191,6 +191,11 @@ export function DashboardLayout({
   useKeepHeightOnFilter(scrollRef, contentRef, pathname);
   // The page scrolls under the floating glass bars; keep their space measured
   const mainRef = useRef<HTMLElement>(null);
+  // Sidebar list: the page you are on is scrolled into the list's view (only if it was hidden below)
+  const sideNavRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    sideNavRef.current?.querySelector<HTMLElement>("[aria-current=page]")?.scrollIntoView({ block: "nearest" });
+  }, [pathname]);
   const headerRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const footerSlotRef = useRef<HTMLDivElement>(null);
@@ -385,7 +390,7 @@ export function DashboardLayout({
             </button>
           </div>
 
-          <nav className="scrollbar-none flex-1 overflow-y-auto px-3 py-2 space-y-1" aria-label="Main">
+          <nav ref={sideNavRef} className="scrollbar-none flex-1 overflow-y-auto px-3 py-2 space-y-1" aria-label="Main">
             {navItems.map((item) => {
               const isActive = isActivePath(item.href, item.also);
               return (

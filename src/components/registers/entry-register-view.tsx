@@ -31,7 +31,7 @@ import { SirosPersonDialog, prefetchSirosPerson, useSirosPeople } from "./siros-
 import { CoolieBar, CoolieRowCard, type CoolieForm, type CoolieKind, type CoolieRowInfo } from "./coolie-actions";
 import { coolieSupplementPayments, type CooliePayment } from "@/lib/registers/coolie-pay";
 import type { Translate } from "@/lib/i18n";
-import { RegisterToolbar, useRegisterFilters } from "./toolbar";
+import { RegisterToolbar, ShowPreviousRecords, useRegisterFilters } from "./toolbar";
 import { fetchInsideEntries, invalidateInsideEntries, peekInsideEntries } from "./inside-entries";
 import { insideForLabel, useMinuteClock } from "@/components/visits/hub-tiles";
 import { START_BUTTON_FROM, vehicleEventsOf, vehicleState, workHours } from "@/lib/registers/work-vehicle";
@@ -1058,6 +1058,12 @@ export function EntryRegisterView({
 
         {data && data.entries.length === 0 && (
           <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+            {/* Nothing on this day: earlier records one tap away (at the top of the list) */}
+            {!insideOnly && filters.dateParam !== "all" && (
+              <div className="mb-2 w-full text-left">
+                <ShowPreviousRecords onShow={() => filters.setAllDates(true)} />
+              </div>
+            )}
             <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-950 text-zinc-500">
               <FileText className="h-5 w-5" />
             </span>

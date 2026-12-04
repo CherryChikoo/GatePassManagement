@@ -3,7 +3,8 @@
 import { Banner } from "@/components/ui/banner";
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
-import { getAccountSyncStatus, fixAccountSync, removeLoginWithoutPortal } from "@/server/actions/admin";
+import { fixAccountSync, removeLoginWithoutPortal } from "@/server/actions/admin";
+import { callGate } from "@/lib/gate-call";
 import { actionErrorMessage } from "@/lib/deployment";
 import { ConfirmDialog } from "@/components/ui/alert-dialog";
 
@@ -38,7 +39,7 @@ export function AccountSyncPanel() {
     if (!keepError) setError(null);
     const once = async () => {
       try {
-        const res: any = await getAccountSyncStatus();
+        const res: any = await callGate("getAccountSyncStatus", [], 30_000);
         if (!res.error) {
           setReport(res.report);
           return true;

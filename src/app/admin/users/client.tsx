@@ -1,5 +1,5 @@
 "use client";
-import { Collapse, useLiteReveal } from "@/components/ui/collapse";
+import { Collapse, LiteFold } from "@/components/ui/collapse";
 import { Banner } from "@/components/ui/banner";
 import { actionErrorMessage } from "@/lib/deployment";
 
@@ -28,8 +28,7 @@ import { liftToTop, rememberScroll } from "@/lib/ui/scroll-top";
  */
 /** A row's details: fade in on open, fade out on close */
 function RowReveal({ open, children }: { open: boolean; children: () => React.ReactNode }) {
-  const { shown, cls } = useLiteReveal(open);
-  return shown ? <div className={cls}>{children()}</div> : null;
+  return <LiteFold open={open}>{children}</LiteFold>;
 }
 
 function TapRow({ head, details }: { head: React.ReactNode; details: () => React.ReactNode }) {

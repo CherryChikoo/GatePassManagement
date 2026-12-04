@@ -23,8 +23,8 @@ import {
 } from "@/server/actions/registers";
 import { formatDay, formatInstant, newClientToken } from "./format";
 import { formatTime } from "@/lib/utils";
-import { RegisterToolbar, useRegisterFilters } from "./toolbar";
-import { useGateData } from "@/lib/gate-cache";
+import { RegisterToolbar, ShowPreviousRecords, useRegisterFilters } from "./toolbar";
+import { prefetchGateData, useGateData } from "@/lib/gate-cache";
 import { formatDelay } from "@/lib/passes/return-scan";
 import { FactList, InOutCard, RecordHeader } from "./record-layout";
 import { callGate } from "@/lib/gate-call";
@@ -56,6 +56,25 @@ const LIVE_VISITORS = ["visitors"];
  * reload quietly (the current data stays on screen until the new data
  * arrives). `reload` fetches again now.
  */
+/**
+ * Start loading a pass book's first screen (today, page 1) the moment its card is touched, so the
+ * records arrive together with the page instead of after it. Same keys as the views below use.
+ */
+export function prefetchBookView(registerKey: string) {
+  const today = istDateString();
+  const first = `${today}||1`;
+  if (registerKey === "FACULTY_BOOK")
+    prefetchGateData(`faculty-book|${first}`, () => callGate("getFacultyBook", [{ date: today, q: "", page: 1 }]), LIVE_GATE);
+  else if (registerKey === "STUDENT_BOOK")
+    prefetchGateData(`student-book|${first}`, () => callGate("getStudentBook", [{ date: today, q: "", page: 1 }]), LIVE_GATE);
+  else if (registerKey === "VISITORS")
+    prefetchGateData(`visitors-book|${first}`, () => callGate("getVisitorsBook", [{ date: today, q: "", page: 1 }]), LIVE_VISITORS);
+  else if (registerKey === "BOYS_HOSTEL_OUTING" || registerKey === "LADIES_HOSTEL_OUTING") {
+    const hostel = registerKey === "BOYS_HOSTEL_OUTING" ? "BOYS" : "LADIES";
+    prefetchGateData(`hostel-book|${hostel}|${first}`, () => callGate("getHostelOutingBook", [{ hostel, date: today, q: "", page: 1 }]), LIVE_GATE);
+  }
+}
+
 function useLoader<T>(name: string, fetcher: () => Promise<any>, key: string, live: string[] = []) {
   const { data, error, loading, reload } = useGateData<any>(`${name}|${key}`, fetcher, live);
   // Another date / filter: the list shown until now stays (faded by `loading`) until the new one arrives,
@@ -73,17 +92,21 @@ function Shell({
   empty,
   children,
   onRetry,
+  showPrevious,
 }: {
   loading: boolean;
   error: string | null;
   empty: boolean;
   children: React.ReactNode;
   onRetry?: () => void;
+  /** Nothing on the chosen day: "Show previous records" at the top (switches to All dates) */
+  showPrevious?: () => void;
 }) {
   const t = useT();
   return (
     <>
       <LoadingPill active={loading} />
+      {empty && showPrevious && <ShowPreviousRecords onShow={showPrevious} />}
       {error && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <span>{t(error)}</span>
@@ -206,7 +229,7 @@ export function FacultyBookView({ canMarkIn }: { canMarkIn: boolean }) {
     <div className="space-y-4">
       <RegisterToolbar filters={f} searchPlaceholder="Search name, department, employee ID…" />
       {msg && <Banner tone={msg === t("Return marked.") ? "success" : "error"} onClose={() => setMsg(null)}>{msg}</Banner>}
-      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0}>
+      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0} showPrevious={f.allDates ? undefined : () => f.setAllDates(true)}>
         {/* Phones */}
         {data?.rows.length > 0 && (
           <ul className={cn(dt.mobileList, "xl:hidden")}>
@@ -379,7 +402,7 @@ export function StudentBookView() {
   return (
     <div className="space-y-4">
       <RegisterToolbar filters={f} searchPlaceholder="Search name, roll number, department…" />
-      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0}>
+      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0} showPrevious={f.allDates ? undefined : () => f.setAllDates(true)}>
         {/* Phones */}
         {data?.rows.length > 0 && (
           <ul className={cn(dt.mobileList, "xl:hidden")}>
@@ -522,7 +545,7 @@ export function VisitorsBookView({ canRegister, canAdminEdit = false }: { canReg
           ) : null
         }
       />
-      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0}>
+      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0} showPrevious={f.allDates ? undefined : () => f.setAllDates(true)}>
         {/* Phones */}
         {data?.rows.length > 0 && (
           <ul className={cn(dt.mobileList, "xl:hidden")}>
@@ -886,7 +909,7 @@ export function HostelOutingView({ hostel }: { hostel: "BOYS" | "LADIES" }) {
           {t("{n} hosteller(s) have no Boys / Ladies hostel set in their profile and are not listed here. Set it in Admin → Users.", { n: data.unassignedHostellers })}
         </p>
       )}
-      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0}>
+      <Shell loading={loading} error={error} onRetry={reload} empty={!!data && data.rows.length === 0} showPrevious={f.allDates ? undefined : () => f.setAllDates(true)}>
         {/* Phones */}
         {data?.rows.length > 0 && (
           <ul className={cn(dt.mobileList, "xl:hidden")}>
