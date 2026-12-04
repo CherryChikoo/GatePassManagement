@@ -16,16 +16,18 @@ import { actionErrorMessage } from "@/lib/deployment";
 import { DoorOpen, Plus, ArrowLeft, MapPin, Edit, Power } from "lucide-react";
 import Link from "next/link";
 import { BackButton } from "@/components/ui/back-button";
-import { GateTabletPanel } from "@/components/registers/gate-tablet-panel";
+import { GateTabletPanel, type GateTabletInfo, type Device as GateDevice } from "@/components/registers/gate-tablet-panel";
 
 interface Props {
   user: { name: string; email: string; role: string };
   gates: any[];
   /** Faculty Half-Day CL session times (edited here) */
   halfDay: HalfDayTimings;
+  tabletInfo?: GateTabletInfo;
+  devices?: GateDevice[];
 }
 
-export function GatesClient({ user, gates, halfDay }: Props) {
+export function GatesClient({ user, gates, halfDay, tabletInfo, devices }: Props) {
   const [gatesList, setGatesList] = useState(gates);
   const [showModal, setShowModal] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -111,7 +113,7 @@ export function GatesClient({ user, gates, halfDay }: Props) {
           </div>
         </div>
 
-        <GateTabletPanel showDevices />
+        <GateTabletPanel showDevices initialInfo={tabletInfo} initialDevices={devices} />
 
         {gatesList.length === 0 ? (
           <Card>

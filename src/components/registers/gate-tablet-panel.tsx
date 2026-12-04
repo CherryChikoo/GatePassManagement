@@ -29,10 +29,10 @@ import {
 const FIELD = "h-14 w-full rounded-2xl border border-transparent bg-[#eef0f3] px-4 text-center text-2xl tracking-[0.5em] text-zinc-100 outline-none focus:border-orange-500/50 focus:bg-white focus:ring-4 focus:ring-orange-500/10";
 const digits = (v: string) => v.replace(/\D/g, "").slice(0, 4);
 
-type Info =
+export type GateTabletInfo =
   | { canManage: false }
   | { canManage: true; isAdmin: boolean; gates: { id: string; name: string }[]; gate: { id: string; name: string } | null; thisTablet: { name: string; gateName: string } | null };
-type Device = { id: string; name: string; gate: string; createdBy: string; createdAt: string; lastUsedAt: string | null; revoked: boolean };
+export type Device = { id: string; name: string; gate: string; createdBy: string; createdAt: string; lastUsedAt: string | null; revoked: boolean };
 
 function errText(t: (s: string, v?: Record<string, string | number>) => string, res: { error?: string; lockedMinutes?: number }) {
   return res.lockedMinutes ? t("Locked. Try again in {n} minutes", { n: res.lockedMinutes }) : t(res.error ?? "Could not save. Please try again.");
@@ -166,13 +166,27 @@ export function ChangeMyPinCard() {
   );
 }
 
-export function GateTabletPanel({ showDevices = false }: { showDevices?: boolean }) {
+type Info = GateTabletInfo;
+
+/**
+ * initialInfo / initialDevices: given by the page (Admin → Gate Management), so the panel is drawn
+ * with the page instead of popping in a moment later.
+ */
+export function GateTabletPanel({
+  showDevices = false,
+  initialInfo,
+  initialDevices,
+}: {
+  showDevices?: boolean;
+  initialInfo?: GateTabletInfo;
+  initialDevices?: Device[];
+}) {
   const t = useT();
-  const [info, setInfo] = useState<Info | null>(null);
+  const [info, setInfo] = useState<Info | null>(initialInfo ?? null);
   const [gateId, setGateId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [devices, setDevices] = useState<Device[] | null>(null);
+  const [devices, setDevices] = useState<Device[] | null>(initialDevices ?? null);
   const [revoking, setRevoking] = useState<string | null>(null);
 
   const loadInfo = useCallback(async () => {
@@ -191,12 +205,12 @@ export function GateTabletPanel({ showDevices = false }: { showDevices?: boolean
     }
   }, []);
   useEffect(() => {
-    void loadInfo();
-  }, [loadInfo]);
+    if (!initialInfo) void loadInfo();
+  }, [loadInfo, initialInfo]);
   const admin = !!info && info.canManage && info.isAdmin;
   useEffect(() => {
-    if (admin && showDevices) void loadDevices();
-  }, [admin, showDevices, loadDevices]);
+    if (admin && showDevices && !initialDevices) void loadDevices();
+  }, [admin, showDevices, loadDevices, initialDevices]);
 
   if (!info || !info.canManage) return null;
 
