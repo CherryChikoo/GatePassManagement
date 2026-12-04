@@ -174,10 +174,13 @@ type Info = GateTabletInfo;
  */
 export function GateTabletPanel({
   showDevices = false,
+  canEnroll = true,
   initialInfo,
   initialDevices,
 }: {
   showDevices?: boolean;
+  /** "Make this a gate tablet": only on Security logins (Head Security); Admin just sees and revokes tablets */
+  canEnroll?: boolean;
   initialInfo?: GateTabletInfo;
   initialDevices?: Device[];
 }) {
@@ -244,6 +247,7 @@ export function GateTabletPanel({
   const needGate = info.isAdmin && !gateId;
   return (
     <div className="space-y-4">
+      {canEnroll && (
       <Card>
         <CardContent className="space-y-4 p-4 sm:p-5">
           <div className="flex items-center gap-3">
@@ -274,6 +278,7 @@ export function GateTabletPanel({
           </Button>
         </CardContent>
       </Card>
+      )}
 
       {admin && showDevices && (
         <Card>

@@ -113,7 +113,7 @@ export function GatesClient({ user, gates, halfDay, tabletInfo, devices }: Props
           </div>
         </div>
 
-        <GateTabletPanel showDevices initialInfo={tabletInfo} initialDevices={devices} />
+        <GateTabletPanel showDevices canEnroll={false} initialInfo={tabletInfo} initialDevices={devices} />
 
         {gatesList.length === 0 ? (
           <Card>

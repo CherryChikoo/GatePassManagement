@@ -366,6 +366,18 @@ export function DashboardLayout({
   // The page the person is on (its name and icon in the top bar)
   const activeItem = navItems.find((i) => isActivePath(i.href, i.also));
   const activeHref = pendingHref ?? activeItem?.href ?? null;
+  const warmed = useRef(new Set<string>());
+  const navRouter = useRouter();
+  const warmNav = (href: string) => {
+    if (warmed.current.has(href) || href === activeItem?.href) return;
+    warmed.current.add(href);
+    try {
+      navRouter.prefetch(href);
+    } catch {}
+  };
+  // Settings: this login's own page (inside the same frame) when it has one
+  const settingsHref = navItems.find((i) => i.href.endsWith("/settings"))?.href ?? "/settings";
+  const onSettings = pathname === "/settings" || pathname === settingsHref;
 
   // One highlight that slides from section to section (instead of jumping), and the list scrolls
   // smoothly to keep the chosen section in view
@@ -461,6 +473,11 @@ export function DashboardLayout({
                   href={item.href}
                   data-nav-href={item.href}
                   prefetch={fullPrefetch(item.href)}
+                  // Sections below the fold (never seen, so never pre-loaded) start loading the moment
+                  // the pointer reaches them or a finger touches them
+                  onPointerEnter={() => warmNav(item.href)}
+                  onPointerDown={() => warmNav(item.href)}
+                  onFocus={() => warmNav(item.href)}
                   onClick={(e) => {
                     if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0 && item.href !== activeItem?.href) setPendingHref(item.href);
                     handleNavigation();
@@ -603,12 +620,15 @@ export function DashboardLayout({
             {(
               <Tooltip label={t("Settings")} side="bottom" className="inline-flex">
                 <Link
-                  href="/settings"
+                  href={settingsHref}
                   aria-label={t("Settings")}
-                  aria-current={pathname === "/settings" ? "page" : undefined}
+                  aria-current={onSettings ? "page" : undefined}
+                  onClick={() => {
+                    if (!onSettings && navItems.some((i) => i.href === settingsHref)) setPendingHref(settingsHref);
+                  }}
                   className={cn(
                     "flex h-11 w-11 items-center justify-center rounded-full border transition-colors",
-                    pathname === "/settings"
+                    onSettings
                       ? "border-orange-500/20 bg-orange-500/10 text-orange-400"
                       : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:bg-zinc-950 hover:text-zinc-200"
                   )}
@@ -792,8 +812,8 @@ export const adminNavItems: NavItem[] = [
   { label: "Activity Logs", href: "/admin/activity", icon: <ActivityIcon className="h-5 w-5" /> },
   { label: "Registers", href: "/admin/registers", icon: <BookOpen className="h-5 w-5" /> },
   { label: "Notifications", href: "/admin/notifications", icon: <BellIcon className="h-5 w-5" /> },
-  { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
-  { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
+  { label: "My Visitors", href: "/admin/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
+  { label: "Settings", href: "/admin/settings", icon: <SettingsIcon className="h-5 w-5" /> },
   // The following pages are not yet implemented in the initial build:
   // { label: "All Permissions", href: "/admin/permissions", icon: <ClipboardCheck className="h-5 w-5" /> },
   // { label: "Movement Log", href: "/admin/movements", icon: <History className="h-5 w-5" /> },
@@ -806,8 +826,8 @@ export const facultyNavItems: NavItem[] = [
   { label: "My Passes", href: "/faculty/apply", icon: <Ticket className="h-5 w-5" /> },
   { label: "Passes", href: "/faculty/requests", icon: <Inbox className="h-5 w-5" />, also: ["/faculty/activity"] },
   { label: "My Students", href: "/faculty/students", icon: <GraduationCap className="h-5 w-5" /> },
-  { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
-  { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
+  { label: "My Visitors", href: "/faculty/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
+  { label: "Settings", href: "/faculty/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];
 
 export const facultyAdminNavItems: NavItem[] = [
@@ -816,8 +836,8 @@ export const facultyAdminNavItems: NavItem[] = [
   { label: "Students", href: "/faculty-admin/students", icon: <GraduationCap className="h-5 w-5" /> },
   { label: "Faculty", href: "/faculty-admin/faculty", icon: <Briefcase className="h-5 w-5" /> },
   { label: "Mentors", href: "/faculty-admin/mentors", icon: <UserCog className="h-5 w-5" /> },
-  { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
-  { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
+  { label: "My Visitors", href: "/faculty-admin/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
+  { label: "Settings", href: "/faculty-admin/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];
 
 export const wardenNavItems: NavItem[] = [
@@ -825,8 +845,8 @@ export const wardenNavItems: NavItem[] = [
   { label: "Hostel Students", href: "/warden/students", icon: <BedDouble className="h-5 w-5" /> },
   { label: "Passes", href: "/warden/requests", icon: <Inbox className="h-5 w-5" />, also: ["/warden/activity"] },
   { label: "Scan Hostel Pass", href: "/warden/scan", icon: <ScanLine className="h-5 w-5" /> },
-  { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
-  { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
+  { label: "My Visitors", href: "/warden/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
+  { label: "Settings", href: "/warden/settings", icon: <SettingsIcon className="h-5 w-5" /> },
   // Unimplemented:
   // { label: "Approval History", href: "/warden/history", icon: <History className="h-5 w-5" /> },
 ];
@@ -855,8 +875,8 @@ export const directorNavItems: NavItem[] = [
   { label: "All HODs", href: "/director/hods", icon: <Network className="h-5 w-5" /> },
   { label: "All Faculty", href: "/director/faculty", icon: <Briefcase className="h-5 w-5" /> },
   { label: "Passes", href: "/director/requests", icon: <Inbox className="h-5 w-5" />, also: ["/director/activity"] },
-  { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
-  { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
+  { label: "My Visitors", href: "/director/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
+  { label: "Settings", href: "/director/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];
 
 export const deanNavItems: NavItem[] = [
@@ -865,8 +885,8 @@ export const deanNavItems: NavItem[] = [
   { label: "All Students", href: "/dean/students", icon: <GraduationCap className="h-5 w-5" /> },
   { label: "All HODs", href: "/dean/hods", icon: <Network className="h-5 w-5" /> },
   { label: "All Faculty", href: "/dean/faculty", icon: <Briefcase className="h-5 w-5" /> },
-  { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
-  { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
+  { label: "My Visitors", href: "/dean/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
+  { label: "Settings", href: "/dean/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];
 
 // Security Supervisor: view-only oversight (no approve / reject anywhere)
@@ -882,7 +902,7 @@ export const estateNavItems: NavItem[] = [
   { label: "Bills", href: "/estate/bills", icon: <Receipt className="h-5 w-5" /> },
   { label: "Work vehicles", href: "/estate/vehicles", icon: <Truck className="h-5 w-5" /> },
   { label: "Coolie payments", href: "/estate/coolies", icon: <HardHat className="h-5 w-5" /> },
-  { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
+  { label: "Settings", href: "/estate/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];
 
 export const supervisorNavItems: NavItem[] = [
@@ -891,6 +911,6 @@ export const supervisorNavItems: NavItem[] = [
   { label: "Students", href: "/supervisor/students", icon: <GraduationCap className="h-5 w-5" /> },
   { label: "Faculty", href: "/supervisor/faculty", icon: <Briefcase className="h-5 w-5" /> },
   { label: "Registers", href: "/supervisor/registers", icon: <BookOpen className="h-5 w-5" /> },
-  { label: "My Visitors", href: "/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
-  { label: "Settings", href: "/settings", icon: <SettingsIcon className="h-5 w-5" /> },
+  { label: "My Visitors", href: "/supervisor/my-visitors", icon: <UserCheck className="h-5 w-5" /> },
+  { label: "Settings", href: "/supervisor/settings", icon: <SettingsIcon className="h-5 w-5" /> },
 ];
