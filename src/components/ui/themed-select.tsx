@@ -113,6 +113,12 @@ export function ThemedSelect({
     setSheet(useSheet);
     setQuery("");
     setActive(Math.max(0, items.findIndex((i) => i.value === current)));
+    // Visitor's phone (lists under the box): a box low on the screen moves up first, so its list
+    // has room below and every option can be reached (the list follows the box while it moves)
+    if (!useSheet) {
+      const r = triggerRef.current?.getBoundingClientRect();
+      if (inlineOnly && r && window.innerHeight - r.bottom < 300) window.scrollBy({ top: r.top - 96, behavior: "smooth" });
+    }
     place();
     setOpen(true);
   };

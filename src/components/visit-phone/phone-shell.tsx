@@ -51,7 +51,7 @@ export function PhoneShell({ children }: { children: React.ReactNode }) {
   const t = useT();
   return (
     <div className="min-h-dvh bg-zinc-950 text-zinc-100">
-      <div className="mx-auto w-full max-w-md px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-[calc(0.75rem+env(safe-area-inset-top))]">
+      <div className="mx-auto w-full max-w-md px-4 pb-[max(35vh,calc(2rem+env(safe-area-inset-bottom)))] pt-[calc(0.75rem+env(safe-area-inset-top))]">
         <header className="mb-5 space-y-4 rounded-3xl border border-zinc-800/80 bg-white px-4 pb-4 pt-5 shadow-card">
           <Image
             src="/brand/logo-full.webp"
