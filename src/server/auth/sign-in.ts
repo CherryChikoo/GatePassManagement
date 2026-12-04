@@ -110,7 +110,7 @@ export async function signIn(input: { email?: unknown; password?: unknown }): Pr
       cookieStore.set(
         PASSWORD_NOTICE_COOKIE,
         JSON.stringify({
-          by: typeof meta.password_changed_by === "string" ? meta.password_changed_by : "",
+          // Only which authority changed it (Administrator / HOD / Warden) — never a name
           role: typeof meta.password_changed_by_role === "string" ? meta.password_changed_by_role : "",
           at: typeof meta.password_changed_at === "string" ? meta.password_changed_at : "",
         }),

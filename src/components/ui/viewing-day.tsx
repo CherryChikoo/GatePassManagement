@@ -25,7 +25,7 @@ export function ViewingDay({ date, today, onToday }: { date: string; today: stri
   const shown = open ? date : last;
   const text = shown ? dayLabel(shown) : t("All dates");
   return (
-    <Collapse open={open} standalone>
+    <Collapse open={open} lite>
     <div
       role="status"
       data-keep

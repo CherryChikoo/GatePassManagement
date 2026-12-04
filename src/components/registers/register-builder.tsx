@@ -98,12 +98,18 @@ export function RegisterManager({ base }: { base: string }) {
   const [confirmDelete, setConfirmDelete] = useState<Row | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  // The list: one quiet retry on a failed first load; if it still fails, the box says so with Try again
+  const [loadError, setLoadError] = useState<string | null>(null);
   const load = useCallback(async () => {
-    try {
-      setRows((await callGate("listCustomRegisters", [], 15_000)) as Row[]);
-      setError(null);
-    } catch (err) {
-      setError(actionErrorMessage(err, t("Could not load the registers.")));
+    setLoadError(null);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        setRows((await callGate("listCustomRegisters", [], 15_000)) as Row[]);
+        return;
+      } catch (err) {
+        if (attempt === 1) setLoadError(actionErrorMessage(err, t("Could not load the registers.")));
+        else await new Promise((r) => setTimeout(r, 800));
+      }
     }
   }, [t]);
   useEffect(() => {
@@ -286,7 +292,18 @@ export function RegisterManager({ base }: { base: string }) {
       {error && <Banner tone="error" onClose={() => setError(null)}>{error}</Banner>}
 
       <div className="overflow-hidden rounded-3xl border border-zinc-800/80 bg-zinc-900 shadow-card">
-        {rows === null ? (
+        {rows === null && loadError ? (
+          <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+            <p className="text-sm font-semibold text-red-600">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="inline-flex h-10 items-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-5 text-sm font-semibold text-white shadow-[0_6px_14px_-8px_rgba(210,52,32,0.7)]"
+            >
+              {t("Try again")}
+            </button>
+          </div>
+        ) : rows === null ? (
           <p className="px-4 py-10 text-center text-sm text-zinc-500">{t("Loading…")}</p>
         ) : rows.length === 0 ? (
           <div className="px-4 py-12 text-center">

@@ -2223,4 +2223,11 @@ export const te: Record<string, string> = {
   "The end time must be after the start time": "ముగింపు సమయం ప్రారంభ సమయం తర్వాత ఉండాలి",
   "End of page {page} of {pages}": "{pages} పేజీల్లో {page}వ పేజీ ముగిసింది",
   "Custom time must be between 9:00 AM and 5:00 PM": "కస్టమ్ సమయం ఉదయం 9:00 నుండి సాయంత్రం 5:00 మధ్య ఉండాలి",
+  "by {who}": "{who} ద్వారా",
+  "the Administrator": "అడ్మినిస్ట్రేటర్",
+  "your HOD": "మీ HOD",
+  "your Warden": "మీ వార్డెన్",
+  "the college": "కళాశాల",
+  "Set my own password": "నా స్వంత పాస్‌వర్డ్ పెట్టుకోండి",
+  "Your password was changed": "మీ పాస్‌వర్డ్ మార్చబడింది",
 };
