@@ -1,6 +1,8 @@
 "use client";
 
 import { Banner } from "@/components/ui/banner";
+import { HalfDayTimingsCard } from "./half-day-card";
+import type { HalfDayTimings } from "@/lib/passes/faculty-window";
 import { useState, useEffect } from "react";
 
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,9 +21,11 @@ import { GateTabletPanel } from "@/components/registers/gate-tablet-panel";
 interface Props {
   user: { name: string; email: string; role: string };
   gates: any[];
+  /** Faculty Half-Day CL session times (edited here) */
+  halfDay: HalfDayTimings;
 }
 
-export function GatesClient({ user, gates }: Props) {
+export function GatesClient({ user, gates, halfDay }: Props) {
   const [gatesList, setGatesList] = useState(gates);
   const [showModal, setShowModal] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -179,6 +183,8 @@ export function GatesClient({ user, gates }: Props) {
             ))}
           </div>
         )}
+
+        <HalfDayTimingsCard initial={halfDay} />
       </div>
 
       <Modal open={showModal} onClose={() => { setShowModal(false); setError(null); setEditingGate(null); }} title={editingGate ? "Edit Gate" : "Add New Gate"}>

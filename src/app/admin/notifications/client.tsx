@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BellRing, CalendarClock, Check, Hourglass, Loader2, Moon, RotateCcw, Sunrise, Sunset, TriangleAlert, Users, type LucideIcon } from "lucide-react";
+import { BellRing, CalendarClock, Check, Hourglass, Loader2, Moon, RotateCcw, TriangleAlert, Users, type LucideIcon } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ThemedSelect } from "@/components/ui/themed-select";
@@ -13,8 +13,6 @@ import { actionErrorMessage } from "@/lib/deployment";
 import { cn } from "@/lib/utils";
 import type { NotificationTimers } from "@/lib/notifications/config";
 import { saveNotificationSettings } from "@/server/actions/notification-config";
-import { saveHalfDaySettings } from "@/server/actions/faculty-pass-config";
-import type { HalfDayTimings } from "@/lib/passes/faculty-window";
 
 /** Section label, as on the dashboards */
 function SectionLabel({ children }: { children: React.ReactNode }) {
@@ -37,10 +35,9 @@ function Row({ icon: Icon, label, children, dim, inline }: { icon: LucideIcon; l
   );
 }
 
-export function NotificationsClient({ initial, halfDay }: { initial: NotificationTimers; halfDay: HalfDayTimings }) {
+export function NotificationsClient({ initial }: { initial: NotificationTimers }) {
   const t = useT();
   const [v, setV] = useState<NotificationTimers>(initial);
-  const [h, setH] = useState<HalfDayTimings>(halfDay);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: "error" | "done"; text: string } | null>(null);
 
@@ -49,8 +46,7 @@ export function NotificationsClient({ initial, halfDay }: { initial: Notificatio
     setMsg(null);
     try {
       const res = await saveNotificationSettings(v);
-      const half = "error" in res ? res : await saveHalfDaySettings(h);
-      setMsg("error" in half ? { tone: "error", text: t(half.error) } : { tone: "done", text: t("Saved") });
+      setMsg("error" in res ? { tone: "error", text: t(res.error) } : { tone: "done", text: t("Saved") });
     } catch (err) {
       setMsg({ tone: "error", text: actionErrorMessage(err, t("Could not save")) });
     }
@@ -150,27 +146,6 @@ export function NotificationsClient({ initial, halfDay }: { initial: Notificatio
         </Card>
       </section>
 
-      <section className="space-y-3">
-        <SectionLabel>{t("Half-Day CL")}</SectionLabel>
-        <Card>
-          <CardContent className="@container divide-y divide-zinc-800/70 p-0">
-            {(
-              [
-                [Sunrise, "Morning starts", "morningStart"],
-                [Sunrise, "Morning ends", "morningEnd"],
-                [Sunset, "Afternoon starts", "afternoonStart"],
-                [Sunset, "Afternoon ends", "afternoonEnd"],
-              ] as const
-            ).map(([icon, label, key]) => (
-              <Row key={key} icon={icon} label={t(label)}>
-                <div className="w-full @[28rem]:w-64">
-                  <Time12Input value={h[key]} onChange={(x) => setH({ ...h, [key]: x || h[key] })} required />
-                </div>
-              </Row>
-            ))}
-          </CardContent>
-        </Card>
-      </section>
 
       </div>
 

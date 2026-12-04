@@ -454,35 +454,36 @@ export function RegistersHub({
                 onPointerDown={prefetch}
                 onFocus={prefetch}
                 onClick={(e) => openRegister(e, r.key, href, t(r.title))}
-                className={cn(
-                  "group flex h-full min-h-[7.5rem] items-start gap-3.5 rounded-3xl border border-zinc-800/80 bg-white p-4 shadow-card transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-orange-500/30 hover:shadow-[0_18px_34px_-24px_rgba(207,62,37,0.55)] active:translate-y-0 active:scale-[0.99] sm:p-5",
-                  action ? "pr-16" : "pr-12"
-                )}
+                className="group flex h-full flex-col gap-2.5 rounded-3xl border border-zinc-800/80 bg-white p-4 shadow-card transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-orange-500/30 hover:shadow-[0_18px_34px_-24px_rgba(207,62,37,0.55)] active:translate-y-0 active:scale-[0.99] sm:p-5"
               >
-                <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ring-1 ring-inset ring-white/60", tone.icon)}>
-                  <Icon className="h-[22px] w-[22px]" aria-hidden="true" />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col self-stretch">
-                  <span className="text-[15px] font-semibold leading-snug text-zinc-100">{t(r.title)}</span>
-                  <span className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-500">{t(r.description)}</span>
-                  {(n > 0 || openNow > 0) && (
-                    <span className="mt-auto flex flex-wrap gap-1.5 pt-2.5">
-                      {openNow > 0 && (
-                        <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-amber-800 ring-1 ring-inset ring-amber-300/70">
-                          {t(isEntryRegister(r) && startsWithOut(r) ? "{n} out" : "{n} inside", { n: openNow })}
-                        </span>
-                      )}
-                      {n > 0 && (
-                        <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-sky-700 ring-1 ring-inset ring-sky-300/70">
-                          {t("{n} today", { n })}
-                        </span>
-                      )}
+                {/* Top line: icon, name, and the arrow (or room for the QR / + button) */}
+                <span className="flex items-center gap-3">
+                  <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ring-1 ring-inset ring-white/60", tone.icon)}>
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-zinc-100">{t(r.title)}</span>
+                  {action ? (
+                    <span className="h-10 w-10 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-950 text-zinc-500 transition-[background-color,color,transform] duration-200 group-hover:translate-x-0.5 group-hover:bg-orange-50 group-hover:text-orange-600" aria-hidden="true">
+                      <ChevronRight className="h-4 w-4" />
                     </span>
                   )}
                 </span>
-                {!action && (
-                  <span className="absolute right-4 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-zinc-950 text-zinc-500 transition-[background-color,color,transform] duration-200 group-hover:translate-x-0.5 group-hover:bg-orange-50 group-hover:text-orange-600" aria-hidden="true">
-                    <ChevronRight className="h-4 w-4" />
+                {/* What it is: full width under the name */}
+                <span className="line-clamp-2 text-[13px] leading-relaxed text-zinc-500">{t(r.description)}</span>
+                {(n > 0 || openNow > 0) && (
+                  <span className="mt-auto flex flex-wrap gap-1.5 pt-0.5">
+                    {openNow > 0 && (
+                      <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-amber-800 ring-1 ring-inset ring-amber-300/70">
+                        {t(isEntryRegister(r) && startsWithOut(r) ? "{n} out" : "{n} inside", { n: openNow })}
+                      </span>
+                    )}
+                    {n > 0 && (
+                      <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-sky-700 ring-1 ring-inset ring-sky-300/70">
+                        {t("{n} today", { n })}
+                      </span>
+                    )}
                   </span>
                 )}
               </Link>
@@ -494,7 +495,7 @@ export function RegistersHub({
                   onFocus={() => warmQr(r.key as CheckInRegister)}
                   onClick={() => setQrKey(r.key as CheckInRegister)}
                   aria-label={`${t("Show QR")} — ${t(r.title)}`}
-                  className="absolute right-3.5 top-3.5 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_8px_16px_-10px_rgba(210,52,32,0.75)] transition-transform active:scale-95"
+                  className="absolute right-4 top-[18px] flex h-10 w-10 sm:right-5 sm:top-[22px] items-center justify-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_8px_16px_-10px_rgba(210,52,32,0.75)] transition-transform active:scale-95"
                 >
                   <QrCode className="h-[18px] w-[18px]" />
                 </button>
@@ -503,7 +504,7 @@ export function RegistersHub({
                   type="button"
                   onClick={() => setQuickKey(r.key)}
                   aria-label={`${t("New entry")} — ${t(r.title)}`}
-                  className="absolute right-3.5 top-3.5 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_8px_16px_-10px_rgba(210,52,32,0.75)] transition-transform active:scale-95"
+                  className="absolute right-4 top-[18px] flex h-10 w-10 sm:right-5 sm:top-[22px] items-center justify-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_8px_16px_-10px_rgba(210,52,32,0.75)] transition-transform active:scale-95"
                 >
                   <Plus className="h-[18px] w-[18px]" />
                 </button>
