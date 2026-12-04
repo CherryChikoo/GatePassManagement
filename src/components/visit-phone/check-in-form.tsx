@@ -676,7 +676,7 @@ export function CheckInForm({ token }: { token: string }) {
                                   "h-12 rounded-2xl border-[1.5px] text-base font-semibold transition-colors",
                                   on
                                     ? "border-transparent bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[0_8px_16px_-10px_rgba(210,52,32,0.75)]"
-                                    : "border-zinc-700 bg-white text-zinc-200 hover:border-orange-500/40"
+                                    : "border-zinc-500 bg-white text-zinc-200 hover:border-orange-500/60"
                                 )}
                               >
                                 {on ? "✓ " : ""}
@@ -722,7 +722,7 @@ export function CheckInForm({ token }: { token: string }) {
                         "h-12 w-full rounded-2xl border-[1.5px] px-4 text-[15px] font-semibold transition-colors",
                         visitors.onFoot
                           ? "border-transparent bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[0_8px_16px_-10px_rgba(210,52,32,0.75)]"
-                          : "border-zinc-700 bg-white text-zinc-200 hover:border-orange-500/40"
+                          : "border-zinc-500 bg-white text-zinc-200 hover:border-orange-500/60"
                       )}
                     >
                       {visitors.onFoot ? "✓ " : ""}
