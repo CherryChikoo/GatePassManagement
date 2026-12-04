@@ -23,7 +23,7 @@
  * visit-sent.tsx): no more calls to the server.
  */
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock, GraduationCap, KeyRound, Loader2, PencilLine, QrCode, RotateCcw, Search, Send, UserRound, Users, Car, MapPin, Phone } from "lucide-react";
+import { CheckCircle2, Clock, GraduationCap, KeyRound, Loader2, PencilLine, QrCode, RotateCcw, Search, Send, UserRound, Users, Car, MapPin, Phone, ArrowLeft, ArrowRight } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -58,7 +58,7 @@ import {
   type CheckInRegister,
   type SentVisit,
 } from "@/components/visit-phone/visit-store";
-import { PhoneAlert, PhoneLoading, StateCard, bigButtonCls } from "@/components/visit-phone/parts";
+import { PhoneAlert, PhoneLoading, StateCard, bigButtonCls, plainButtonCls } from "@/components/visit-phone/parts";
 import { VisitSent } from "@/components/visit-phone/visit-sent";
 import { yearLabel } from "@/lib/students/study";
 
@@ -124,6 +124,21 @@ const searchText = (v: string) => (isRollSearch(v) ? v.replace(/\s+/g, "").toUpp
 type Draft = { visitors: VisitorsValues; admission: Record<string, string>; meeting: Meeting; parent?: ParentState };
 
 /** A parent part of a draft, if it still makes sense */
+/** "Step 1 of 2": two bars, the done / current ones coral */
+function StepBar({ step }: { step: 1 | 2 }) {
+  const t = useT();
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">{t("Step {n} of 2", { n: step })}</p>
+      <div className="grid grid-cols-2 gap-1.5" aria-hidden="true">
+        {[1, 2].map((n) => (
+          <span key={n} className={cn("h-1.5 rounded-full transition-colors duration-300", n <= step ? "bg-gradient-to-r from-[#ff6a55] to-[#d23420]" : "bg-zinc-800")} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** A numbered step of the visitor form: coral number, bold title */
 function StepTitle({ n, title }: { n: number; title: string }) {
   return (
@@ -191,6 +206,9 @@ const FIELD_OF_MESSAGE: [RegExp, string][] = [
 ];
 
 /** Brings the box into view and puts the cursor in it (the visitor sees what is missing) */
+/** Boxes of step 1 (a problem in one of them shows step 1 again) */
+const STEP1_FIELDS = ["v-coming", "v-detail", "v-host", "v-host-group", "v-with-faculty", "v-roll", "v-parent-who"];
+
 function showField(id: string | null) {
   if (!id) return;
   // After React has drawn the message
@@ -225,6 +243,8 @@ export function CheckInForm({ token }: { token: string }) {
   const [sending, setSending] = useState(false);
   // Other work: is it with a faculty member? "YES" → Department and faculty, like a meeting
   const [withFaculty, setWithFaculty] = useState<"" | "YES" | "NO">("");
+  // Visitors Book: two steps — 1 why you are here, 2 your details (and vehicle)
+  const [step, setStep] = useState<1 | 2>(1);
   const [error, setError] = useState<string | null>(null);
   /** The box the message above the button is about (outlined in red until it is changed) */
   const [badField, setBadField] = useState<string | null>(null);
@@ -365,10 +385,40 @@ export function CheckInForm({ token }: { token: string }) {
   const otherAnswered = comingFor !== "OTHER" || withFaculty !== "";
   const showVehicle = !!comingFor && (!isParent || !!parent.who) && otherAnswered && (!needsHost || !!meeting.hostId);
 
+  /** What step 1 still needs (message, its box), or null when Next can go on */
+  const step1Problem = ((): [string, string] | null => {
+    if (!comingFor) return ["Choose what you are coming for", "v-coming"];
+    const hostBox = meeting.hostGroup ? "v-host" : "v-host-group";
+    if (comingFor === "MEETING" && !meeting.hostId) return ["Select the faculty member", hostBox];
+    if (comingFor === "OTHER") {
+      if (!visitors.detail.trim()) return ["Type the work", "v-detail"];
+      if (!withFaculty) return ["Tell us if the work is with a faculty member", "v-with-faculty"];
+      if (withFaculty === "YES" && !meeting.hostId) return ["Select the faculty member", hostBox];
+    }
+    if (isParent) {
+      if (!parent.found && !parentTyping) return ["Enter the student's roll number or name and tap Find", "v-roll"];
+      if (!parent.who) return ["Tap Father, Mother or Guardian, or type your details", "v-parent-who"];
+    }
+    return null;
+  })();
+  function goNext() {
+    setError(null);
+    setBadField(null);
+    if (step1Problem) {
+      setError(t(step1Problem[0]));
+      setBadField(step1Problem[1]);
+      showField(step1Problem[1]);
+      return;
+    }
+    setStep(2);
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+  }
+
   /** "Coming for": the extra box of the other choice is cleared */
   function pickComingFor(value: string) {
     setError(null);
     setWithFaculty("");
+    setStep(1);
     setVisitors((v) => (v.comingFor === value ? v : { ...v, comingFor: value, detail: "" }));
   }
 
@@ -411,6 +461,7 @@ export function CheckInForm({ token }: { token: string }) {
     setBadField(null);
     // The message above the button, and the box it is about outlined in red and brought into view
     const fail = (message: string, field: string | null = null) => {
+      if (field && STEP1_FIELDS.includes(field)) setStep(1);
       setError(t(message));
       setBadField(field);
       showField(field);
@@ -509,6 +560,7 @@ export function CheckInForm({ token }: { token: string }) {
       // A parent picked from the record has no name / phone / address boxes
       if (isParent && !parentTyping && field && ["v-name", "v-phone", "v-address"].includes(field)) field = null;
     }
+    if (field && STEP1_FIELDS.includes(field)) setStep(1);
     setError(visitMessage(t, res.error));
     setBadField(field);
     showField(field);
@@ -596,8 +648,11 @@ export function CheckInForm({ token }: { token: string }) {
             {badField && (
               <style>{`#${CSS.escape(badField)}{border-color:#10b981!important;background-color:#ecfdf5!important;box-shadow:0 0 0 3px rgba(16,185,129,.3)!important}`}</style>
             )}
+            {isVisitors && <StepBar step={step} />}
             {isVisitors ? (
               <>
+                {step === 1 && (
+                <>
                 {/* "Coming for" first: the rest of the form follows from it */}
                 <StepTitle n={1} title={t("Why you are here")} />
                 {/* "Coming for" first: the rest of the form follows from it (the list opens right under the box) */}
@@ -690,14 +745,17 @@ export function CheckInForm({ token }: { token: string }) {
                     {comingFor === "OTHER" && withFaculty === "YES" && (
                       <HostPicker meeting={meeting} setMeeting={setMeeting} hostGroups={hostGroups} groupLabel={groupLabel} groupHosts={groupHosts} />
                     )}
-                    {otherAnswered && (!needsHost || !!meeting.hostId) && contactFields}
                   </>
                 ) : null}
+                </>
+                )}
 
-                {showVehicle && (
+                {/* Step 2: the visitor's own details (a parent picked from the record has none to type) */}
+                {step === 2 && !isParent && contactFields}
+
+                {showVehicle && step === 2 && (
                   /* Vehicle number: required ("No vehicle" when on foot) */
                   <div className="space-y-1.5">
-                    <StepTitle n={3} title={t("Vehicle")} />
                     <label htmlFor="v-vehicle" className={labelCls}>
                       {t("Vehicle Number")}
                     </label>
@@ -764,10 +822,32 @@ export function CheckInForm({ token }: { token: string }) {
 
             {error && <PhoneAlert>{error}</PhoneAlert>}
 
-            {(!isVisitors || showVehicle) && (
+            {isVisitors && step === 1 && !!comingFor && (
+              <button type="button" className={bigButtonCls} onClick={goNext}>
+                {t("Next")}
+                <ArrowRight className="h-5 w-5" aria-hidden="true" />
+              </button>
+            )}
+
+            {(!isVisitors || (showVehicle && step === 2)) && (
               <button type="submit" className={bigButtonCls} disabled={sending || finding}>
                 {sending ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Send className="h-5 w-5" aria-hidden="true" />}
                 {sending ? t("Sending…") : t("Send to security")}
+              </button>
+            )}
+            {isVisitors && step === 2 && (
+              <button
+                type="button"
+                className={plainButtonCls}
+                onClick={() => {
+                  setError(null);
+                  setBadField(null);
+                  setStep(1);
+                  requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+                }}
+              >
+                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                {t("Back")}
               </button>
             )}
           </form>

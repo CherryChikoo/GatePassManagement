@@ -117,7 +117,12 @@ export function ThemedSelect({
     // has room below and every option can be reached (the list follows the box while it moves)
     if (!useSheet) {
       const r = triggerRef.current?.getBoundingClientRect();
-      if (inlineOnly && r && window.innerHeight - r.bottom < 300) window.scrollBy({ top: r.top - 96, behavior: "smooth" });
+      if (inlineOnly && r) {
+        // Only as far as needed for about 5 options to fit under the box (never past the top area)
+        const need = 300 - (window.innerHeight - r.bottom);
+        const by = Math.min(need, r.top - 96);
+        if (need > 0 && by > 0) window.scrollBy({ top: by, behavior: "smooth" });
+      }
     }
     place();
     setOpen(true);
