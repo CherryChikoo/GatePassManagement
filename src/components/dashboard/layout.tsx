@@ -191,11 +191,14 @@ export function DashboardLayout({
   useKeepHeightOnFilter(scrollRef, contentRef, pathname);
   // The page scrolls under the floating glass bars; keep their space measured
   const mainRef = useRef<HTMLElement>(null);
-  // Sidebar list: the page you are on is scrolled into the list's view (only if it was hidden below)
   const sideNavRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    sideNavRef.current?.querySelector<HTMLElement>("[aria-current=page]")?.scrollIntoView({ block: "nearest" });
-  }, [pathname]);
+  // The section tapped in the sidebar lights up at once (before its page arrives); the real page takes over after
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [navPath, setNavPath] = useState(pathname);
+  if (navPath !== pathname) {
+    setNavPath(pathname);
+    setPendingHref(null);
+  }
   const headerRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const footerSlotRef = useRef<HTMLDivElement>(null);
@@ -344,6 +347,27 @@ export function DashboardLayout({
   }, [desktopCollapsed]);
   // The page the person is on (its name and icon in the top bar)
   const activeItem = navItems.find((i) => isActivePath(i.href, i.also));
+  const activeHref = pendingHref ?? activeItem?.href ?? null;
+
+  // One highlight that slides from section to section (instead of jumping), and the list scrolls
+  // smoothly to keep the chosen section in view
+  const [indicator, setIndicator] = useState<{ top: number; height: number; animate: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const nav = sideNavRef.current;
+    if (!nav) return;
+    const place = (animate: boolean) => {
+      const link = activeHref ? nav.querySelector<HTMLElement>(`[data-nav-href="${CSS.escape(activeHref)}"]`) : null;
+      if (!link) return setIndicator(null);
+      const top = link.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
+      setIndicator((prev) => ({ top, height: link.offsetHeight, animate: animate && !!prev }));
+    };
+    place(true);
+    const link = activeHref ? nav.querySelector<HTMLElement>(`[data-nav-href="${CSS.escape(activeHref)}"]`) : null;
+    link?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const ro = new ResizeObserver(() => place(false));
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, [activeHref, desktopCollapsed]);
 
   return (
     <div className="flex h-[100dvh] bg-zinc-950 overflow-hidden">
@@ -390,22 +414,38 @@ export function DashboardLayout({
             </button>
           </div>
 
-          <nav ref={sideNavRef} className="scrollbar-none flex-1 overflow-y-auto px-3 py-2 space-y-1" aria-label="Main">
+          <nav ref={sideNavRef} className="scrollbar-none relative flex-1 overflow-y-auto px-3 py-2 space-y-1" aria-label="Main">
+            {/* The chosen section's white card: one piece that glides to the section you pick */}
+            {indicator && (
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute inset-x-3 top-0 rounded-2xl border border-zinc-800/80 bg-zinc-900 shadow-card",
+                  indicator.animate && "transition-[transform,height] duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] motion-reduce:transition-none"
+                )}
+                style={{ transform: `translateY(${indicator.top}px)`, height: indicator.height }}
+              />
+            )}
             {navItems.map((item) => {
-              const isActive = isActivePath(item.href, item.also);
+              const isActive = item.href === activeHref;
               return (
                 <Tooltip key={item.href} label={t(item.label)} side="right" disabled={!desktopCollapsed} className="block">
                 <Link
                   href={item.href}
+                  data-nav-href={item.href}
                   prefetch={fullPrefetch(item.href)}
-                  onClick={handleNavigation}
+                  onClick={(e) => {
+                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0 && item.href !== activeItem?.href) setPendingHref(item.href);
+                    handleNavigation();
+                  }}
                   aria-label={desktopCollapsed ? t(item.label) : undefined}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "group relative flex items-center rounded-2xl px-3 py-2.5 text-sm transition-colors duration-150 overflow-hidden",
+                    "group relative flex items-center rounded-2xl px-3 py-2.5 text-sm transition-colors duration-200 overflow-hidden border border-transparent",
                     isActive
-                      ? "bg-zinc-900 text-zinc-100 font-medium shadow-card border border-zinc-800/80"
-                      : "text-zinc-400 hover:bg-zinc-900/70 hover:text-zinc-200 border border-transparent"
+                      ? // The white card under it is the gliding highlight (until it is measured, the link draws its own)
+                        cn("text-zinc-100 font-medium", !indicator && "bg-zinc-900 shadow-card border-zinc-800/80")
+                      : "text-zinc-400 hover:bg-zinc-900/70 hover:text-zinc-200"
                   )}
                 >
                   <span
