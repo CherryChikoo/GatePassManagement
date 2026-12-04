@@ -492,7 +492,7 @@ export function RegistersHub({
                   <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl", tone.icon)}>
                     <BedDouble className="h-6 w-6" aria-hidden="true" />
                   </span>
-                  <span className="text-balance break-words text-base font-bold leading-snug text-zinc-100 [hyphens:manual] sm:text-lg">{t("Hostel Student Outing Book")}</span>
+                  <span className="text-balance break-words text-base font-bold leading-snug text-zinc-100 [hyphens:manual] sm:text-[17px]">{t("Hostel Student Outing Book")}</span>
                   {total > 0 && (
                     <span className="mt-auto w-fit rounded-full bg-sky-600 px-3 py-1 text-sm font-bold tabular-nums text-white shadow-sm">
                       {t("{n} today", { n: total })}
@@ -545,8 +545,8 @@ export function RegistersHub({
                   <span
                     className={cn(
                       "text-balance break-words font-bold leading-snug text-zinc-100 [hyphens:manual]",
-                      // A very long word (e.g. Non-Returnable) a little smaller, so it fits on its line whole
-                      tileName.split(/s+/).some((w) => w.length > 11) ? "text-[15px] sm:text-base" : "text-base sm:text-lg"
+                      // One size for every card (the title uses the card's full width)
+                      "text-base sm:text-[17px]"
                     )}
                   >
                     {tileName.replace(/-/g, "‑")}
