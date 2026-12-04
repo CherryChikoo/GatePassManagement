@@ -378,6 +378,8 @@ const WORK_FOR_FIELD: FieldDef = {
   suggestFirst: ["Siros Venture", "General"],
   upFront: true,
   formHidden: true,
+  // The whole row: it decides the book, and a half-row box left an empty gap beside it
+  wide: true,
 };
 const LABOUR_TYPE_FIELD: FieldDef = {
   key: "labourType",
