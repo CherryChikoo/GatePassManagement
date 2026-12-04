@@ -2800,7 +2800,7 @@ export function AdminEditForm({
  * also be typed). A name box shows under a type once its count is above 0.
  * Stored as one row per type that has workers; the total is counted automatically.
  */
-function TypedRows({
+export function TypedRows({
   group,
   rows,
   onChange,

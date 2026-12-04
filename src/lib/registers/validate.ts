@@ -471,6 +471,65 @@ export async function validateCompletion(
   return { data };
 }
 
+/** Totals kept beside the workers list, counted again after rows were added (same rules as a new record) */
+function setWorkerTotals(def: EntryRegister, data: RegisterData) {
+  const rows = Array.isArray(data.workers) ? (data.workers as Record<string, unknown>[]) : [];
+  if (isCoolieBook(def.key)) data.totalWorkers = rows.length;
+  if (def.key === "DAILY_LABOUR" || def.key === "LABOUR_CONTRACT") {
+    const byType = new Map<string, number>();
+    for (const r of rows) byType.set(String(r.workerType ?? ""), (byType.get(String(r.workerType ?? "")) ?? 0) + (Number(r.count) || 0));
+    data.workerCount = [...byType.values()].reduce((a, b) => a + b, 0);
+    data.workerType = [...byType].map(([type, c]) => `${type} × ${c}`).join(", ");
+  }
+}
+
+/**
+ * Coolies / workers added to a saved record (Security): the new rows of one list,
+ * checked like the same rows of a new record. In-time is now; a labour type already on
+ * the record may be added again (its counts are summed).
+ */
+export async function validateAddedRows(
+  def: EntryRegister,
+  groupKey: string,
+  raw: unknown,
+  now: Date = new Date()
+): Promise<{ rows: Record<string, FieldValue>[] } | { error: string }> {
+  const g = (def.groups ?? []).find((x) => x.key === groupKey && (x.picker === "sirosCoolie" || x.picker === "typedRows"));
+  if (!g) return { error: "This record cannot take more rows" };
+  const list = Array.isArray(raw) ? raw : [];
+  if (list.length > 200) return { error: "Add at most 200 at a time" };
+  const time = istTimeNow(now);
+  const rows: Record<string, FieldValue>[] = [];
+  for (const item of list) {
+    const r = asRecord(item);
+    if (g.fields.filter((f) => f.type !== "time" && f.type !== "date").every((f) => isBlank(r[f.key]))) continue;
+    const row: Record<string, FieldValue> = {};
+    for (const f of g.fields) {
+      if (f.type === "time") {
+        row[f.key] = f.completion ? null : time;
+        continue;
+      }
+      const res = await cleanValue(f, r[f.key], async () => null);
+      if ("error" in res) return { error: `${g.itemLabel} ${rows.length + 1} — ${res.error}` };
+      if (res.value === null && g.required?.includes(f.key)) return { error: `${g.itemLabel} ${rows.length + 1} — ${f.label} is required` };
+      row[f.key] = res.value;
+    }
+    rows.push(row);
+  }
+  if (rows.length === 0) return { error: `Add at least one ${g.itemLabel.toLowerCase()}` };
+  if (g.picker === "typedRows") {
+    const seen = new Set<string>();
+    for (const [i, r] of rows.entries()) {
+      const c = Number(r.count);
+      if (!Number.isInteger(c) || c < 1 || c > 1000) return { error: `Worker ${i + 1} — Count must be a whole number (1 or more)` };
+      const type = String(r.workerType ?? "");
+      if (seen.has(type)) return { error: `${type}: add it only once` };
+      seen.add(type);
+    }
+  }
+  return { rows };
+}
+
 /**
  * The values to display for a record: the original with later recordings
  * filled in. The stored rows themselves never change.
@@ -488,6 +547,7 @@ export function effectiveData(
   const groupKeys = new Set((def.groups ?? []).map((g) => g.key));
   // A correction already holds the groups that went out before it
   const lastCorrection = corrections.length ? +new Date(corrections[corrections.length - 1].createdAt) : -Infinity;
+  let addedRows = false;
   for (const c of sorted.filter((s) => s.kind === "COMPLETION")) {
     // A coolie who came back in (Mark In) is saved as a full correction: earlier Out marks must not refill his cleared Out time
     if (base.reentry === true && +new Date(c.createdAt) <= lastCorrection) continue;
@@ -497,6 +557,16 @@ export function effectiveData(
         // Workers going out in groups: every group is added to the list
         if (+new Date(c.createdAt) > lastCorrection && Array.isArray(v)) {
           base.exits = [...(Array.isArray(base.exits) ? (base.exits as unknown[]) : []), ...v] as RegisterData[string];
+        }
+      } else if (k === "addRows") {
+        // Coolies / workers added later: appended to their list (a correction already holds the earlier ones)
+        if (+new Date(c.createdAt) > lastCorrection) {
+          for (const [gk, list] of Object.entries(d.addRows as unknown as Record<string, unknown>)) {
+            if (!groupKeys.has(gk) || !Array.isArray(list)) continue;
+            const before = Array.isArray(base[gk]) ? (base[gk] as Record<string, FieldValue>[]) : [];
+            base[gk] = [...before, ...(structuredClone(list) as Record<string, FieldValue>[])];
+            addedRows = true;
+          }
         }
       } else if (groupKeys.has(k)) {
         const rows = Array.isArray(base[k]) ? (base[k] as Record<string, FieldValue>[]) : [];
@@ -512,6 +582,7 @@ export function effectiveData(
       }
     }
   }
+  if (addedRows) setWorkerTotals(def, base);
   // Older records: make sure the starting side is known
   if (def.movement && !base.direction) {
     const first = firstDirection(def, base);

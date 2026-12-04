@@ -50,6 +50,7 @@ import {
   validateCompletion,
   istTimeNow,
   validateAdminEdit,
+  validateAddedRows,
   validateNewRecord,
   validateFieldUpdate,
   type CompletionPayload,
@@ -2729,6 +2730,70 @@ export async function markCoolieIn(entryId: string, indexes: unknown, remark: un
   } catch (err: any) {
     if (err?.code === "P2002") return { success: true as const, duplicate: true };
     console.error("[markCoolieIn] failed:", err?.message);
+    return { error: "Could not save. Please try again." };
+  }
+}
+
+/**
+ * Security (and any login that may add to the book): more coolies / workers come for a
+ * record that is already saved and still open. Stored as a COMPLETION supplement
+ * { addRows: { <list>: [rows] } }, which effectiveData appends to the list (the saved
+ * rows never change). A coolie already inside (here or on another entry) is refused.
+ */
+export async function addGroupRows(entryId: string, groupKey: unknown, rows: unknown, clientToken: string) {
+  const user = await requireRole("SECURITY", "ADMIN");
+  if (typeof entryId !== "string" || !entryId || typeof groupKey !== "string") return { error: "Record not found" };
+  if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
+  if (await savedByToken(clientToken)) return { success: true as const, duplicate: true };
+  const access = await getRegisterAccess(user);
+  try {
+    const res = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"register-entry:" + entryId}))`;
+      const original = await tx.registerEntry.findFirst({
+        where: { id: entryId, kind: "ORIGINAL" },
+        select: { id: true, register: true, data: true, entryDate: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+      });
+      if (!original) return { error: "Record not found" };
+      const def = await getEntryRegister(original.register, tx);
+      if (!def) return { error: "Unknown register" };
+      if (!access.canCreate(def.key)) return { error: "You are not allowed to update this register" };
+      const current = effectiveData(def, original.data as RegisterData, original.supplements);
+      if (!pendingActions(def, current).next) return { error: "This entry is already closed" };
+      const checked = await validateAddedRows(def, groupKey, rows, new Date());
+      if ("error" in checked) return { error: checked.error };
+      const have = Array.isArray(current[groupKey]) ? (current[groupKey] as CoolieRow[]) : [];
+      if (have.length + checked.rows.length > 500) return { error: "At most 500 on one record" };
+      if (COOLIE_BOOKS.includes(def.key)) {
+        const seen = new Set(have.filter((r) => !blankText(r.no)).map((r) => coolieKey(coolieListOfRow(def.key, r), String(r.no).trim())));
+        for (const r of checked.rows) {
+          const no = blankText(r.no) ? "" : String(r.no).trim();
+          if (!no) continue;
+          const key = coolieKey(coolieListOfRow(def.key, r), no);
+          if (seen.has(key)) return { error: "A coolie you chose is already on this record" };
+          seen.add(key);
+        }
+        const busy = await sirosAlreadyInside({ workers: checked.rows }, def.key, sirosInside());
+        if (busy) return { error: busy };
+      }
+      await tx.registerEntry.create({
+        data: {
+          register: def.key,
+          kind: "COMPLETION",
+          parentId: original.id,
+          entryDate: original.entryDate,
+          data: { addRows: { [groupKey]: checked.rows } } as unknown as Prisma.InputJsonValue,
+          reason: groupKey === "workers" && COOLIE_BOOKS.includes(def.key) ? "Coolies added" : "Workers added",
+          clientToken,
+          ...(await recorderSnapshot(user)),
+        },
+      });
+      return { success: true as const, register: def.key };
+    });
+    if ("success" in res) revalidateRegisters(res.register);
+    return res;
+  } catch (err: any) {
+    if (err?.code === "P2002") return { success: true as const, duplicate: true };
+    console.error("[addGroupRows] failed:", err?.message);
     return { error: "Could not save. Please try again." };
   }
 }

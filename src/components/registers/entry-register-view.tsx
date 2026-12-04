@@ -7,7 +7,7 @@ import { LoadingPill } from "@/components/ui/loading-pill";
 import { useT } from "@/components/providers/language-provider";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BadgeCheck, Wallet, Paperclip, Receipt, CheckCircle2, ShieldCheck, Timer, ChevronDown, ChevronRight, Info, Clock, Eye, FilePlus2, FileText, History, Loader2, LogIn, LogOut, MapPin, PencilLine, Phone, Power, Trash2, Users, XCircle, AlertCircle, AlertTriangle } from "lucide-react";
+import { BadgeCheck, Wallet, Paperclip, Receipt, CheckCircle2, ShieldCheck, Timer, ChevronDown, ChevronRight, Info, Clock, Eye, FilePlus2, FileText, History, Loader2, LogIn, LogOut, MapPin, PencilLine, Phone, Plus, Power, Trash2, Users, XCircle, AlertCircle, AlertTriangle } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/alert-dialog";
 import { Modal } from "@/components/ui/primitives";
 import { Card } from "@/components/ui/card";
@@ -21,14 +21,14 @@ import { fetchEntryList, invalidateEntryLists, markEntryListsStale, peekEntryLis
 import { exitedWithoutHost, visitExitMessage } from "@/components/visits/visit-exit";
 import { useLiveTopics } from "@/lib/realtime/live";
 import { actionErrorMessage } from "@/lib/deployment";
-import { AdminEditForm, CloseRecordForm, MovementForm, PhotoInput, RegisterForm, restoreRegisterDraft, takeRegisterDraft, wasFormOpen, type StaffOption, MultiPhotoInput, photoList } from "./register-form";
+import { AdminEditForm, CloseRecordForm, MovementForm, PhotoInput, RegisterForm, restoreRegisterDraft, takeRegisterDraft, wasFormOpen, type StaffOption, MultiPhotoInput, photoList, TypedRows } from "./register-form";
 import { useSecurityLook } from "@/lib/ui/security-look";
 import { useGateData } from "@/lib/gate-cache";
 import { exitBatches, workersInside } from "@/lib/registers/validate";
 import { formatFieldValue, formatInstant, newClientToken, formatClock } from "./format";
 import { displayValue, registerMessage, countPairs } from "./localize";
 import { FactList, InOutCard, RecordHeader, type Fact, type MoveSide } from "./record-layout";
-import { SirosPersonDialog, prefetchSirosPerson, useSirosPeople } from "./siros-people";
+import { CooliePicker, SirosPersonDialog, prefetchSirosPerson, useSirosPeople } from "./siros-people";
 import { CoolieBar, CoolieRowCard, type CoolieForm, type CoolieKind, type CoolieRowInfo } from "./coolie-actions";
 import { coolieSupplementPayments, type CooliePayment } from "@/lib/registers/coolie-pay";
 import type { Translate } from "@/lib/i18n";
@@ -703,6 +703,23 @@ export function EntryRegisterView({
     }
   }
 
+  /** Coolie / labour books: more coolies or workers for this record (still open) */
+  async function addRows(rows: Record<string, string>[]): Promise<string | null> {
+    const entry = selected;
+    if (!entry) return null;
+    try {
+      const res: any = await callGate("addGroupRows", [entry.id, "workers", rows, addToken.current]);
+      if (res?.error) return registerMessage(t, res.error);
+      addToken.current = newClientToken();
+      const entries = await load(true);
+      const fresh = entries?.find((x) => x.id === entry.id);
+      if (fresh) setSelected((cur) => (cur && cur.id === fresh.id ? fresh : cur));
+      return null;
+    } catch (err) {
+      return actionErrorMessage(err, t("Could not save. Please try again."));
+    }
+  }
+
   /** Coolie books (Civil Engineer / Estate Manager): Final Out for the whole entry */
   async function closeAllCoolies(): Promise<string | null> {
     const entry = selected;
@@ -753,6 +770,8 @@ export function EntryRegisterView({
     }
   }
 
+  // One-time token of the next "add coolies / workers" save (renewed after it is saved, so a retry never adds twice)
+  const addToken = useRef(newClientToken());
   const hasStarted = !!def.movement && !def.movement.single;
   const directionChip = (dir: unknown) =>
     def.movement && (dir === "IN" || dir === "OUT") ? (
@@ -1184,6 +1203,7 @@ export function EntryRegisterView({
             onCoolieOut={(canCoolieOut || canCreate) && isCoolieBook(def.key) ? outCoolies : undefined}
             onCoolieFinal={(canCoolieOut || canCreate) && isCoolieBook(def.key) ? finalOutCoolies : undefined}
             onCoolieIn={(canCoolieOut || canCreate) && isCoolieBook(def.key) ? inCoolies : undefined}
+            onAddRows={canCreate && addableGroup(def) ? addRows : undefined}
             onCoolieClose={canCoolieOut && isCoolieBook(def.key) ? closeAllCoolies : undefined}
             onCooliePay={canCooliePay && isCoolieBook(def.key) ? payCoolies : undefined}
             onVerify={canVerify ? verifySelected : undefined}
@@ -2693,6 +2713,93 @@ function VehicleSummary({ entry }: { entry: Entry }) {
   );
 }
 
+/** The "workers" list of a coolie / labour book (the rows Security can add to a saved record) */
+function addableGroup(def: EntryRegister) {
+  return (def.groups ?? []).find((g) => g.key === "workers" && (g.picker === "sirosCoolie" || g.picker === "typedRows")) ?? null;
+}
+
+/**
+ * "Add coolies" / "Add workers" on an open record: the same row editor as the new-entry form
+ * (coolie list with search, or the Peddamestri / Chinnamestri / Cooli counters) in a pop-up.
+ */
+function AddRowsButton({ def, onAdd }: { def: EntryRegister; onAdd: (rows: Record<string, string>[]) => Promise<string | null> }) {
+  const t = useT();
+  const security = useSecurityLook();
+  const g = addableGroup(def);
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<Record<string, string>[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const people = useSirosPeople(open && g?.picker === "sirosCoolie");
+  if (!g) return null;
+  const coolies = g.picker === "sirosCoolie";
+  const label = coolies ? t("Add coolies") : t("Add workers");
+  const count = rows.filter((r) => (coolies ? String(r.name ?? "").trim() : Number(r.count) > 0)).length;
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    const err = await onAdd(rows);
+    setBusy(false);
+    if (err) setError(err);
+    else {
+      setOpen(false);
+      setRows([]);
+    }
+  };
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
+        className={cn(
+          "flex w-full items-center justify-center gap-2 font-bold text-white active:scale-[0.98]",
+          security
+            ? "h-14 rounded-2xl bg-emerald-600 text-lg hover:bg-emerald-700"
+            : "h-12 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-base shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_18px_-10px_rgba(210,52,32,0.7)]"
+        )}
+      >
+        <Plus className="h-5 w-5" aria-hidden="true" /> {label}
+      </button>
+      <Modal
+        open={open}
+        onClose={() => !busy && setOpen(false)}
+        title={`${label} — ${t("Add to this record")}`}
+        className={cn("max-w-2xl md:max-w-[min(92vw,1000px)]", security && "border-2 border-orange-500/80")}
+      >
+        <div className="space-y-4">
+          {coolies ? (
+            <CooliePicker
+              rows={rows}
+              onChange={setRows}
+              people={people}
+              list={coolieListOfBook(def.key)}
+              renderPhoto={(v, onPhoto) => <PhotoInput id="rf-siros-add-photo" value={v} onChange={onPhoto} registerKey={def.key} label={t("Photo")} required />}
+            />
+          ) : (
+            <TypedRows group={g} rows={rows} onChange={setRows} errorFor={() => null} />
+          )}
+          {error && <FormAlert>{error}</FormAlert>}
+          <button
+            type="button"
+            disabled={busy || count === 0}
+            onClick={() => void save()}
+            className={cn(
+              "flex w-full items-center justify-center gap-2 font-bold text-white disabled:opacity-50",
+              security ? "h-14 rounded-2xl bg-orange-600 text-lg hover:bg-orange-700" : "h-12 rounded-full bg-orange-600 text-base hover:bg-orange-700"
+            )}
+          >
+            {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Plus className="h-5 w-5" aria-hidden="true" />}
+            {busy ? t("Saving…") : `${coolies ? t("Save added coolies") : t("Save added workers")}${count ? ` (${count})` : ""}`}
+          </button>
+        </div>
+      </Modal>
+    </>
+  );
+}
+
 function EntryDetails({
   def,
   entry,
@@ -2711,10 +2818,13 @@ function EntryDetails({
   onCoolieIn,
   onCoolieClose,
   onCooliePay,
+  onAddRows,
   onVerify,
 }: {
   def: EntryRegister;
   entry: Entry;
+  /** Security: add more coolies / workers to this open record (returns an error message, or null) */
+  onAddRows?: (rows: Record<string, string>[]) => Promise<string | null>;
   /** Civil Engineer / Estate Manager: mark the ticked coolies Out (remark required) */
   onCoolieOut?: (indexes: number[], remark: string) => Promise<string | null>;
   /** The ticked coolies leave for the day (no more In) */
@@ -2823,6 +2933,7 @@ function EntryDetails({
           onClear={() => setPick([])}
         />
       )}
+      {onAddRows && coolieOpen && <AddRowsButton def={def} onAdd={onAddRows} />}
       {/* Civil Engineer / Estate Manager: Final Out for everyone at once (Security uses Record Out) */}
       {coolie && onCoolieClose && coolieOpen && (
         <div className="space-y-2">
@@ -3009,6 +3120,11 @@ function HistoryCards({ def, entry }: { def: EntryRegister; entry: HistoryStep &
     if (step.kind === "CORRECTION" && step.reason?.startsWith("Bill paid — ")) return { text: t("Bill paid"), tone: "bg-emerald-500/15 text-emerald-700", icon: BadgeCheck };
     if (step.kind === "CORRECTION" && step.reason?.startsWith("Bill attached")) return { text: t("Bill attached"), tone: "bg-sky-500/15 text-sky-700", icon: Paperclip };
     if (step.kind === "CORRECTION") return { text: t("Correction"), tone: "bg-amber-500/15 text-amber-700", icon: PencilLine };
+    // Coolies / workers added to the saved record
+    if (step.data?.addRows) {
+      const n = Object.values(step.data.addRows as Record<string, unknown[]>).reduce((sum, l) => sum + (Array.isArray(l) ? l.length : 0), 0);
+      return { text: `${t(isCoolieBook(def.key) ? "Coolies added" : "Workers added")} · ${n}`, tone: "bg-emerald-500/15 text-emerald-700", icon: Users };
+    }
     // Labour books: a group went out (the last group also records the Out time)
     if (m && Array.isArray(step.data?.exits) && step.data.exits.length) {
       const n = step.data.exits.reduce((sum: number, b: { total?: number }) => sum + (Number(b?.total) || 0), 0);
