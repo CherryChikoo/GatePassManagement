@@ -311,7 +311,7 @@ export function RegistersHub({
   const tiles = isSecurity ? mergeTiles(visible) : visible;
   const list = q
     ? tiles.filter((r) => `${r.title} ${t(r.title)} ${r.description} ${t(r.description)}`.toLowerCase().includes(q))
-    : visible;
+    : tiles;
 
   return (
     <div className={isSecurity ? "mx-auto max-w-3xl space-y-5" : "mx-auto max-w-7xl space-y-5"}>
