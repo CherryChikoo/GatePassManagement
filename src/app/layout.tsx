@@ -4,6 +4,7 @@ import NextTopLoader from 'nextjs-toploader';
 import "./globals.css";
 import '@/lib/config/validate-env';
 import { VersionWatcher } from "@/components/providers/version-watcher";
+import { IdleWarmup } from "@/components/providers/idle-warmup";
 import { SignOutNotice } from "@/components/providers/sign-out-notice";
 import { AppToast } from "@/components/providers/app-toast";
 import { SearchLift } from "@/components/providers/search-lift";
@@ -74,6 +75,7 @@ export default function RootLayout({
       <body className="font-sans min-h-[100dvh] bg-zinc-950 text-zinc-100 antialiased">
         <NextTopLoader color="#f2492f" showSpinner={false} />
         <VersionWatcher />
+        <IdleWarmup />
         <SignOutNotice />
         <AppToast />
         <SearchLift />

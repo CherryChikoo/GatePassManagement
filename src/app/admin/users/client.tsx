@@ -646,7 +646,7 @@ export function UserManagementClient({
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="min-w-0">
-            <BackButton href="/admin" label="Back to Dashboard" className="-ml-3 mb-2" />
+            <BackButton href="/admin" label="Back to Dashboard" className="mb-2" />
             <h1 className="text-2xl sm:text-3xl font-light tracking-tight text-zinc-100">
               User Management
             </h1>

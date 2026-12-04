@@ -95,7 +95,7 @@ export function WardenScanClient({ autoStart = false }: { autoStart?: boolean })
   return (
     <div className="max-w-3xl mx-auto space-y-6 lg:space-y-8">
       <div className="min-w-0">
-        <BackButton href="/warden" label="Back to Dashboard" className="-ml-3 mb-2" />
+        <BackButton href="/warden" label="Back to Dashboard" className="mb-2" />
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-400">
             <Home className="h-5 w-5" />

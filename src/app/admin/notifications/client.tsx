@@ -60,7 +60,7 @@ export function NotificationsClient({ initial, halfDay }: { initial: Notificatio
   return (
     <div className="mx-auto max-w-7xl space-y-6 animate-fade-in">
       <div className="space-y-3">
-        <BackButton href="/admin" label="Back to Dashboard" className="-ml-2" />
+        <BackButton href="/admin" label="Back to Dashboard" />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-3xl sm:text-4xl font-light tracking-tight text-zinc-100">{t("Notifications")}</h1>
           <Button size="lg" onClick={save} disabled={saving} className="hidden sm:inline-flex">

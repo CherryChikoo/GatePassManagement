@@ -214,7 +214,7 @@ export function StudentActivityScreen({
       <LoadingPill active={navigating} />
       <div className="mx-auto w-full max-w-7xl space-y-5 sm:space-y-6">
         <div className="min-w-0">
-          <BackButton href={backHref} label={t("Back to Dashboard")} className="-ml-3 mb-2" />
+          <BackButton href={backHref} label={t("Back to Dashboard")} className="mb-2" />
           <h1 className="text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">{title}</h1>
         </div>
 

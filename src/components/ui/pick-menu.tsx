@@ -33,6 +33,8 @@ export function PickMenu({
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number; up: boolean; width: number } | null>(null);
   const btn = useRef<HTMLButtonElement | null>(null);
+  // Opened with the keyboard: the chosen tile gets focus (a tap / click shows no focus mark)
+  const byKey = useRef(false);
   const panel = useRef<HTMLDivElement | null>(null);
   const chosen = options.find((o) => o.value === value);
 
@@ -84,8 +86,9 @@ export function PickMenu({
     document.addEventListener("pointerdown", away, true);
     window.addEventListener("scroll", follow, true);
     window.addEventListener("resize", follow);
-    // Focus the chosen tile (or the first that can be picked)
+    // Keyboard: focus the chosen tile (or the first that can be picked)
     const f = requestAnimationFrame(() => {
+      if (!byKey.current) return;
       const tiles = panel.current?.querySelectorAll<HTMLButtonElement>("[role=option]:not([aria-disabled=true])");
       const sel = panel.current?.querySelector<HTMLButtonElement>("[aria-selected=true]");
       (sel ?? tiles?.[0])?.focus({ preventScroll: true });
@@ -144,10 +147,14 @@ export function PickMenu({
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          byKey.current = false;
+          setOpen((o) => !o);
+        }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
+            byKey.current = true;
             setOpen(true);
           }
         }}
@@ -173,7 +180,7 @@ export function PickMenu({
             className={cn(
               "fixed z-[80] grid gap-1.5 rounded-2xl border border-orange-500/15 bg-white p-2 shadow-[0_18px_40px_-16px_rgba(16,24,40,0.35),0_4px_12px_-6px_rgba(207,62,37,0.25)]",
               // Fades in only once it is in place
-              pos && "animate-in fade-in-0 zoom-in-95 duration-150 motion-reduce:animate-none",
+              pos && "animate-[pickIn_140ms_ease-out] motion-reduce:animate-none",
               pos?.up ? "origin-bottom" : "origin-top"
             )}
             style={{

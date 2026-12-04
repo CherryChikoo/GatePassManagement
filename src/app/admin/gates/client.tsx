@@ -93,7 +93,7 @@ export function GatesClient({ user, gates }: Props) {
           <Banner tone="error" onClose={() => setListError(null)}>{listError}</Banner>
         )}
         <div className="space-y-3">
-          <BackButton href="/admin" label="Back to Dashboard" className="-ml-2" />
+          <BackButton href="/admin" label="Back to Dashboard" />
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="min-w-0">
               <h1 className="text-2xl sm:text-3xl font-light tracking-tight text-zinc-100">

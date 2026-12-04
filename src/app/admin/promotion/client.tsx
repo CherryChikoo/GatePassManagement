@@ -299,7 +299,7 @@ export function PromotionClient() {
   return (
     <div className="mx-auto max-w-7xl space-y-6 lg:space-y-8">
       <div className="space-y-3">
-        <BackButton href="/admin" label="Back to Dashboard" className="-ml-2" />
+        <BackButton href="/admin" label="Back to Dashboard" />
         <h1 className="text-3xl sm:text-4xl font-light tracking-tight text-zinc-100">Promotion</h1>
       </div>
 
