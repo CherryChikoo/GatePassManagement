@@ -352,7 +352,7 @@ export function RegistersHub({
               )}
             >
               {accessView ? <ArrowLeft className="h-4 w-4" /> : <EyeOff className="h-4 w-4 text-orange-500" />}
-              {accessView ? t("All registers") : t("Security access")}
+              {accessView ? t("All registers") : t("Show / hide for Security")}
             </button>
             {/* Make a new register or change one: a pop-up */}
             <button
@@ -447,7 +447,7 @@ export function RegistersHub({
 
       {canBuild && (
         <Modal open={managing} onClose={() => setManaging(false)} title={t("Create & manage registers")} anchor="top" className="max-w-3xl">
-          {managing && <RegisterManager base={base} />}
+          {managing && <RegisterManager base={base} inline />}
         </Modal>
       )}
 

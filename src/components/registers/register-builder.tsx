@@ -1,11 +1,12 @@
 "use client";
 
 import { Banner } from "@/components/ui/banner";
+import { cn } from "@/lib/utils";
 import { callGate } from "@/lib/gate-call";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ClipboardList, Eye, EyeOff, ListPlus, Loader2, MessageSquareText, PencilLine, PenLine, Plus, ToggleRight, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ClipboardList, Eye, EyeOff, ListPlus, Loader2, MessageSquareText, PencilLine, PenLine, Plus, ToggleRight, Trash2, ArrowLeft } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/primitives";
@@ -87,7 +88,37 @@ const inputCls =
  * then edit, disable or delete it. Saved registers appear straight away for
  * Security (to fill in), the Supervisor and Admin.
  */
-export function RegisterManager({ base }: { base: string }) {
+/** The register form: its own pop-up on the manage page, or in place of the list inside the manage pop-up */
+function BuilderFrame({ inline, open, onClose, title, children }: { inline: boolean; open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
+  const t = useT();
+  if (!inline) {
+    return (
+      <Modal open={open} onClose={onClose} title={title} className="max-w-2xl">
+        {children}
+      </Modal>
+    );
+  }
+  if (!open) return null;
+  return (
+    <section className="space-y-4 animate-in fade-in-0 duration-150">
+      <button
+        type="button"
+        onClick={onClose}
+        className="group inline-flex h-10 items-center gap-2 rounded-full border border-orange-500/15 bg-white py-1 pl-1 pr-4 text-sm font-semibold text-zinc-100 shadow-card transition-colors hover:border-orange-500/35"
+      >
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        </span>
+        {t("Back to registers")}
+      </button>
+      <h2 className="text-xl font-semibold text-zinc-100">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** inline: shown inside the "Create & manage registers" pop-up (the form opens in the same window, not a second pop-up) */
+export function RegisterManager({ base, inline = false }: { base: string; inline?: boolean }) {
   const t = useT();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -273,10 +304,14 @@ export function RegisterManager({ base }: { base: string }) {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      {!(inline && draft) && (
+      <>
+      <div className={cn("flex flex-col sm:flex-row sm:items-end gap-3", inline ? "sm:justify-end" : "justify-between")}>
+        {!inline && (
         <div className="min-w-0">
           <h1 className="text-2xl sm:text-3xl font-light tracking-tight text-zinc-100">{t("Create & manage registers")}</h1>
         </div>
+        )}
         <Button
           onClick={() => {
             setFormError(null);
@@ -377,8 +412,11 @@ export function RegisterManager({ base }: { base: string }) {
         )}
       </div>
 
+      </>
+      )}
+
       {/* Builder */}
-      <Modal open={!!draft} onClose={() => !saving && setDraft(null)} title={draft?.id ? t("Edit register") : t("Create register")} className="max-w-2xl">
+      <BuilderFrame inline={inline} open={!!draft} onClose={() => !saving && setDraft(null)} title={draft?.id ? t("Edit register") : t("Create register")}>
         {draft && (
           <div className="space-y-5">
             {formError && (
@@ -801,7 +839,7 @@ export function RegisterManager({ base }: { base: string }) {
             </div>
           </div>
         )}
-      </Modal>
+      </BuilderFrame>
 
       <ConfirmDialog
         open={!!confirmDelete}

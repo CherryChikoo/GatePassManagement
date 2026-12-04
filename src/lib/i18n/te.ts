@@ -1879,6 +1879,8 @@ export const te: Record<string, string> = {
   "Not scanned yet": "ఇంకా స్కాన్ చేయలేదు",
   "Entry only": "లోపలికి మాత్రమే",
   "Exit only": "బయటకు మాత్రమే",
+  "Back to registers": "రిజిస్టర్లకు తిరిగి",
+  "Show / hide for Security": "సెక్యూరిటీకి చూపించు / దాచు",
   "Hidden from Security": "సెక్యూరిటీ నుండి దాచబడింది",
   "All visible to Security": "అన్నీ సెక్యూరిటీకి కనిపిస్తాయి",
   "{n} hidden from Security": "{n} సెక్యూరిటీ నుండి దాచబడ్డాయి",
