@@ -23,7 +23,7 @@
  * visit-sent.tsx): no more calls to the server.
  */
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock, GraduationCap, KeyRound, Loader2, PencilLine, QrCode, RotateCcw, Search, Send, UserRound, Users } from "lucide-react";
+import { CheckCircle2, Clock, GraduationCap, KeyRound, Loader2, PencilLine, QrCode, RotateCcw, Search, Send, UserRound, Users, Car, MapPin, Phone } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -124,6 +124,18 @@ const searchText = (v: string) => (isRollSearch(v) ? v.replace(/\s+/g, "").toUpp
 type Draft = { visitors: VisitorsValues; admission: Record<string, string>; meeting: Meeting; parent?: ParentState };
 
 /** A parent part of a draft, if it still makes sense */
+/** A numbered step of the visitor form: coral number, bold title */
+function StepTitle({ n, title }: { n: number; title: string }) {
+  return (
+    <div className="flex items-center gap-2.5 border-b border-zinc-800/70 pb-2.5">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-sm font-bold text-white shadow-[0_6px_12px_-6px_rgba(210,52,32,0.7)]">
+        {n}
+      </span>
+      <h2 className="text-base font-bold text-zinc-100">{title}</h2>
+    </div>
+  );
+}
+
 function restoreParent(p: unknown): ParentState {
   if (!p || typeof p !== "object") return EMPTY_PARENT;
   const v = p as Partial<ParentState>;
@@ -505,6 +517,7 @@ export function CheckInForm({ token }: { token: string }) {
   /** Full name, phone and address boxes (everyone except a parent picked from the record) */
   const contactFields = (
     <div className="space-y-4">
+      <StepTitle n={2} title={t("Your details")} />
       <div className="space-y-1.5">
         <label htmlFor="v-name" className={labelCls}>
           {t("Full Name")} <Star />
@@ -516,6 +529,7 @@ export function CheckInForm({ token }: { token: string }) {
           maxLength={100}
           autoComplete="name"
           autoCapitalize="words"
+          icon={<UserRound className="h-4 w-4" />}
           value={visitors.name}
           onChange={(e) => setV({ name: e.target.value })}
           className="text-base"
@@ -532,6 +546,7 @@ export function CheckInForm({ token }: { token: string }) {
           inputMode="tel"
           autoComplete="tel"
           maxLength={15}
+          icon={<Phone className="h-4 w-4" />}
           value={visitors.phone}
           onChange={(e) => setV({ phone: e.target.value })}
           className="text-base"
@@ -545,6 +560,7 @@ export function CheckInForm({ token }: { token: string }) {
           id="v-address"
           maxLength={300}
           autoComplete="street-address"
+          icon={<MapPin className="h-4 w-4" />}
           value={visitors.address}
           onChange={(e) => setV({ address: e.target.value })}
           className="text-base"
@@ -568,6 +584,7 @@ export function CheckInForm({ token }: { token: string }) {
         <CardContent className="p-5">
           <form
             data-look="clear"
+            data-visitor=""
             noValidate
             onSubmit={handleSubmit}
             // Typing or choosing in the box that was missing clears its red outline
@@ -582,6 +599,7 @@ export function CheckInForm({ token }: { token: string }) {
             {isVisitors ? (
               <>
                 {/* "Coming for" first: the rest of the form follows from it */}
+                <StepTitle n={1} title={t("Why you are here")} />
                 {/* "Coming for" first: the rest of the form follows from it (the list opens right under the box) */}
                 <div className="space-y-1.5">
                   <label htmlFor="v-coming" className={labelCls}>
@@ -656,7 +674,9 @@ export function CheckInForm({ token }: { token: string }) {
                                 }}
                                 className={cn(
                                   "h-12 rounded-2xl border-[1.5px] text-base font-semibold transition-colors",
-                                  on ? "border-orange-500 bg-orange-50 text-orange-700" : "border-zinc-800 bg-white text-zinc-200 hover:border-orange-500/40"
+                                  on
+                                    ? "border-transparent bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[0_8px_16px_-10px_rgba(210,52,32,0.75)]"
+                                    : "border-zinc-700 bg-white text-zinc-200 hover:border-orange-500/40"
                                 )}
                               >
                                 {on ? "✓ " : ""}
@@ -677,6 +697,7 @@ export function CheckInForm({ token }: { token: string }) {
                 {showVehicle && (
                   /* Vehicle number: required ("No vehicle" when on foot) */
                   <div className="space-y-1.5">
+                    <StepTitle n={3} title={t("Vehicle")} />
                     <label htmlFor="v-vehicle" className={labelCls}>
                       {t("Vehicle Number")}
                     </label>
@@ -687,6 +708,7 @@ export function CheckInForm({ token }: { token: string }) {
                       autoComplete="off"
                       autoCapitalize="characters"
                       placeholder={visitors.onFoot ? t("No vehicle") : undefined}
+                      icon={<Car className="h-4 w-4" />}
                       value={visitors.onFoot ? "" : visitors.vehicleNumber}
                       onChange={(e) => setV({ vehicleNumber: upperLatin(e.target.value) })}
                       className="text-base disabled:opacity-60"
@@ -697,10 +719,10 @@ export function CheckInForm({ token }: { token: string }) {
                       aria-checked={visitors.onFoot}
                       onClick={() => setV({ onFoot: !visitors.onFoot })}
                       className={cn(
-                        "h-12 w-full rounded-2xl border px-4 text-sm font-medium transition-colors",
+                        "h-12 w-full rounded-2xl border-[1.5px] px-4 text-[15px] font-semibold transition-colors",
                         visitors.onFoot
-                          ? "border-orange-500/50 bg-orange-500/10 text-orange-500"
-                          : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-950"
+                          ? "border-transparent bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[0_8px_16px_-10px_rgba(210,52,32,0.75)]"
+                          : "border-zinc-700 bg-white text-zinc-200 hover:border-orange-500/40"
                       )}
                     >
                       {visitors.onFoot ? "✓ " : ""}

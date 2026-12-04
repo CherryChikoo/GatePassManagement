@@ -1879,6 +1879,8 @@ export const te: Record<string, string> = {
   "Not scanned yet": "ఇంకా స్కాన్ చేయలేదు",
   "Entry only": "లోపలికి మాత్రమే",
   "Exit only": "బయటకు మాత్రమే",
+  "Your details": "మీ వివరాలు",
+  "Why you are here": "మీరు ఎందుకు వచ్చారు",
   "Tell us if the work is with a faculty member": "పని అధ్యాపకుడితోనా కాదా తెలియజేయండి",
   "Is the work with a faculty member?": "ఈ పని ఏదైనా అధ్యాపకుడితోనా?",
   "Gate tablet PIN: the first 4 digits of the mobile. Email password: the full mobile number. The Admin is told.": "గేట్ టాబ్లెట్ PIN: మొబైల్ మొదటి 4 అంకెలు. ఈమెయిల్ పాస్‌వర్డ్: పూర్తి మొబైల్ నంబర్. అడ్మిన్‌కు తెలియజేయబడుతుంది.",
