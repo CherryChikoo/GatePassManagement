@@ -34,7 +34,7 @@ export function usePagedList<T>(name: string, params: Record<string, unknown>, f
 }
 
 /** The search text, applied after a short pause in typing (one request, not one per key). */
-export function useDebounced(value: string, ms = 350) {
+export function useDebounced(value: string, ms = 220) {
   const [debounced, setDebounced] = useState(value.trim());
   useEffect(() => {
     const t = setTimeout(() => setDebounced(value.trim()), ms);

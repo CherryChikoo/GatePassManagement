@@ -162,46 +162,51 @@ export function AdminDashboardClient({ user }: Props) {
                   <p className="mt-3 text-sm text-zinc-500">No movements recorded today.</p>
                 </div>
               ) : (
-                <ul className="divide-y divide-zinc-800/70">
-                  {recentMovements.map((mov: any) => (
-                    <li key={mov.id}>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedRecord(mov)}
-                        className="w-full flex items-center gap-3 sm:gap-4 py-3 text-left rounded-2xl px-2 -mx-2 hover:bg-zinc-950 transition-colors cursor-pointer"
-                      >
-                        <span
-                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
-                            mov.type === "EXIT"
-                              ? "bg-orange-500/10 text-orange-400"
-                              : "bg-blue-500/10 text-blue-400"
-                          }`}
+                <ul className="space-y-2">
+                  {recentMovements.map((mov: any) => {
+                    const out = mov.type === "EXIT";
+                    return (
+                      <li key={mov.id}>
+                        {/* One premium card per scan: gradient door tile, name + roll chip, gate, then Out / In and the time */}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRecord(mov)}
+                          className="group flex w-full items-center gap-3 rounded-2xl border border-zinc-800/80 bg-white px-3 py-3 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-[border-color,box-shadow,transform] duration-200 hover:border-orange-500/30 hover:shadow-[0_12px_26px_-18px_rgba(207,62,37,0.45)] active:scale-[0.995] sm:gap-4 sm:px-4"
                         >
-                          {mov.type === "EXIT" ? <DoorOpen className="h-4 w-4" /> : <DoorClosed className="h-4 w-4" />}
-                        </span>
-                        <span className="flex-1 min-w-0">
-                          <span className="flex items-center gap-2 min-w-0">
-                            <span className="text-sm font-medium text-zinc-100 truncate">
-                              {mov.student?.profile?.name || "Unknown person"}
-                              {mov.student?.studentRoll ? (
-                                <span className="text-zinc-500 font-normal"> · {mov.student.studentRoll}</span>
-                              ) : null}
-                            </span>
-                            {mov.student?.isFaculty && (
-                              <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-400">
-                                Faculty
-                              </span>
-                            )}
+                          <span
+                            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white ${
+                              out
+                                ? "bg-gradient-to-b from-[#ff6a55] to-[#d23420] shadow-[0_8px_16px_-10px_rgba(210,52,32,0.75)]"
+                                : "bg-gradient-to-b from-[#34d399] to-[#059669] shadow-[0_8px_16px_-10px_rgba(5,150,105,0.7)]"
+                            }`}
+                          >
+                            {out ? <DoorOpen className="h-[18px] w-[18px]" /> : <DoorClosed className="h-[18px] w-[18px]" />}
                           </span>
-                          <span className="block text-xs text-zinc-500 truncate">Gate: {mov.gate?.name || "—"}</span>
-                        </span>
-                        <span className="flex flex-col items-end gap-1 shrink-0">
-                          <StatusBadge status={mov.type} />
-                          <span className="text-[11px] text-zinc-500">{formatDateTime(mov.createdAt)}</span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                          <span className="min-w-0 flex-1">
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className="truncate text-sm font-semibold text-zinc-100">{mov.student?.profile?.name || "Unknown person"}</span>
+                              {mov.student?.studentRoll && (
+                                <span className="hidden shrink-0 rounded-md bg-orange-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#b4412c] ring-1 ring-inset ring-orange-200 sm:inline">
+                                  {mov.student.studentRoll}
+                                </span>
+                              )}
+                              {mov.student?.isFaculty && (
+                                <span className="shrink-0 rounded-full bg-[#2f5bd8]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#2f5bd8]">Faculty</span>
+                              )}
+                            </span>
+                            <span className="mt-0.5 block truncate text-xs font-medium text-zinc-500">
+                              {mov.student?.studentRoll && <span className="sm:hidden">{mov.student.studentRoll} · </span>}
+                              {mov.gate?.name || "—"}
+                            </span>
+                          </span>
+                          <span className="flex shrink-0 flex-col items-end gap-1">
+                            <StatusBadge status={mov.type} />
+                            <span className="text-[11px] font-medium tabular-nums text-zinc-500">{formatDateTime(mov.createdAt)}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </CardContent>

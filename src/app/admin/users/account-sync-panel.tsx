@@ -30,16 +30,23 @@ export function AccountSyncPanel() {
   // Login waiting for the "Delete this login?" confirmation
   const [confirmLogin, setConfirmLogin] = useState<{ id: string; email: string } | null>(null);
 
-  /** keepError: reloading after a fix — keep that fix's error on screen */
+  /**
+   * keepError: reloading after a fix (keep that fix's error on screen). The check itself runs in the
+   * background: if it cannot finish, nothing is shown; it tries once more a little later.
+   */
   const load = useCallback(async (keepError = false) => {
     if (!keepError) setError(null);
-    try {
-      const res: any = await getAccountSyncStatus();
-      if (res.error) setError(res.error);
-      else setReport(res.report);
-    } catch (err) {
-      setError(actionErrorMessage(err, "Could not check account sync."));
-    }
+    const once = async () => {
+      try {
+        const res: any = await getAccountSyncStatus();
+        if (!res.error) {
+          setReport(res.report);
+          return true;
+        }
+      } catch {}
+      return false;
+    };
+    if (!(await once())) setTimeout(() => void once(), 5_000);
   }, []);
 
   useEffect(() => {
@@ -78,26 +85,8 @@ export function AccountSyncPanel() {
     load(true);
   }
 
-  // Stays out of the way: shown only when something needs attention
-  if (!report && !error) return null;
-
-  if (error && !report) {
-    return (
-      <Banner
-        tone="error"
-        action={
-          <button
-            onClick={() => load()}
-            className="inline-flex h-9 items-center rounded-full px-3 text-xs font-medium text-red-400 hover:bg-red-500/10 transition-colors"
-          >
-            Retry
-          </button>
-        }
-      >
-        {error}
-      </Banner>
-    );
-  }
+  // Stays out of the way: shown only when something needs attention (never a "could not check")
+  if (!report) return null;
 
   const r = report!;
   const orphans = r.portalWithoutLogin.filter((p) => !p.archived);

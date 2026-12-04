@@ -9,7 +9,7 @@ import { ShortNoticeTag } from "@/components/requests/mentor-request-card";
 import { useT } from "@/components/providers/language-provider";
 import { formatDate, formatDateTime, formatTime, cn } from "@/lib/utils";
 import { facultyWindowText } from "@/lib/passes/faculty-window";
-import { delayMinutes, formatDelay, returnDueAt } from "@/lib/passes/return-scan";
+import { delayMinutes, formatDelay, returnDueAt, passTrip } from "@/lib/passes/return-scan";
 
 /**
  * Pass requests, one look for every approver (HOD, Dean, Warden): a compact
@@ -182,9 +182,7 @@ export function RequestRow({
             {/* Still out past the planned return (the return QR keeps working). Only passes that come
                 back on the same QR (a hosteller's outing, a faculty pass); a day scholar's exit pass
                 ends at the gate, so it shows just Out / In. */}
-            {req.status === "EXITED" && !req.qr?.usedForEntry && req.passKind !== "HOSTEL" &&
-              ((req.facultyId && !req.studentId) || (req.studentId && req.approverType === "WARDEN")) &&
-              delayMinutes(returnDueAt(req)) > 0 && (
+            {req.status === "EXITED" && !req.qr?.usedForEntry && passTrip(req) === "BOTH" && delayMinutes(returnDueAt(req)) > 0 && (
               <span className={cn(PILL, "shrink-0 bg-amber-50 text-amber-800 ring-amber-300/70")}>Delayed · {formatDelay(delayMinutes(returnDueAt(req)))}</span>
             )}
           </span>

@@ -146,6 +146,10 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
     return mins > 0 ? t("{t} late", { t: text }) : t("{t} early", { t: text });
   };
 
+  // Which gate scans this pass has (older answers without it: worked out from what is known)
+  const trip: "ENTRY" | "EXIT" | "BOTH" = p.trip ?? (p.type === "ENTRY" ? "ENTRY" : p.expectedReturn ? "BOTH" : "EXIT");
+  const tripLabel = trip === "ENTRY" ? t("Entry only") : trip === "EXIT" ? t("Exit only") : t("Exit and entry");
+
   return (
     <div className="space-y-4">
       {/* Summary: who, status, purpose and the times that matter */}
@@ -159,6 +163,12 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
                 <span className="rounded-lg bg-orange-500/10 px-2.5 py-1 text-sm font-semibold tracking-wide text-orange-700 tabular-nums">{person.idCode}</span>
               )}
               {person?.department && <span className="text-sm font-medium text-zinc-400">{person.department}</span>}
+              {/* Exit only / Entry only / Exit and entry */}
+              <span className="inline-flex items-center gap-1 rounded-full bg-zinc-950 px-2.5 py-1 text-xs font-semibold text-zinc-300 ring-1 ring-inset ring-zinc-800">
+                {trip !== "ENTRY" && <LogOut className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" />}
+                {trip !== "EXIT" && <LogIn className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />}
+                {tripLabel}
+              </span>
             </div>
           </div>
           <StatusBadge status={p.status} pass={p} />
@@ -170,6 +180,7 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
           </div>
         )}
         <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {trip !== "ENTRY" && (
           <TimeTile
             tone="exit"
             label={t("Exit")}
@@ -177,7 +188,9 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
             actual={firstExit ? clock(firstExit.at) : null}
             note={firstExit ? lateBy(firstExit.at, p.expectedExit) : t("Not scanned yet")}
           />
-          {(firstExit || p.expectedReturn) && !firstEntry && (
+          )}
+          {/* Back in: only on a pass that comes back on the same QR (or a return was really scanned) */}
+          {(trip === "BOTH" || backIn) && (firstExit || p.expectedReturn) && !firstEntry && (
             <TimeTile
               tone="entry"
               label={t("Back in")}
@@ -186,8 +199,8 @@ export function PassFullDetails({ permissionId, preview }: { permissionId: strin
               note={backIn ? lateBy(backIn.at, p.expectedReturn) : firstExit ? t("Not back yet") : null}
             />
           )}
-          {firstEntry && (
-            <TimeTile tone="entry" label={t("Entry")} planned={null} actual={clock(firstEntry.at)} note={null} />
+          {(firstEntry || trip === "ENTRY") && (
+            <TimeTile tone="entry" label={t("Entry")} planned={null} actual={firstEntry ? clock(firstEntry.at) : null} note={firstEntry ? null : t("Not scanned yet")} />
           )}
         </div>
       </div>

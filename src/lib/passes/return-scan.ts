@@ -40,6 +40,25 @@ export function canScanReturn(
   return !!p.studentId && p.approverType === "WARDEN";
 }
 
+/**
+ * Which gate scans a pass has: "ENTRY" (comes in only), "EXIT" (goes out only: a day scholar's
+ * exit pass, a hostel pass, a Half-Day CL, which closes on its one scan) or "BOTH" (goes out and comes
+ * back on the same QR: a hosteller's outing, a faculty Permission / OD / leave).
+ */
+export function passTrip(p: {
+  type: string;
+  passKind?: string | null;
+  requestType?: string | null;
+  facultyId?: string | null;
+  studentId?: string | null;
+  approverType?: string | null;
+}): "ENTRY" | "EXIT" | "BOTH" {
+  if (p.type === "ENTRY") return "ENTRY";
+  if (p.passKind === "HOSTEL" || p.requestType === "HALF_DAY_CL") return "EXIT";
+  if (p.facultyId && !p.studentId) return "BOTH";
+  return p.studentId && p.approverType === "WARDEN" ? "BOTH" : "EXIT";
+}
+
 /** Lifetime of one displayed return code (the screen refreshes it every 45 s). */
 export const RETURN_QR_TTL_MS = 120_000;
 

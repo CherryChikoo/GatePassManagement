@@ -137,10 +137,13 @@ async function preloadFacultyAdmin(profileId: string, light = false) {
     departmentFaculty,
     wardens,
   ] = await Promise.all([
+    // Same scope as the HOD's Students list (current students: graduates are left out there)
     prisma.student.count({
       where: {
+        graduatedAt: null,
         OR: [
           { facultyId: faculty.id },
+          { mentors: { some: { facultyId: faculty.id } } },
           ...deptCondition,
         ],
       },
@@ -166,7 +169,8 @@ async function preloadFacultyAdmin(profileId: string, light = false) {
       },
     }),
     prisma.permission.count({
-      where: { ...hodScope, status: "PENDING", facultyId: { not: null } },
+      // Not the ones this HOD already approved that now wait for the Dean ("Both"): they are not in "To decide" either
+      where: { ...hodScope, AND: [...hodScope.AND, { NOT: { approvalMode: "BOTH", hodApprovedAt: { not: null } } }], status: "PENDING", facultyId: { not: null } },
     }),
     // Student passes the HOD can decide now (not the ones still with the mentor)
     prisma.permission.count({
@@ -308,7 +312,8 @@ async function preloadFaculty(profileId: string, light = false) {
     myPasses,
     mentorPendingCount,
   ] = await Promise.all([
-    prisma.student.count({ where: { facultyId: faculty.id } }),
+    // Same scope as the faculty Students list: assigned + mentored, current students only
+    prisma.student.count({ where: { graduatedAt: null, OR: [{ facultyId: faculty.id }, { mentors: { some: { facultyId: faculty.id } } }] } }),
     // Faculty do not approve passes (HOD / warden do); these are read-only
     // figures for the faculty member's assigned students.
     prisma.permission.count({
@@ -428,10 +433,11 @@ async function preloadWarden(profileId: string, light = false) {
     recentApprovals,
     wardens,
   ] = await Promise.all([
-    prisma.student.count({ where: { wardenId: warden.id } }),
+    prisma.student.count({ where: { wardenId: warden.id, graduatedAt: null } }),
     prisma.permission.count({
       // Every request still waiting (also from earlier days), as in the request queue
-        where: { approverId: warden.id, status: "PENDING", approverType: "WARDEN" },
+      // (not the ones still with a mentor: they cannot be decided yet, as in "To decide")
+      where: { approverId: warden.id, status: "PENDING", approverType: "WARDEN", OR: [{ mentorStatus: null }, { mentorStatus: { not: "WAITING" } }, { AND: [{ mentorStatus: "WAITING" }, MENTOR_UNAVAILABLE_WHERE] }] },
     }),
     prisma.permission.count({
       where: {
@@ -685,7 +691,8 @@ async function preloadAdmin() {
     outsidersCount, approvedToday, rejectedToday, entryToday, exitToday,
     recentMovements, gatesList,
   ] = await Promise.all([
-    prisma.student.count(),
+    // Current students (graduates are left out of every student list)
+    prisma.student.count({ where: { graduatedAt: null } }),
     prisma.faculty.count(),
     prisma.warden.count(),
     prisma.securityStaff.count(),
@@ -779,7 +786,7 @@ async function preloadSupervisor() {
     students,
     facultyByDept,
   ] = await Promise.all([
-    prisma.student.count(),
+    prisma.student.count({ where: { graduatedAt: null } }),
     prisma.profile.count({ where: { role: { in: ["FACULTY", "FACULTY_ADMIN"] } } }),
     prisma.permission.count({ where: { createdAt: { gte: today } } }),
     prisma.permission.count({ where: { status: "PENDING", studentId: { not: null } } }),
@@ -802,7 +809,7 @@ async function preloadSupervisor() {
     // Student directory (same shape as the Director/Dean directory)
     // Student counts per department; the student directory itself is paged on the
     // server (getExecutiveStudents), so the 45-second poll no longer ships every student.
-    prisma.student.groupBy({ by: ["department"], _count: { _all: true } }),
+    prisma.student.groupBy({ by: ["department"], where: { graduatedAt: null }, _count: { _all: true } }),
     // Faculty per department (the faculty directory is paged: getExecutiveFaculty)
     facultyDeptCounts(),
   ]);
@@ -870,7 +877,7 @@ async function preloadDirector(profileId: string, light = false) {
   ] = await Promise.all([
     prisma.profile.count({ where: { role: "FACULTY" } }),
     prisma.profile.count({ where: { role: "FACULTY_ADMIN" } }),
-    prisma.student.count(),
+    prisma.student.count({ where: { graduatedAt: null } }),
     prisma.warden.count(),
     prisma.securityStaff.count(),
     prisma.permission.count({
@@ -966,7 +973,7 @@ async function preloadDirector(profileId: string, light = false) {
     // All students campus-wide
     // Student counts per department; the student directory itself is paged on the
     // server (getExecutiveStudents), so the 45-second poll no longer ships every student.
-    prisma.student.groupBy({ by: ["department"], _count: { _all: true } }),
+    prisma.student.groupBy({ by: ["department"], where: { graduatedAt: null }, _count: { _all: true } }),
     // Recent student passes campus-wide
     prisma.permission.findMany({
       where: { studentId: { not: null } },
@@ -1076,7 +1083,7 @@ async function preloadDean(profileId: string, light = false) {
   ] = await Promise.all([
     prisma.profile.count({ where: { role: "FACULTY" } }),
     prisma.profile.count({ where: { role: "FACULTY_ADMIN" } }),
-    prisma.student.count(),
+    prisma.student.count({ where: { graduatedAt: null } }),
     // The Dean only deals with faculty passes sent to the Dean (or to Both):
     // dashboard figures are scoped the same way.
     prisma.permission.count({
@@ -1093,7 +1100,8 @@ async function preloadDean(profileId: string, light = false) {
     }),
     // Only the approving Dean (maxApprovals > 0) has anything waiting for a decision
     faculty.maxApprovals > 0
-      ? prisma.permission.count({ where: { ...deanScope, status: "PENDING" } })
+      // (not the "Both" passes the Dean already approved: they wait for the HOD, as in "To decide")
+      ? prisma.permission.count({ where: { ...deanScope, AND: [...deanScope.AND, { NOT: { approvalMode: "BOTH", deanApprovedAt: { not: null } } }], status: "PENDING" } })
       : Promise.resolve(0),
     // Faculty / HOD passes the Dean is responsible for (today only or pending)
     prisma.permission.findMany({
@@ -1161,7 +1169,7 @@ async function preloadDean(profileId: string, light = false) {
     // All students campus-wide
     // Student counts per department; the student directory itself is paged on the
     // server (getExecutiveStudents), so the 45-second poll no longer ships every student.
-    prisma.student.groupBy({ by: ["department"], _count: { _all: true } }),
+    prisma.student.groupBy({ by: ["department"], where: { graduatedAt: null }, _count: { _all: true } }),
     // Recent student passes campus-wide
     prisma.permission.findMany({
       where: { studentId: { not: null } },

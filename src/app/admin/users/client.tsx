@@ -99,6 +99,7 @@ import { CIVIL_ENGINEER_LIVE, CIVIL_SUPERVISOR_LIVE } from "@/lib/registers/defi
 import { FilterSelect } from "@/components/ui/filter-select";
 import { showToast } from "@/lib/toast";
 import { useDebounced } from "@/hooks/use-paged-list";
+import { TableFade } from "@/components/ui/table-fade";
 import { DEPARTMENTS } from "@/lib/constants";
 import { Rows3, House, UserCheck, SlidersHorizontal, LogOut } from "lucide-react";
 
@@ -725,7 +726,7 @@ export function UserManagementClient({
                   onClick={() => handleRoleFilter(tabRole)}
                   className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap capitalize transition-[background-color,border-color,color,box-shadow] duration-150 ${
                     role === tabRole
-                      ? "border border-transparent bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-12px_rgba(207,62,37,0.7)]"
+                      ? "border border-transparent bg-gradient-to-b bg-origin-border from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_20px_-12px_rgba(207,62,37,0.7)]"
                       : "border border-zinc-800 bg-white text-zinc-300 hover:border-orange-500/40 hover:text-orange-600"
                   }`}
                 >
@@ -757,7 +758,7 @@ export function UserManagementClient({
           </div>
 
           {/* Filters for the chosen login type (run on the server, over all pages) */}
-          <div className={cn("min-w-0 flex-wrap items-center gap-2 transition-opacity sm:flex", showFilters ? "flex animate-[collapseLite_180ms_ease-out]" : "hidden", list.loading && list.busy && "opacity-60")}>
+          <div className={cn("min-w-0 flex-wrap items-center gap-2 transition-opacity sm:flex", showFilters ? "flex animate-[collapseLite_180ms_ease-out]" : "hidden")}>
             {deptTab && (
               <FilterSelect icon={<Building2 />} label="Department" value={filters.department ?? "ALL"} onChange={(v) => setFilter("department", v)} className="w-full sm:w-56">
                 <option value="ALL">Department</option>
@@ -831,19 +832,8 @@ export function UserManagementClient({
         </div>
 
         {/* Users by role: while the next page / filter loads, the list dims and a coral spinner floats over it */}
-        <div className="relative" aria-busy={list.loading && list.busy}>
-          {list.loading && list.busy && (
-            <div className="pointer-events-none absolute inset-0 z-10" aria-hidden="true">
-              <div className="sticky top-[calc(var(--bar-top,4.75rem)+1.5rem)] mx-auto mt-10 flex w-fit items-center gap-3 rounded-full border border-orange-500/20 bg-white/95 py-2.5 pl-3 pr-5 shadow-[0_16px_36px_-14px_rgba(210,52,32,0.45)] animate-[toastDown_220ms_cubic-bezier(0.22,1,0.36,1)]">
-                <span className="relative h-7 w-7">
-                  <span className="absolute inset-0 rounded-full border-[3px] border-orange-500/15" />
-                  <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-transparent border-r-[#ff8a6f] border-t-[#ff634a]" />
-                </span>
-                <span className="text-sm font-semibold text-zinc-100">Loading…</span>
-              </div>
-            </div>
-          )}
-        <div className={cn("space-y-6 transition-opacity duration-200", list.loading && list.busy && "pointer-events-none opacity-45")}>
+        <TableFade busy={list.busy || list.loading} empty={filteredUsers.length === 0}>
+        <div className="space-y-6">
           {ROLES.map((role) => {
             const roleUsers = filteredUsers.filter((u) => u.role === role);
             if (roleUsers.length === 0) return null;
@@ -1033,7 +1023,7 @@ export function UserManagementClient({
             </Card>
           )}
         </div>
-        </div>
+        </TableFade>
 
         {/* Pagination (docked at the bottom of the screen) */}
         <PagerBar

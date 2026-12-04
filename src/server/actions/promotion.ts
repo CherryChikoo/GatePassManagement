@@ -40,11 +40,15 @@ export async function listCourses() {
     prisma.course.findMany({ orderBy: { name: "asc" }, select: { id: true, code: true, name: true, years: true } }),
     prisma.student.groupBy({ by: ["course"], where: { graduatedAt: null }, _count: true }),
   ]);
-  const studying = new Map(counts.map((c) => [c.course ?? "", c._count]));
+  const studying = new Map<string, number>();
+  for (const c of counts) studying.set(c.course ?? "", (studying.get(c.course ?? "") ?? 0) + c._count);
+  const rows = courses.map((c) => ({ ...c, students: studying.get(c.code) ?? 0 }));
+  const inCourses = rows.reduce((n, c) => n + c.students, 0);
+  const everyone = counts.reduce((n, c) => n + c._count, 0);
   return {
-    courses: courses.map((c) => ({ ...c, students: studying.get(c.code) ?? 0 })),
-    /** Students with no course yet (cannot be promoted until one is set) */
-    noCourse: studying.get("") ?? 0,
+    courses: rows,
+    /** Students with no course yet, or a course that is not in the list (cannot be promoted until one is set): Studying = courses + this */
+    noCourse: everyone - inCourses,
   };
 }
 

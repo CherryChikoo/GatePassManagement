@@ -14,6 +14,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/helpers";
 import { canAccessStudent, canViewProfile, getStaffScope } from "@/lib/auth/scope";
+import { passTrip } from "@/lib/passes/return-scan";
 import { createSignedPhotoUrls } from "@/lib/storage/storage-admin";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -144,6 +145,8 @@ export async function getPassFullDetails(permissionId: string) {
       type: p.type,
       status: p.status,
       passKind: p.passKind,
+      // Exit only / Entry only / Exit and entry (back on the same QR)
+      trip: passTrip(p),
       purpose: p.purpose,
       destination: p.destination,
       remarks: p.remarks,

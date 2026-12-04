@@ -1769,11 +1769,20 @@ export async function getActivityData(
 // PORTAL ⇄ SUPABASE AUTH SYNC (Admin only)
 // ──────────────────────────────────────────────────────────────
 
+// The check lists every Supabase login (~5,000: several calls, ~1 MB), so it is not repeated on
+// every visit to User Management: one answer is reused for 15 minutes (database triggers keep the
+// two in step live; this is only the safety check). A fix clears it.
+const SYNC_REPORT_TTL_MS = 15 * 60_000;
+let syncReportCache: { at: number; report: Awaited<ReturnType<typeof getSyncReport>> } | null = null;
+
 /** Compares portal accounts with Supabase Auth logins. */
 export async function getAccountSyncStatus() {
   await requireRole("ADMIN");
   try {
-    return { report: await getSyncReport() };
+    if (syncReportCache && Date.now() - syncReportCache.at < SYNC_REPORT_TTL_MS) return { report: syncReportCache.report };
+    const report = await getSyncReport();
+    syncReportCache = { at: Date.now(), report };
+    return { report };
   } catch (err: any) {
     console.error("[getAccountSyncStatus]", err?.message);
     return { error: "Could not read Supabase Auth logins. Try again shortly." };
@@ -1784,6 +1793,7 @@ export async function getAccountSyncStatus() {
 export async function fixAccountSync() {
   await requireRole("ADMIN");
   try {
+    syncReportCache = null;
     const result = await reconcilePortalWithLogins();
     clearAdminCaches();
     revalidatePath("/admin/users");
@@ -1798,6 +1808,7 @@ export async function fixAccountSync() {
 export async function removeLoginWithoutPortal(authUserId: string) {
   await requireRole("ADMIN");
   if (typeof authUserId !== "string" || !authUserId) return { error: "Invalid login" };
+  syncReportCache = null;
   const res = await deleteLoginWithoutPortal(authUserId);
   if (res.error) return { error: res.error };
   return { success: true };

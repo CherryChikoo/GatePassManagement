@@ -106,12 +106,12 @@ export function ParentsCard({ saved, ownPhone }: { saved: Saved; ownPhone?: stri
           {error && <Banner tone="error" keep>{t(error)}</Banner>}
           {done && <Banner tone="success">{t("Parent details saved.")}</Banner>}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="@container"><div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
             <Input label={t("Father's name")} name="fatherName" maxLength={100} value={vals.fatherName} onChange={set("fatherName")} autoCapitalize="words" icon={<User className="h-4 w-4" />} />
             {phoneField("fatherPhone", t("Father's mobile"))}
             <Input label={t("Mother's name")} name="motherName" maxLength={100} value={vals.motherName} onChange={set("motherName")} autoCapitalize="words" icon={<User className="h-4 w-4" />} />
             {phoneField("motherPhone", t("Mother's mobile"))}
-          </div>
+          </div></div>
 
           <div className="flex min-h-[44px] items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-2.5">
             <span className="text-sm font-medium text-zinc-100">{t("Guardian")}</span>
@@ -126,11 +126,11 @@ export function ParentsCard({ saved, ownPhone }: { saved: Saved; ownPhone?: stri
             />
           </div>
           {guardianOn && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="@container"><div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
               <Input label={t("Guardian's name")} name="guardianName" maxLength={100} value={vals.guardianName} onChange={set("guardianName")} autoCapitalize="words" icon={<User className="h-4 w-4" />} />
               <Input label={t("Guardian's relation")} name="guardianRelation" maxLength={50} value={vals.guardianRelation} onChange={set("guardianRelation")} autoCapitalize="words" />
               {phoneField("guardianPhone", t("Guardian's mobile"))}
-            </div>
+            </div></div>
           )}
 
           <Textarea label={t("Home address")} name="homeAddress" maxLength={300} rows={3} value={vals.homeAddress} onChange={set("homeAddress")} />

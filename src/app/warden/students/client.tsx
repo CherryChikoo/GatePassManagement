@@ -40,6 +40,7 @@ import { DashboardSkeleton } from "@/components/ui/dashboard-skeleton";
 import { useStoreReady } from "@/components/providers/store-hydrator";
 import { callGate } from "@/lib/gate-call";
 import { mentorNames } from "@/components/users/mentor-picker";
+import { TableFade } from "@/components/ui/table-fade";
 import { useDebounced, usePagedList } from "@/hooks/use-paged-list";
 import type { getExecutiveStudents } from "@/server/actions/executive";
 import { ordinal, yearLabel } from "@/lib/students/study";
@@ -325,7 +326,8 @@ export function WardenStudentsClient({ user }: Props) {
         )}
 
         {/* Students list (dimmed while the next page loads) */}
-        <Card className={`overflow-hidden transition-opacity ${list.busy ? "opacity-60" : ""}`}>
+        <Card className="overflow-hidden">
+          <TableFade busy={list.busy} empty={paginatedStudents.length === 0}>
           <CardContent className="p-0 sm:p-0">
             {/* Phones: two-line rows; a tap opens the details and actions */}
             <ul className="lg:hidden divide-y divide-zinc-800">
@@ -437,6 +439,7 @@ export function WardenStudentsClient({ user }: Props) {
               />
             )}
           </CardContent>
+          </TableFade>
         </Card>
 
         <PagerBar

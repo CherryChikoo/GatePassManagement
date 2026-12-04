@@ -224,7 +224,7 @@ export async function getPassesFeed(params?: PassesFeedParams) {
   const decideMuted = (): Prisma.PermissionWhereInput => ({
     AND: [pendingNow, decide.approvable ?? {}, decide.dual, withMentorBlocked, whoOnly(who), typeWhere, searchWhere, mineWhere ? { NOT: { mentor: { profileId: user.profileId } } } : {}],
   });
-  const hasMutedGroup = !!decide.approvable && user.role === "FACULTY_ADMIN";
+  const hasMutedGroup = !!decide.approvable && (user.role === "FACULTY_ADMIN" || user.role === "WARDEN");
 
   const filtersOn = who !== "ALL" || type !== "ALL" || !!q;
   const decideBadge = () => (view === "DECIDE" && !filtersOn ? null : prisma.permission.count({ where: decideActionable("ALL", false) }));

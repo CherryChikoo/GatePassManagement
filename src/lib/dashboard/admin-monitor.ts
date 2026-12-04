@@ -12,7 +12,7 @@ export async function getAdminMonitorCounts(todayStart: Date, todayEnd: Date) {
 
   const [studentGroups, profileGroups, facultyOut, overdue, visitorsInside, pending, approvedUnused, requestsToday, registerToday, attendanceMarked, activeSecurity] =
     await Promise.all([
-      prisma.student.groupBy({ by: ["studentType", "hostelType", "status"], _count: { _all: true } }),
+      prisma.student.groupBy({ by: ["studentType", "hostelType", "status"], where: { graduatedAt: null }, _count: { _all: true } }),
       prisma.profile.groupBy({ by: ["role", "active"], _count: { _all: true } }),
       prisma.permission.count({ where: { facultyId: { not: null }, status: "EXITED" } }),
       prisma.permission.count({

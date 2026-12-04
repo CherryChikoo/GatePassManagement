@@ -11,7 +11,7 @@ import { Eye, EyeOff } from "lucide-react";
 /** One numbered part of the form (as in the Edit details window): number, title and hint on top, its fields below */
 export function Part({ no, title, hint, children, oneColumn = false }: { no: number; title: string; hint?: string; children: React.ReactNode; oneColumn?: boolean }) {
   return (
-    <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4 sm:p-5">
+    <section className="@container rounded-2xl border border-zinc-800 bg-zinc-950 p-4 sm:p-5">
       <div className="mb-4 flex items-center gap-3">
         <span className="icon-tile flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold">{no}</span>
         <div className="min-w-0">
@@ -19,7 +19,8 @@ export function Part({ no, title, hint, children, oneColumn = false }: { no: num
           {hint && <p className="text-xs text-zinc-500">{hint}</p>}
         </div>
       </div>
-      <div className={oneColumn ? "space-y-4" : "grid grid-cols-1 gap-4 sm:grid-cols-2"}>{children}</div>
+      {/* Two fields per row only when this part is wide enough (a narrow card on a laptop stacks them) */}
+      <div className={oneColumn ? "space-y-4" : "grid grid-cols-1 gap-4 @md:grid-cols-2 @max-md:*:col-span-1!"}>{children}</div>
     </section>
   );
 }
