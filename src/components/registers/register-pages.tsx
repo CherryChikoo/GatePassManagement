@@ -36,7 +36,7 @@ import {
   Undo2,
   UsersRound,
   GraduationCap,
-  type LucideIcon, History, EyeOff, X } from "lucide-react";
+  type LucideIcon, History, EyeOff, X, ArrowLeft } from "lucide-react";
 import { BackButton } from "@/components/ui/back-button";
 import { GoBackButton } from "@/components/ui/go-back-button";
 import { REGISTERS, REGISTER_BY_KEY, SECURITY_EDITABLE_REGISTERS, bookKeysOf, canEstateAct, isEntryRegister, isMergedKey, mergedDef, mergedKeyOfBook, type RegisterDef, type RegisterKey } from "@/lib/registers/definitions";
@@ -243,6 +243,8 @@ export function RegistersHub({
   const [query, setQuery] = useState("");
   // Create & manage registers: opens right here (no separate page); Security on / off per register
   const [managing, setManaging] = useState(false);
+  // "Security access": the on / off switches take the place of the register cards (same page)
+  const [accessView, setAccessView] = useState(false);
   const [offForSecurity, setOffForSecurity] = useState<string[]>(securityHidden);
   const [visBusy, setVisBusy] = useState<string | null>(null);
   const [visError, setVisError] = useState<string | null>(null);
@@ -327,28 +329,38 @@ export function RegistersHub({
           </h1>
         </div>
         {canBuild && (
-          <button
-            type="button"
-            onPointerEnter={() => void loadRegisterBuilder()}
-            onPointerDown={() => void loadRegisterBuilder()}
-            onClick={() => setManaging((v) => !v)}
-            aria-expanded={managing}
-            className={cn(
-              "inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-[filter,transform,background-color] active:scale-[0.98]",
-              managing
-                ? "border border-orange-500/25 bg-white text-orange-600 shadow-card hover:bg-orange-50"
-                : "bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_20px_-12px_rgba(207,62,37,0.7)] hover:brightness-105"
-            )}
-          >
-            {managing ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            <span className="hidden sm:inline">{managing ? t("Done") : t("Create & manage registers")}</span>
-            <span className="sm:hidden">{managing ? t("Done") : t("Manage")}</span>
-          </button>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            {/* Which registers Security sees: its own view, right here */}
+            <button
+              type="button"
+              onClick={() => setAccessView((v) => !v)}
+              aria-pressed={accessView}
+              className={cn(
+                "inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold shadow-card transition-[background-color,border-color,color] active:scale-[0.98]",
+                accessView ? "border-orange-500/40 bg-orange-50 text-orange-700" : "border-zinc-800 bg-white text-zinc-100 hover:border-orange-500/40"
+              )}
+            >
+              {accessView ? <ArrowLeft className="h-4 w-4" /> : <EyeOff className="h-4 w-4 text-orange-500" />}
+              {accessView ? t("All registers") : t("Security access")}
+            </button>
+            {/* Make a new register or change one: a pop-up */}
+            <button
+              type="button"
+              onPointerEnter={() => void loadRegisterBuilder()}
+              onPointerDown={() => void loadRegisterBuilder()}
+              onClick={() => setManaging(true)}
+              className="inline-flex h-11 items-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_20px_-12px_rgba(207,62,37,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98]"
+            >
+              <Plus className="h-4 w-4" />
+              <span className="hidden sm:inline">{t("Create & manage registers")}</span>
+              <span className="sm:hidden">{t("Registers")}</span>
+            </button>
+          </div>
         )}
       </div>
 
-      {/* Create & manage registers, right on this page */}
-      {canBuild && managing && (
+      {/* Security access: the switches, in place of the register cards */}
+      {canBuild && accessView && (
         <div className="space-y-5 animate-in fade-in-0 slide-in-from-top-1 duration-200">
           <section className="space-y-3">
             <div>
@@ -388,15 +400,17 @@ export function RegistersHub({
               })}
             </ul>
           </section>
-          <section className="space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-orange-500">{t("Your registers")}</h2>
-            <RegisterManager base={base} />
-          </section>
         </div>
       )}
 
+      {canBuild && (
+        <Modal open={managing} onClose={() => setManaging(false)} title={t("Create & manage registers")} anchor="top" className="max-w-3xl">
+          {managing && <RegisterManager base={base} />}
+        </Modal>
+      )}
+
       {/* Find a register quickly */}
-      {!only && (
+      {!only && !accessView && (
       <div className="relative">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
         <input
@@ -411,12 +425,12 @@ export function RegistersHub({
 
       )}
 
-      {list.length === 0 && (
+      {!accessView && list.length === 0 && (
         <p className="rounded-3xl border border-zinc-800/80 bg-zinc-900 px-4 py-10 text-center text-sm text-zinc-500 shadow-card">
           {t("No register matches your search.")}
         </p>
       )}
-      {(only
+      {!accessView && (only
         ? // One tab = one list of its books (coloured like their usual group, no group heading)
           [{ title: REGISTER_GROUPS.find((g) => g.keys.includes(only.keys[0]))?.title ?? OTHER_GROUP, keys: only.keys }]
         : // Security: the Staff books (only Head Security has them) come first

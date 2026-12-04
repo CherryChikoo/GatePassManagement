@@ -1879,6 +1879,7 @@ export const te: Record<string, string> = {
   "Not scanned yet": "ఇంకా స్కాన్ చేయలేదు",
   "Entry only": "లోపలికి మాత్రమే",
   "Exit only": "బయటకు మాత్రమే",
+  "Security access": "సెక్యూరిటీ యాక్సెస్",
   "e.g. AP 39 AB 1234": "ఉదా. AP 39 AB 1234",
   "Enter the vehicle number": "వాహనం నంబర్ నమోదు చేయండి",
   "Tell us how you came": "మీరు ఎలా వచ్చారో తెలియజేయండి",
