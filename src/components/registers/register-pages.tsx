@@ -247,7 +247,23 @@ export function RegistersHub({
   // Create & manage registers: opens right here (no separate page); Security on / off per register
   const [managing, setManaging] = useState(false);
   // "Security access": the on / off switches take the place of the register cards (same page)
-  const [accessView, setAccessView] = useState(false);
+  // Kept in the address (?view=access): a reload stays here, and Back returns to the register cards
+  const hubParams = useSearchParams();
+  const [accessView, setAccessView] = useState(() => canBuild && hubParams.get("view") === "access");
+  const showAccessView = (on: boolean) => {
+    setAccessView(on);
+    try {
+      const url = on ? `${window.location.pathname}?view=access` : window.location.pathname;
+      if (on) window.history.pushState(window.history.state, "", url);
+      else window.history.replaceState(window.history.state, "", url);
+    } catch {}
+  };
+  useEffect(() => {
+    if (!canBuild) return;
+    const onPop = () => setAccessView(new URLSearchParams(window.location.search).get("view") === "access");
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [canBuild]);
   const [offForSecurity, setOffForSecurity] = useState<string[]>(securityHidden);
   const [visBusy, setVisBusy] = useState<string | null>(null);
   const [visError, setVisError] = useState<string | null>(null);
@@ -344,7 +360,7 @@ export function RegistersHub({
             {/* Which registers Security sees: its own view, right here */}
             <button
               type="button"
-              onClick={() => setAccessView((v) => !v)}
+              onClick={() => showAccessView(!accessView)}
               aria-pressed={accessView}
               className={cn(
                 "inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold shadow-card transition-[background-color,border-color,color] active:scale-[0.98]",
