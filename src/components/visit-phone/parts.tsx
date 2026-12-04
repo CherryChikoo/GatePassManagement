@@ -62,7 +62,7 @@ export function PhoneAlert({ children }: { children: React.ReactNode }) {
 
 /** Big full-width button / link look for the phone */
 export const bigButtonCls =
-  "inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-orange-600 px-6 text-base font-medium text-white shadow-[0_6px_16px_-8px_rgba(207,62,37,0.55)] transition-colors hover:bg-orange-700 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-6 text-base font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_14px_28px_-14px_rgba(207,62,37,0.8)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60";
 
 export const plainButtonCls =
-  "inline-flex h-14 w-full items-center justify-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-6 text-base font-medium text-zinc-200 transition-colors hover:bg-zinc-950 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex h-14 w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-zinc-500 bg-white px-6 text-base font-semibold text-zinc-100 shadow-[0_8px_20px_-16px_rgba(16,24,40,0.45)] transition-[border-color,color,transform] hover:border-orange-500/60 hover:text-orange-600 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50";
