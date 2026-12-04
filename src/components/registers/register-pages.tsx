@@ -152,6 +152,9 @@ function mergeTiles(list: RegisterDef[]): RegisterDef[] {
   return out;
 }
 
+/** Old books Security never sees (records kept for the other logins) */
+const SECURITY_RETIRED = ["AUTO_BOOK", "SIROS_LABOUR_CONTRACT", "COOLI_BOOK", "VEHICLE_FLEET"];
+
 const TILE_ICON: Record<string, LucideIcon> = { ...REGISTER_ICON, COOLIES: HardHat, STOCK: Package, LABOUR: HardHat };
 
 /** Create & manage registers (the builder): loaded when its panel is first opened (or the button touched) */
@@ -248,17 +251,23 @@ export function RegistersHub({
   const [offForSecurity, setOffForSecurity] = useState<string[]>(securityHidden);
   const [visBusy, setVisBusy] = useState<string | null>(null);
   const [visError, setVisError] = useState<string | null>(null);
+  /** One switch = one tile as Security sees it: a merged tile switches both of its books together */
   const setSecurityAccess = async (key: string, visible: boolean) => {
+    const books = bookKeysOf(key);
     setVisBusy(key);
     setVisError(null);
     const before = offForSecurity;
-    setOffForSecurity((cur) => (visible ? cur.filter((k) => k !== key) : [...cur, key]));
+    setOffForSecurity((cur) => (visible ? cur.filter((k) => !books.includes(k)) : [...cur, ...books.filter((b) => !cur.includes(b))]));
     try {
-      const res = await setRegisterSecurityHidden(key, !visible);
-      if ("error" in res) {
-        setOffForSecurity(before);
-        setVisError(t(res.error));
-      } else setOffForSecurity(res.hidden);
+      for (const book of books) {
+        const res = await setRegisterSecurityHidden(book, !visible);
+        if ("error" in res) {
+          setOffForSecurity(before);
+          setVisError(t(res.error));
+          break;
+        }
+        setOffForSecurity(res.hidden);
+      }
     } catch {
       setOffForSecurity(before);
       setVisError(t("Could not save. Please try again."));
@@ -315,6 +324,8 @@ export function RegistersHub({
     .map(({ r }) => r);
   const q = query.trim().toLowerCase();
   const tiles = isSecurity ? mergeTiles(visible) : visible;
+  // Security access switches: exactly the tiles Security sees (merged books as one; retired books left out)
+  const securityTiles = mergeTiles(visible.filter((r) => !SECURITY_RETIRED.includes(r.key)));
   const list = q
     ? tiles.filter((r) => `${r.title} ${t(r.title)} ${r.description} ${t(r.description)}`.toLowerCase().includes(q))
     : tiles;
@@ -362,44 +373,75 @@ export function RegistersHub({
       {/* Security access: the switches, in place of the register cards */}
       {canBuild && accessView && (
         <div className="space-y-5 animate-in fade-in-0 slide-in-from-top-1 duration-200">
-          <section className="space-y-3">
-            <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-orange-500">{t("Security can see it")}</h2>
-              <p className="mt-1 text-sm text-zinc-500">
-                {t("Switch a register off and Security will not see it. Every other login still sees it, marked Disabled for Security. Records are kept.")}
-              </p>
-            </div>
-            {visError && (
-              <p role="alert" className="text-sm font-semibold text-red-600">
-                {visError}
-              </p>
-            )}
-            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              {visible.map((r) => {
-                const Icon = REGISTER_ICON[r.key as RegisterKey] ?? ClipboardList;
-                const on = !offForSecurity.includes(r.key);
-                return (
-                  <li key={r.key} className="flex items-center gap-3 rounded-2xl border border-zinc-800/80 bg-white px-3.5 py-2.5 shadow-card">
-                    <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", on ? "bg-orange-500/10 text-orange-600" : "bg-zinc-950 text-zinc-500")}>
-                      <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={cn("block truncate text-sm font-semibold", on ? "text-zinc-100" : "text-zinc-500")}>{t(r.title)}</span>
-                      <span className={cn("block text-[11px] font-medium", on ? "text-emerald-600" : "text-zinc-500")}>
-                        {on ? t("Security sees it") : t("Disabled for Security")}
-                      </span>
-                    </span>
-                    <Switch
-                      on={on}
-                      onChange={(v) => void setSecurityAccess(r.key, v)}
-                      disabled={visBusy === r.key}
-                      label={`${t("Security can see it")} — ${t(r.title)}`}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+          {(() => {
+            const hiddenCount = securityTiles.filter((r) => bookKeysOf(r.key).some((k) => offForSecurity.includes(k))).length;
+            const known = new Set(REGISTER_GROUPS.flatMap((g) => g.keys));
+            const groups = [...REGISTER_GROUPS, { title: OTHER_GROUP, keys: [] as string[] }];
+            return (
+              <section className="space-y-5">
+                {/* What this page does, and where things stand */}
+                <div className="flex flex-col gap-3 rounded-3xl border border-zinc-800/80 bg-white p-4 shadow-card sm:flex-row sm:items-center sm:p-5">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[0_8px_16px_-10px_rgba(210,52,32,0.75)]">
+                    <EyeOff className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-semibold text-zinc-100">{t("Which registers Security can see")}</p>
+                    <p className="mt-0.5 text-sm text-zinc-500">
+                      {t("Turn a register off and Security will not see it. You and the other logins still see it, marked Disabled for Security. Records are kept.")}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "w-fit shrink-0 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset",
+                      hiddenCount ? "bg-zinc-950 text-zinc-300 ring-zinc-800" : "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                    )}
+                  >
+                    {hiddenCount ? t("{n} hidden from Security", { n: hiddenCount }) : t("All visible to Security")}
+                  </span>
+                </div>
+                {visError && (
+                  <p role="alert" className="text-sm font-semibold text-red-600">
+                    {visError}
+                  </p>
+                )}
+                {groups.map((group) => {
+                  const rows = securityTiles.filter((r) =>
+                    group.title === OTHER_GROUP ? !bookKeysOf(r.key).some((k) => known.has(k)) : bookKeysOf(r.key).some((k) => group.keys.includes(k))
+                  );
+                  if (rows.length === 0) return null;
+                  const tone = GROUP_TONE[group.title] ?? OTHER_TONE;
+                  return (
+                    <div key={group.title} className="space-y-2.5">
+                      <h2 className={cn("flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wider", tone.text)}>
+                        <span className={cn("h-2 w-2 rounded-full", tone.dot)} aria-hidden="true" />
+                        {t(group.title)}
+                      </h2>
+                      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                        {rows.map((r) => {
+                          const Icon = TILE_ICON[r.key] ?? ClipboardList;
+                          const on = !bookKeysOf(r.key).some((k) => offForSecurity.includes(k));
+                          return (
+                            <li key={r.key} className={cn("flex items-center gap-3 rounded-2xl border bg-white px-3.5 py-2.5 shadow-card transition-colors", on ? "border-zinc-800/80" : "border-dashed border-zinc-700")}>
+                              <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", on ? tone.icon : "bg-zinc-950 text-zinc-500")}>
+                                <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className={cn("block truncate text-sm font-semibold", on ? "text-zinc-100" : "text-zinc-500")}>{t(r.title)}</span>
+                                <span className={cn("block text-[11px] font-medium", on ? "text-emerald-600" : "text-zinc-500")}>
+                                  {on ? t("Security sees it") : t("Hidden from Security")}
+                                </span>
+                              </span>
+                              <Switch on={on} onChange={(v) => void setSecurityAccess(r.key, v)} disabled={visBusy === r.key} label={`${t("Security can see it")} — ${t(r.title)}`} />
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </section>
+            );
+          })()}
         </div>
       )}
 
