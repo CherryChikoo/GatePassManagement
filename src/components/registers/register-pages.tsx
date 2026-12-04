@@ -273,11 +273,12 @@ export function RegistersHub({
   /** Opening a register: asks first when someone is still inside (Security); otherwise opens it */
   const openRegister = (e: React.MouseEvent, key: string, href: string, name: string) => {
     rememberOpenedRegister(key);
-    const open = openOf(key);
-    if (!isSecurity || open <= 0) return;
-    e.preventDefault();
+    if (!isSecurity) return;
+    // Every In / Out book asks first: "Still inside" (with how many, also 0) or "All records"
     const def = isMergedKey(key) ? mergedDef(key) : REGISTER_BY_KEY[key as RegisterKey];
-    setInsideChoice({ href, name, open, out: !!def && isEntryRegister(def) && startsWithOut(def) });
+    if (!def || !isEntryRegister(def) || !hasInsideChoice(def) || def.key === "CAR_BOOK" || def.key === "AUTO_IN_OUT") return;
+    e.preventDefault();
+    setInsideChoice({ href, name, open: openOf(key), out: startsWithOut(def) });
   };
 
   // Back from a register: the list opens where that register is (not at the top),
