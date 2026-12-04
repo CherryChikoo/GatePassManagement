@@ -31,7 +31,7 @@ export function AddGuardTile() {
         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-700">
           <UserPlus className="h-6 w-6" aria-hidden="true" />
         </span>
-        <span className="text-balance break-words text-base font-bold leading-snug text-zinc-100 [hyphens:manual] sm:text-[17px]">{t("Add security guard")}</span>
+        <span className="text-balance break-words text-base font-bold leading-snug text-zinc-100 [hyphens:manual] sm:text-lg">{t("Add security guard")}</span>
       </button>
       {open && <AddGuardForm onClose={() => setOpen(false)} />}
     </li>

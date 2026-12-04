@@ -548,9 +548,9 @@ export function RegistersHub({
                   <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl", tone.icon)}>
                     <BedDouble className="h-6 w-6" aria-hidden="true" />
                   </span>
-                  <span className="text-balance break-words text-base font-bold leading-snug text-zinc-100 [hyphens:manual] sm:text-[17px]">{t("Hostel Student Outing Book")}</span>
+                  <span className="text-balance break-words text-base font-bold leading-snug text-zinc-100 [hyphens:manual] sm:text-lg">{t("Hostel Student Outing Book")}</span>
                   {total > 0 && (
-                    <span className="mt-auto w-fit rounded-full bg-sky-600 px-3 py-1 text-sm font-bold tabular-nums text-white shadow-sm">
+                    <span className="mt-auto inline-flex h-8 w-fit items-center rounded-full bg-sky-600 px-3 text-sm font-bold leading-none tabular-nums text-white shadow-sm">
                       {t("{n} today", { n: total })}
                     </span>
                   )}
@@ -602,20 +602,20 @@ export function RegistersHub({
                     className={cn(
                       "text-balance break-words font-bold leading-snug text-zinc-100 [hyphens:manual]",
                       // One size for every card (the title uses the card's full width)
-                      "text-base sm:text-[17px]"
+                      "text-base sm:text-lg"
                     )}
                   >
                     {tileName.replace(/-/g, "‑")}
                   </span>
                   {(n > 0 || openOf(r.key) > 0) && (
-                    <span className="mt-auto flex flex-wrap gap-1.5 pt-1">
+                    <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
                       {openOf(r.key) > 0 && (
-                        <span className="w-fit rounded-full bg-amber-500 px-2.5 py-0.5 text-sm font-bold tabular-nums text-white">
+                        <span className="inline-flex h-8 w-fit items-center rounded-full bg-amber-500 px-3 text-sm font-bold leading-none tabular-nums text-white shadow-sm">
                           {t(isEntryRegister(r) && startsWithOut(r) ? "{n} out" : "{n} inside", { n: openOf(r.key) })}
                         </span>
                       )}
                       {n > 0 && (
-                        <span className="w-fit rounded-full bg-sky-600 px-3 py-1 text-sm font-bold tabular-nums text-white shadow-sm">
+                        <span className="inline-flex h-8 w-fit items-center rounded-full bg-sky-600 px-3 text-sm font-bold leading-none tabular-nums text-white shadow-sm">
                           {t("{n} today", { n })}
                         </span>
                       )}
