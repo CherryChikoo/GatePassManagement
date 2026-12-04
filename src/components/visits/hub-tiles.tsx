@@ -12,6 +12,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Loader2, QrCode, type LucideIcon } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { scrollPageToTop } from "@/lib/ui/scroll-top";
+import { useSecurityLook } from "@/lib/ui/security-look";
 import { cn } from "@/lib/utils";
 import type { Translate } from "@/lib/i18n";
 import type { CheckInRegister } from "./arrival-alert";
@@ -52,7 +53,51 @@ const TILE_TONES = [
  * title on one line under them. The main button (Waiting) lights up in its
  * colour only while someone is waiting.
  */
+/** Other logins: the same buttons in the portal's premium look (gradient icon, soft card) */
+const PREMIUM_TONES = [
+  "bg-gradient-to-b from-[#ff6a55] to-[#d23420] shadow-[0_8px_16px_-10px_rgba(210,52,32,0.75)]",
+  "bg-gradient-to-b from-[#38bdf8] to-[#0284c7] shadow-[0_8px_16px_-10px_rgba(2,132,199,0.7)]",
+  "bg-gradient-to-b from-[#34d399] to-[#059669] shadow-[0_8px_16px_-10px_rgba(5,150,105,0.7)]",
+  "bg-gradient-to-b from-[#c084fc] to-[#9333ea] shadow-[0_8px_16px_-10px_rgba(147,51,234,0.7)]",
+];
+
+function PremiumHubTiles({ tiles }: { tiles: HubTile[] }) {
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+      {tiles.map((tile, i) => {
+        const Icon = tile.icon;
+        const hasCount = tile.count !== null && tile.count !== undefined;
+        const lit = !!tile.primary && !!tile.count;
+        return (
+          <button
+            key={tile.key}
+            type="button"
+            onClick={tile.onClick}
+            className={cn(
+              "group flex w-full min-w-0 items-center gap-4 rounded-3xl border bg-white p-4 text-left shadow-card transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-orange-500/30 hover:shadow-[0_18px_34px_-24px_rgba(207,62,37,0.55)] active:translate-y-0 active:scale-[0.99] sm:p-5",
+              lit ? "border-orange-500/40" : "border-zinc-800/80"
+            )}
+          >
+            <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white", PREMIUM_TONES[i % PREMIUM_TONES.length])}>
+              <Icon className="h-[22px] w-[22px]" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-base font-semibold text-zinc-100">{tile.title}</span>
+              {tile.hint && <span className="mt-0.5 block truncate text-xs text-zinc-500">{tile.hint}</span>}
+            </span>
+            {hasCount && (
+              <span className={cn("shrink-0 text-2xl font-light tabular-nums", tile.count ? "text-zinc-100" : "text-zinc-500")}>{tile.count}</span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function HubTiles({ tiles }: { tiles: HubTile[] }) {
+  const security = useSecurityLook();
+  if (!security) return <PremiumHubTiles tiles={tiles} />;
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:gap-5">
       {tiles.map((tile, i) => {
@@ -135,6 +180,25 @@ export function HubQrButton({ onClick, label, register }: { onClick: () => void;
  */
 export function HubBackButton({ onClick, className }: { onClick: () => void; className?: string }) {
   const t = useT();
+  const security = useSecurityLook();
+  if (!security) {
+    // Other logins: the portal's back pill (white, coral arrow button)
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(
+          "group inline-flex h-11 w-fit shrink-0 items-center gap-2.5 rounded-full border border-orange-500/15 bg-white py-1 pl-1 pr-5 text-sm font-semibold text-zinc-100 shadow-[0_10px_24px_-18px_rgba(207,62,37,0.55),0_1px_2px_rgba(16,24,40,0.05)] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-orange-500/35 active:translate-y-0 active:scale-[0.98]",
+          className
+        )}
+      >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_6px_12px_-6px_rgba(210,52,32,0.7)] transition-transform duration-200 group-hover:-translate-x-0.5">
+          <ArrowLeft className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
+        </span>
+        {t("Back")}
+      </button>
+    );
+  }
   return (
     <button
       type="button"
@@ -171,6 +235,29 @@ export function HubScreenHeader({
   /** A small spinner while the list refreshes */
   busy?: boolean;
 }) {
+  const security = useSecurityLook();
+  if (!security) {
+    // Other logins: light page title as on every portal page, with a soft count pill
+    return (
+      <header className="space-y-3">
+        <HubBackButton onClick={onBack} />
+        <div className="flex min-w-0 items-end gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className="min-w-0 truncate text-2xl font-light tracking-tight text-zinc-100 sm:text-3xl">
+              {title}
+              {busy && <Loader2 className="ml-2 inline-block h-4 w-4 animate-spin align-middle text-zinc-500" aria-hidden="true" />}
+            </h1>
+            {subtitle && <p className="mt-1 truncate text-sm text-zinc-500">{subtitle}</p>}
+          </div>
+          {!!count && (
+            <span className="inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-orange-50 px-3 text-sm font-semibold tabular-nums text-[#b4412c] ring-1 ring-inset ring-orange-200">
+              {count}
+            </span>
+          )}
+        </div>
+      </header>
+    );
+  }
   return (
     <header className="space-y-3">
       <HubBackButton onClick={onBack} />

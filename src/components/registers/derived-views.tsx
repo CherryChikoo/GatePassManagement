@@ -1,5 +1,6 @@
 "use client";
 import { Banner } from "@/components/ui/banner";
+import { useSecurityLook } from "@/lib/ui/security-look";
 import { ThemedSelect } from "@/components/ui/themed-select";
 import { ZoomablePhoto } from "@/components/ui/zoomable-photo";
 import { DateField } from "@/components/ui/date-field";
@@ -1144,9 +1145,25 @@ export function HomeOutingSummaryView({ header, title }: { header?: React.ReactN
   );
 }
 
+/** Date chips: Security's bold ones, or the portal's premium ones (coral when chosen) */
+function chipClass(security: boolean, on: boolean, big = false) {
+  if (security)
+    return cn(
+      big ? "inline-flex h-12 items-center gap-2 rounded-full border-[1.5px] px-4 text-base font-semibold transition-colors" : "inline-flex h-11 sm:h-10 items-center rounded-full border px-4 text-sm font-medium transition-colors",
+      on ? "border-sky-600 bg-sky-600 text-white shadow-[0_6px_14px_-8px_rgba(2,132,199,0.7)]" : "border-sky-500/40 bg-sky-500/10 text-sky-700 hover:bg-sky-500/15"
+    );
+  return cn(
+    "inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-[background-color,border-color,color,box-shadow] duration-150",
+    on
+      ? "border-transparent bg-gradient-to-b bg-origin-border from-[#ff6a55] to-[#d23420] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_20px_-12px_rgba(207,62,37,0.7)]"
+      : "border-zinc-800 bg-white text-zinc-300 hover:border-orange-500/40 hover:text-orange-600"
+  );
+}
+
 /** Counts: pass totals for the picked dates, day by day (a day opens its passes). */
 function OutingCounts({ range, onRange }: { range: DateRange; onRange: (r: DateRange) => void }) {
   const t = useT();
+  const security = useSecurityLook();
   const today = istDateString();
   const { from, to } = range;
   const { data, error, loading, reload } = useLoader<any>("outing-summary", () => callGate("getHomeOutingSummary", [{ from, to }]), `${from}|${to}`, LIVE_GATE);
@@ -1192,10 +1209,14 @@ function OutingCounts({ range, onRange }: { range: DateRange; onRange: (r: DateR
               type="button"
               aria-pressed={on}
               onClick={() => onRange(q.r)}
-              className={cn(
-                "inline-flex h-11 sm:h-10 items-center rounded-full border px-4 text-sm font-medium transition-colors",
-                on ? "border-orange-600 bg-orange-600 text-white" : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-950"
-              )}
+              className={
+                security
+                  ? cn(
+                      "inline-flex h-11 sm:h-10 items-center rounded-full border px-4 text-sm font-medium transition-colors",
+                      on ? "border-orange-600 bg-orange-600 text-white" : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-950"
+                    )
+                  : chipClass(false, on)
+              }
             >
               {t(q.label)}
             </button>
@@ -1319,6 +1340,7 @@ function OutingInfo({
   onOpenCounts: (n: OutingNote) => void;
 }) {
   const t = useT();
+  const security = useSecurityLook();
   const today = istDateString();
   const notes: OutingNote[] = state.data?.notes ?? [];
   const total: number = state.data?.total ?? 0;
@@ -1332,7 +1354,11 @@ function OutingInfo({
       <button
         type="button"
         onClick={() => setAddingNote(true)}
-        className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-orange-600 px-4 text-base font-semibold text-white shadow-card transition-[background-color,transform] hover:bg-orange-700 active:scale-[0.98]"
+        className={
+          security
+            ? "flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-orange-600 px-4 text-base font-semibold text-white shadow-card transition-[background-color,transform] hover:bg-orange-700 active:scale-[0.98]"
+            : "inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6a55] to-[#d23420] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_20px_-12px_rgba(207,62,37,0.7)] transition-[filter,transform] hover:brightness-105 active:scale-[0.98] sm:w-auto"
+        }
       >
         <Plus className="h-5 w-5" /> {t("Add info")}
       </button>
@@ -1343,22 +1369,16 @@ function OutingInfo({
           type="button"
           aria-pressed={!range}
           onClick={() => onRange(null)}
-          className={cn(
-            "inline-flex h-12 items-center gap-2 rounded-full border-[1.5px] px-4 text-base font-semibold transition-colors",
-            !range ? "border-sky-600 bg-sky-600 text-white shadow-[0_6px_14px_-8px_rgba(2,132,199,0.7)]" : "border-sky-500/40 bg-sky-500/10 text-sky-700 hover:bg-sky-500/15"
-          )}
+          className={chipClass(security, !range, true)}
         >
-          {!range ? <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" /> : <CalendarRange className="h-5 w-5 shrink-0" aria-hidden="true" />}
+          {!range ? <CheckCircle2 className={security ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0"} aria-hidden="true" /> : <CalendarRange className={security ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0"} aria-hidden="true" />}
           {t("All dates")}
         </button>
         <button
           type="button"
           aria-pressed={!!range}
           onClick={() => !range && onRange({ from: dayShift(-6), to: today })}
-          className={cn(
-            "inline-flex h-11 sm:h-10 items-center rounded-full border px-4 text-sm font-medium transition-colors",
-            range ? "border-sky-600 bg-sky-600 text-white shadow-[0_6px_14px_-8px_rgba(2,132,199,0.7)]" : "border-sky-500/40 bg-sky-500/10 text-sky-700 hover:bg-sky-500/15"
-          )}
+          className={chipClass(security, !!range)}
         >
           {t("Pick dates")}
         </button>

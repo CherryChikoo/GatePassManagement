@@ -774,7 +774,7 @@ export function RegisterPage({
   const header = (
     <div>
       {isSecurity ? <GoBackButton className="mb-3" /> : <BackButton href={viewer === "ESTATE_MANAGER" ? base : `${base}/registers`} label={t("All registers")} />}
-      <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-100">
+      <h1 className={isSecurity ? "text-xl sm:text-2xl font-bold tracking-tight text-zinc-100" : "text-2xl sm:text-3xl font-light tracking-tight text-zinc-100"}>
         {def.title}
       </h1>
     </div>
