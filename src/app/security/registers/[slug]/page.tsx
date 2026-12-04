@@ -2,13 +2,21 @@ import { notFound, redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/helpers";
 import { getRegisterAccess } from "@/lib/registers/access";
 import { getRegisterBySlug } from "@/lib/registers/catalog";
-import { isEntryRegister } from "@/lib/registers/definitions";
+import { bookKeysOf, isEntryRegister, mergedDef, mergedFromSlug } from "@/lib/registers/definitions";
 import { RegisterPage } from "@/components/registers/register-pages";
 import { AdmissionHub } from "./admission-hub";
 
 export default async function RegisterDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const user = await requireRole("SECURITY");
   const { slug } = await params;
+  // Coolie Book / Gate Stock Register: two books as one (the books this login may see)
+  const view = mergedFromSlug(slug);
+  if (view) {
+    const access = await getRegisterAccess(user);
+    const books = bookKeysOf(view).filter((k) => access.canView(k));
+    if (!books.length) notFound();
+    return <RegisterPage registerKey={view} register={mergedDef(view)} viewer="SECURITY" canCreate={books.some((k) => access.canCreate(k))} />;
+  }
   // Built-in or portal-created register
   const [def, access] = await Promise.all([getRegisterBySlug(slug), getRegisterAccess(user)]);
   if (!def || !access.canView(def.key)) notFound();

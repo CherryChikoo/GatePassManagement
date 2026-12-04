@@ -262,3 +262,112 @@ export async function changeMyPin(oldPin: string, newPin: string) {
   }
   return { success: true };
 }
+
+// ─── Head Security adds a new guard ──────────────────────────────────────────
+
+const GUARD_RANKS = ["SUP", "H.G", "S.G", "L.G"] as const;
+
+/** "K. Ramesh Babu" → "rameshbabu" (initials left out), as the other guards' sign-in names */
+function emailBase(name: string): string {
+  const words = name.toLowerCase().replace(/[^a-z\s.]/g, " ").split(/[\s.]+/).filter(Boolean);
+  const main = words.filter((w) => w.length > 1);
+  return (main.length ? main : words).join("").slice(0, 30) || "guard";
+}
+
+/**
+ * Head Security (or Admin) adds a guard at their gate: a login is made at once.
+ * - Sign-in name: their name @rcee.ac.in (a number is added if taken), e.g. ramesh@rcee.ac.in
+ * - Gate tablet PIN: the first 4 digits of their phone (written in the Security Passwords book)
+ * - Email password: a random one nobody sees (guards sign in on the gate tablet with their PIN;
+ *   the Admin can set a password from the Users screen if one is ever needed)
+ * - Every active Admin is told who was added and by whom.
+ */
+export async function addGuardByHead(input: { name: string; phone: string; rank: string }) {
+  const mgr = await gateManager();
+  if (!mgr) return { error: "Only Head Security or the Main Admin can add a guard" };
+  const name = typeof input?.name === "string" ? input.name.replace(/\s+/g, " ").trim().slice(0, 80) : "";
+  const phone = typeof input?.phone === "string" ? input.phone.replace(/\D/g, "").slice(-10) : "";
+  const rank = (GUARD_RANKS as readonly string[]).includes(input?.rank) ? input.rank : "S.G";
+  if (name.length < 2) return { error: "Enter the guard's name" };
+  if (!/^[6-9]\d{9}$/.test(phone)) return { error: "Enter a 10-digit mobile number" };
+  const gateId = mgr.isAdmin ? null : mgr.gateId;
+  if (!mgr.isAdmin && !gateId) return { error: "Your account has no gate" };
+
+  // Same phone already a guard: not added twice
+  const samePhone = await prisma.profile.findFirst({ where: { role: "SECURITY", phone: { contains: phone } }, select: { name: true } });
+  if (samePhone) return { error: `This number is already used by ${samePhone.name}` };
+
+  // A free sign-in name
+  const base = emailBase(name);
+  let email = `${base}@rcee.ac.in`;
+  for (let n = 2; n < 50 && (await prisma.profile.findUnique({ where: { email }, select: { id: true } })); n++) email = `${base}${n}@rcee.ac.in`;
+
+  const { createClient } = await import("@supabase/supabase-js");
+  const supa = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { autoRefreshToken: false, persistSession: false } });
+  const { data: auth, error: authError } = await supa.auth.admin.createUser({
+    email,
+    password: `${randomUUID()}Aa1!`,
+    email_confirm: true,
+    user_metadata: { name, full_name: name, display_name: name, phone, must_change_password: true },
+  });
+  if (authError || !auth?.user) return { error: "Could not make the login. Please try again." };
+
+  let staffId = "";
+  try {
+    staffId = await prisma.$transaction(async (tx) => {
+      const profile = await tx.profile.create({
+        data: { userId: auth.user.id, role: "SECURITY", name, email, phone, designation: rank },
+        select: { id: true },
+      });
+      const staff = await tx.securityStaff.create({ data: { profileId: profile.id, gateId, isHead: false }, select: { id: true } });
+      await tx.registerEntry.create({
+        data: {
+          register: "SECURITY_RANK",
+          kind: "ORIGINAL",
+          entryDate: istDateToInstant(istDateString()),
+          data: { staffId: staff.id, rank },
+          searchText: rank.toLowerCase(),
+          clientToken: randomUUID(),
+          recordedById: mgr.user.profileId,
+          recordedByName: mgr.user.name,
+          recordedByRole: mgr.user.role,
+        },
+      });
+      return staff.id;
+    });
+  } catch (err: any) {
+    console.error("[addGuardByHead] failed:", err?.message);
+    await supa.auth.admin.deleteUser(auth.user.id).catch(() => {});
+    return { error: "Could not add the guard. Please try again." };
+  }
+
+  // Gate tablet PIN = first 4 digits of the phone (the Security Passwords book gets the line, Admins are told)
+  const pin = phone.slice(0, 4);
+  let pinSet = false;
+  try {
+    await prisma.securityPin.create({ data: { staffId, pinHash: await hashPin(pin) } });
+    pinSet = true;
+    await recordPinChange(mgr.user, { id: staffId, name, gateId }, "New guard: PIN is the first 4 digits of the phone", mgr.user.name);
+  } catch (err: any) {
+    console.warn("[addGuardByHead] PIN not set:", err?.message);
+  }
+
+  try {
+    const admins = await prisma.profile.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, userId: true }, take: 50 });
+    await saveNotifications(
+      admins.map((a) => ({
+        profileId: a.id,
+        userId: a.userId,
+        kind: "system" as const,
+        level: "INFO" as const,
+        title: `New guard added: ${name}`,
+        body: `By ${mgr.user.name} · ${rank} · ${email}`,
+        link: "/admin/users",
+        dedupeKey: `guardadd:${staffId}`,
+      })),
+      pingUsersNow
+    );
+  } catch {}
+  notifyLive("attendance");
+  return { success: true as const, name, email, pinSet, rank };
+}

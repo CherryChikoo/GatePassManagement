@@ -15,7 +15,7 @@ import { ContractorInput, CooliePicker, SirosPersonDialog, contractorItems, useS
 import { ComboInput, useVehicleOptions, type ComboItem } from "./combo-input";
 import { compressPhoto } from "@/lib/images/compress-photo";
 import type { Direction, EntryRegister, FieldDef, GroupDef } from "@/lib/registers/definitions";
-import { coolieListOfBook, isCoolieBook, isFieldRequired, pendingActions, yesNoWords } from "@/lib/registers/definitions";
+import { bookKeysOf, coolieListOfBook, isCoolieBook, isFieldRequired, pendingActions, yesNoWords } from "@/lib/registers/definitions";
 import { workersInside } from "@/lib/registers/validate";
 import { cn, formatDate, upperLatin } from "@/lib/utils";
 import { Modal } from "@/components/ui/primitives";
@@ -801,6 +801,8 @@ function visibleFields(def: EntryRegister, direction: Direction | null, values: 
       !f.formHidden &&
       // Shown only after its button (e.g. phone number after "No bill")
       (!f.showWhen || values[f.showWhen] === "yes") &&
+      // Shown only for one choice of another box (Remarks for "Labour contract")
+      (!f.showWhenIs || values[f.showWhenIs.field] === f.showWhenIs.value) &&
       // Hidden while its button is on (e.g. bill details after "No bill")
       (!f.hideWhen || values[f.hideWhen] !== "yes")
   );
@@ -1672,7 +1674,7 @@ export function RegisterForm({
         values?: Record<string, string[]>;
         fills?: Record<string, Record<string, Record<string, string>>>;
       }>,
-    [`reg:${def.key}`]
+    bookKeysOf(def.key).map((k) => `reg:${k}`)
   );
   // Siros Venture labour: registered coolies and contractors (picked by name or number)
   const sirosBook = !!def.groups?.some((g) => g.picker === "sirosCoolie");

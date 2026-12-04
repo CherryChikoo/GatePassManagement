@@ -1,0 +1,147 @@
+"use client";
+
+/**
+ * Head Security: "Add security guard" card on the Registers list. Tapping it opens one short form
+ * (name, mobile, rank); saving makes the guard's login at once. The guard then signs in on the gate
+ * tablet with their name card and PIN (= the first 4 digits of their mobile).
+ */
+import { useState } from "react";
+import { CheckCircle2, Loader2, UserPlus } from "lucide-react";
+import { useT } from "@/components/providers/language-provider";
+import { Modal } from "@/components/ui/primitives";
+import { cn } from "@/lib/utils";
+import { actionErrorMessage } from "@/lib/deployment";
+import { addGuardByHead } from "@/server/actions/gate-tablet";
+
+const RANKS = ["SUP", "H.G", "S.G", "L.G"] as const;
+const FIELD =
+  "h-14 w-full rounded-2xl border-[1.5px] border-zinc-700 bg-white px-4 text-lg font-semibold text-zinc-100 outline-none placeholder:font-normal placeholder:text-zinc-500 focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15";
+
+/** The card in the Staff section (same size as the other register cards) */
+export function AddGuardTile() {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="relative min-w-0 rounded-3xl [contain:layout]">
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex h-full min-h-[8.5rem] w-full flex-col gap-2 rounded-3xl border-[1.5px] border-blue-500/25 bg-zinc-900 p-3.5 text-left shadow-card transition-[background-color,transform] hover:bg-zinc-950 active:scale-[0.98]"
+      >
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-700">
+          <UserPlus className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <span className="break-words text-base font-bold leading-snug text-zinc-100 sm:text-lg">{t("Add security guard")}</span>
+      </button>
+      {open && <AddGuardForm onClose={() => setOpen(false)} />}
+    </li>
+  );
+}
+
+function AddGuardForm({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [rank, setRank] = useState<(typeof RANKS)[number]>("S.G");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<{ name: string; email: string; pinSet: boolean } | null>(null);
+
+  const save = async () => {
+    setError(null);
+    if (name.trim().length < 2) return setError(t("Enter the guard's name"));
+    if (!/^[6-9]\d{9}$/.test(phone)) return setError(t("Enter a 10-digit mobile number"));
+    setBusy(true);
+    try {
+      const res = await addGuardByHead({ name, phone, rank });
+      if ("error" in res) setError(t(res.error ?? "Could not add the guard. Please try again."));
+      else setDone({ name: res.name, email: res.email, pinSet: res.pinSet });
+    } catch (err) {
+      setError(actionErrorMessage(err, t("Could not add the guard. Please try again.")));
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Modal open onClose={() => !busy && onClose()} title={t("Add security guard")} className="max-w-lg">
+      {done ? (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 rounded-2xl border-2 border-emerald-500/40 bg-emerald-50 px-4 py-4">
+            <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-600" aria-hidden="true" />
+            <p className="text-lg font-bold text-emerald-800">{t("{name} can sign in now", { name: done.name })}</p>
+          </div>
+          <dl className="space-y-3 rounded-2xl border-[1.5px] border-zinc-700 bg-white px-4 py-4 text-base">
+            <div>
+              <dt className="text-sm font-semibold text-zinc-500">{t("Gate tablet")}</dt>
+              <dd className="font-bold text-zinc-100">
+                {done.pinSet ? t("Tap their name, then the PIN: first 4 digits of their mobile") : t("Set their PIN in Security Passwords")}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm font-semibold text-zinc-500">{t("Sign-in name")}</dt>
+              <dd className="break-all font-bold text-zinc-100">{done.email}</dd>
+            </div>
+          </dl>
+          <button type="button" onClick={onClose} className="h-14 w-full rounded-2xl bg-orange-600 text-lg font-bold text-white active:scale-[0.99]">
+            {t("Done")}
+          </button>
+        </div>
+      ) : (
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <label className="block space-y-1.5">
+            <span className="text-base font-bold text-zinc-100">{t("Name")}</span>
+            <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. K. Ramesh")} maxLength={80} autoCapitalize="words" required />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-base font-bold text-zinc-100">{t("Mobile number")}</span>
+            <input
+              className={cn(FIELD, "tabular-nums tracking-wide")}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              inputMode="numeric"
+              placeholder="10 digits"
+              required
+            />
+          </label>
+          <fieldset className="space-y-1.5">
+            <legend className="text-base font-bold text-zinc-100">{t("Rank")}</legend>
+            <div className="grid grid-cols-4 gap-2">
+              {RANKS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={rank === r}
+                  onClick={() => setRank(r)}
+                  className={cn(
+                    "h-12 rounded-xl border-[1.5px] text-base font-bold transition-colors",
+                    rank === r ? "border-orange-600 bg-orange-600 text-white" : "border-zinc-700 bg-white text-zinc-300 hover:bg-zinc-950"
+                  )}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <p className="rounded-2xl bg-zinc-950 px-4 py-3 text-sm font-medium text-zinc-300">
+            {t("Their gate tablet PIN will be the first 4 digits of the mobile number. The Admin is told.")}
+          </p>
+          {error && (
+            <p role="alert" className="rounded-2xl border-2 border-red-500/40 bg-red-50 px-4 py-3 text-base font-bold text-red-700">
+              {error}
+            </p>
+          )}
+          <button type="submit" disabled={busy} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-orange-600 text-lg font-bold text-white disabled:opacity-70 active:scale-[0.99]">
+            {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <UserPlus className="h-5 w-5" aria-hidden="true" />}
+            {busy ? t("Adding…") : t("Add guard")}
+          </button>
+        </form>
+      )}
+    </Modal>
+  );
+}

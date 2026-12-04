@@ -13,6 +13,7 @@
 import type { EntryRegister } from "@/lib/registers/definitions";
 import { callGate } from "@/lib/gate-call";
 import { liveSince, onGatePing } from "@/lib/realtime/live";
+import { mergedKeyOfBook } from "@/lib/registers/definitions";
 
 export type InsideEntries = {
   entries: any[];
@@ -94,13 +95,21 @@ export function peekInsideEntries(register: string, page = 1): InsideEntries | n
 
 /** Forget a register's kept pages (it was just changed on this phone). */
 export function invalidateInsideEntries(register: string) {
-  for (const key of [...cache.keys()]) if (key.startsWith(`${register}|`)) cache.delete(key);
+  const view = mergedKeyOfBook(register);
+  for (const key of [...cache.keys()]) if (key.startsWith(`${register}|`) || (view && key.startsWith(`${view}|`))) cache.delete(key);
   changedAt.set(register, Date.now());
+  if (view) changedAt.set(view, Date.now());
 }
 
 // Every register change on the gate channel, whichever screen is open
 onGatePing((changed) => {
   const now = Date.now();
   if (changed.includes("*")) return void changedAt.set("*", now);
-  for (const c of changed) if (c.startsWith("reg:")) changedAt.set(c.slice(4), now);
+  for (const c of changed) {
+    if (!c.startsWith("reg:")) continue;
+    changedAt.set(c.slice(4), now);
+    // A merged list (Coolie Book, Gate Stock Register) changes when either of its books does
+    const view = mergedKeyOfBook(c.slice(4));
+    if (view) changedAt.set(view, now);
+  }
 });

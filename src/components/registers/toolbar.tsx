@@ -19,6 +19,8 @@ export function useRegisterFilters(initialDate?: string) {
   const [page, setPage] = useState(1);
   /** Registers with a Shift field: "" = all shifts */
   const [shift, setShiftState] = useState("");
+  /** Merged books (Coolie Book, Gate Stock Register): "" = every "Work for" */
+  const [workFor, setWorkForState] = useState("");
 
   // Opened with ?date=YYYY-MM-DD (e.g. from the Bills list): that day's records
   useEffect(() => {
@@ -54,6 +56,11 @@ export function useRegisterFilters(initialDate?: string) {
     shift,
     setShift: (v: string) => {
       setShiftState(v);
+      setPage(1);
+    },
+    workFor,
+    setWorkFor: (v: string) => {
+      setWorkForState(v);
       setPage(1);
     },
   };

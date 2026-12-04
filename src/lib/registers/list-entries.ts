@@ -13,7 +13,7 @@ import type { AuthUser } from "@/lib/auth/helpers";
 import { getRegisterAccess } from "./access";
 import { getEntryRegister } from "./catalog";
 import { hasInsideChoice } from "./inside-choice";
-import { pendingActions, type EntryRegister } from "./definitions";
+import { MERGED_VIEWS, WORK_FOR_MAX, bookKeysOf, isMergedKey, pendingActions, type EntryRegister, type MergedKey } from "./definitions";
 import { effectiveData, type RegisterData } from "./validate";
 import { istDateString, istDayRangeFromParam, parseDateParam, parsePageParam } from "@/lib/time/ist";
 
@@ -82,13 +82,46 @@ export async function countStillInside(books: Pick<EntryRegister, "key" | "movem
 /** Value of the "Shift" filter: one of the register's shifts, or "OTHER" (any typed shift). */
 const SHIFT_FILTER_OTHER = "OTHER";
 
-export type RegisterListParams = { register: string; date?: string; q?: string; page?: number; shift?: string; id?: string };
+export type RegisterListParams = { register: string; date?: string; q?: string; page?: number; shift?: string; id?: string; workFor?: string };
+
+/**
+ * The real books a list covers: a merged view (Coolie Book, Gate Stock Register) is both its books
+ * that this login may see; any other key is that register alone. Empty when there is no access.
+ */
+async function booksOfList(user: AuthUser, key: unknown) {
+  const merged = isMergedKey(key) ? key : null;
+  const [def, access] = await Promise.all([getEntryRegister(merged ? bookKeysOf(merged)[0] : key), getRegisterAccess(user)]);
+  if (!def) return { error: "Unknown register" as const };
+  const books = (merged ? bookKeysOf(merged) : [def.key]).filter((k) => access.canView(k));
+  if (!books.length) return { error: "You do not have access to this register" as const };
+  return { def, merged, books };
+}
+
+const registerIn = (books: string[]): Prisma.RegisterEntryWhereInput => ({ register: books.length === 1 ? books[0] : { in: books } });
+
+/**
+ * The chooser filter of a merged view ("Work for", "Labour type"): the first value = the first book;
+ * the second value = the other book, older records without a saved value included; a typed value = that value in the other book.
+ */
+function workForWhere(view: MergedKey, value: string): Prisma.RegisterEntryWhereInput {
+  const { books, values, typed, field } = MERGED_VIEWS[view];
+  const v = value.toLowerCase();
+  if (v === values[0].toLowerCase()) return { register: books[0] };
+  if (v === values[1].toLowerCase()) {
+    return typed
+      ? { register: books[1], OR: [{ data: { path: [field], equals: values[1] } }, { data: { path: [field], equals: Prisma.DbNull } }] }
+      : { register: books[1] };
+  }
+  return typed ? { register: books[1], data: { path: [field], equals: value } } : { register: "none" };
+}
 
 export async function queryRegisterEntries(user: AuthUser, params: RegisterListParams) {
   // Register lookup and access check run together (one database trip, not two)
-  const [def, access] = await Promise.all([getEntryRegister(params?.register), getRegisterAccess(user)]);
-  if (!def) return { error: "Unknown register" };
-  if (!access.canView(def.key)) return { error: "You do not have access to this register" };
+  const found = await booksOfList(user, params?.register);
+  if ("error" in found) return { error: found.error };
+  const { def, merged, books } = found;
+  const workFor = merged && typeof params.workFor === "string" ? params.workFor.trim().slice(0, WORK_FOR_MAX) : "";
+  const workForFilter = workFor && workFor !== "all" ? workForWhere(merged!, workFor) : null;
 
   const page = parsePageParam(String(params.page ?? 1));
   const range = registerDayFilter(params.date);
@@ -125,11 +158,11 @@ export async function queryRegisterEntries(user: AuthUser, params: RegisterListP
   // One record by its id (opened from the Bills / Coolie payments lists): no day / search filters
   const oneId = typeof params.id === "string" && /^[0-9a-f-]{36}$/i.test(params.id) ? params.id : null;
   const where: Prisma.RegisterEntryWhereInput = oneId
-    ? { register: def.key, kind: "ORIGINAL", id: oneId }
+    ? { ...registerIn(books), kind: "ORIGINAL", id: oneId }
     : {
-        register: def.key,
+        ...registerIn(books),
         kind: "ORIGINAL",
-        AND: [dateWhere, shiftWhere, qWhere].filter((w): w is Prisma.RegisterEntryWhereInput => !!w),
+        AND: [dateWhere, shiftWhere, qWhere, workForFilter].filter((w): w is Prisma.RegisterEntryWhereInput => !!w),
       };
 
   const select = entrySelect(def);
@@ -163,7 +196,7 @@ const RECORDER = {
 /** What a register list sends for each record */
 function entrySelect(def: EntryRegister) {
   return {
-    id: true, data: true, entryDate: true, ...RECORDER,
+    id: true, register: true, data: true, entryDate: true, ...RECORDER,
     supplements: {
       orderBy: { createdAt: "asc" },
       select: { id: true, kind: true, data: true, reason: true, ...RECORDER },
@@ -178,6 +211,7 @@ function entrySelect(def: EntryRegister) {
 type Recorded = { recordedByName: string; recordedByRole: string; recordedByEmployeeId: string | null; recordedAtGate: string | null; createdAt: Date; recordedBy?: { phone: string | null } | null };
 type ListRow = Recorded & {
   id: string;
+  register: string;
   data: Prisma.JsonValue;
   entryDate: Date;
   supplements: (Recorded & { id: string; kind: string; data: Prisma.JsonValue; reason: string | null })[];
@@ -189,6 +223,8 @@ function toListEntry(def: EntryRegister, r: ListRow) {
   const v = r.visitPass;
   return {
     id: r.id,
+    /** The book the record is in (a merged list holds two books) */
+    register: r.register,
     entryDate: istDateString(r.entryDate),
     createdAt: r.createdAt.toISOString(),
     recordedByName: r.recordedByName,
@@ -240,9 +276,9 @@ export function isStillInside(def: EntryRegister, current: Record<string, unknow
  * is sent to the phone.
  */
 export async function queryInsideRegisterEntries(user: AuthUser, params: { register: string; page?: number }) {
-  const [def, access] = await Promise.all([getEntryRegister(params?.register), getRegisterAccess(user)]);
-  if (!def) return { error: "Unknown register" };
-  if (!access.canView(def.key)) return { error: "You do not have access to this register" };
+  const found = await booksOfList(user, params?.register);
+  if ("error" in found) return { error: found.error };
+  const { def, books } = found;
   const m = def.movement;
   const requested = parsePageParam(String(params?.page ?? 1));
   const empty = { success: true as const, page: 1, pageSize: INSIDE_PAGE_SIZE, total: 0, entries: [] as ReturnType<typeof toListEntry>[] };
@@ -255,7 +291,7 @@ export async function queryInsideRegisterEntries(user: AuthUser, params: { regis
   // records whose other side (or "close") was saved later are left out by the database
   const candidates = await prisma.registerEntry.findMany({
       where: {
-        register: def.key,
+        ...registerIn(books),
         kind: "ORIGINAL",
         entryDate: { gte: new Date(today.start.getTime() - (days - 1) * DAY_MS), lt: today.end },
         ...openRecordWhere(def),

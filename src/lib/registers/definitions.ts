@@ -87,6 +87,8 @@ export type FieldDef = {
   upFront?: boolean;
   /** Shown on the form only when this Yes / No button is on (e.g. Supplier name after "Supplier known") */
   showWhen?: string;
+  /** Shown on the form only while this other field has this value (e.g. Remarks only for "Labour contract") */
+  showWhenIs?: { field: string; value: string };
   /** With showWhen: must be filled while it is shown */
   requiredWhenShown?: boolean;
   /** Hidden on the form (and not needed) while this Yes / No button is on (e.g. bill details after "No bill") */
@@ -363,6 +365,122 @@ const labourFields: FieldDef[] = [
 const hostelOutingDescription =
   "Hostel outing passes approved in the portal, with the actual out and return times marked at the gate.";
 
+/**
+ * The chooser every record of a merged pair carries (see MERGED_VIEWS). Hidden on the books' own
+ * forms; the merged form shows it up front and required.
+ * "Work for": typed or picked (suggestions from both books). "Labour type": a fixed choice.
+ */
+const WORK_FOR_FIELD: FieldDef = {
+  key: "workFor",
+  label: "Work for",
+  type: "text",
+  combo: "suggest",
+  suggestFirst: ["Siros", "General"],
+  upFront: true,
+  formHidden: true,
+};
+const LABOUR_TYPE_FIELD: FieldDef = {
+  key: "labourType",
+  label: "Labour type",
+  type: "select",
+  options: ["Daily labour", "Labour contract"],
+  buttons: true,
+  upFront: true,
+  formHidden: true,
+};
+
+/** Longest typed value of a merged chooser ("Work for") */
+export const WORK_FOR_MAX = 40;
+
+/**
+ * Security sees each pair of books below as ONE book (a virtual key, never stored): the list holds both
+ * books' records, and a new entry is saved into one of the two books by the chooser field's value
+ * (decided on the server). The books stay separate underneath (who verifies and pays differs:
+ * CE_ONLY_BOOKS / canEstateAct).
+ *  - typed: "Work for" — the first value goes to the first book, anything else typed to the second;
+ *  - fixed (typed: false): "Labour type" — only the two values, each to its own book.
+ * values[i] is also what a record of books[i] counts as when it has no saved value.
+ */
+export const MERGED_VIEWS = {
+  COOLIES: {
+    title: "Coolie Book",
+    description: "Siros Venture and college coolies in one book: contractors and every coolie under them, In and Out.",
+    books: ["SIROS_DAILY_LABOUR", "COLLEGE_COOLIE"],
+    field: "workFor",
+    label: "Work for",
+    values: ["Siros", "General"],
+    typed: true,
+  },
+  STOCK: {
+    title: "Gate Stock Register",
+    description: "Material at the Siros Venture and college main gates: photos, the items and for whom it came.",
+    books: ["SIROS_STOCK", "COLLEGE_STOCK"],
+    field: "workFor",
+    label: "Work for",
+    values: ["Siros", "General"],
+    typed: true,
+  },
+  LABOUR: {
+    title: "Daily Labour & Labour Contract Book",
+    description: "Daily labour and contract labour arriving for college work.",
+    books: ["DAILY_LABOUR", "LABOUR_CONTRACT"],
+    field: "labourType",
+    label: "Labour type",
+    values: ["Daily labour", "Labour contract"],
+    typed: false,
+  },
+} as const;
+export type MergedKey = keyof typeof MERGED_VIEWS;
+type MergedView = { readonly books: readonly string[]; readonly values: readonly string[]; readonly typed: boolean; readonly field: string; readonly label: string };
+const view_ = (view: MergedKey): MergedView => MERGED_VIEWS[view];
+
+/** The chooser field keys of all merged pairs (never edited on a saved record: they decide its book) */
+export const MERGED_FIELD_KEYS: readonly string[] = ["workFor", "labourType"];
+
+export function isMergedKey(key: unknown): key is MergedKey {
+  return typeof key === "string" && Object.prototype.hasOwnProperty.call(MERGED_VIEWS, key);
+}
+
+/** The two real books behind a key (a merged view), or just the key itself */
+export function bookKeysOf(key: string): string[] {
+  return isMergedKey(key) ? [...view_(key).books] : [key];
+}
+
+/** The merged view a real book belongs to, if any */
+export function mergedKeyOfBook(book: string): MergedKey | null {
+  return (Object.keys(MERGED_VIEWS) as MergedKey[]).find((k) => view_(k).books.includes(book)) ?? null;
+}
+
+/**
+ * The chooser value as saved: trimmed, spaces collapsed, the known values in their usual spelling.
+ * An error message when empty, too long, or (fixed choice) not one of the values.
+ */
+export function cleanMergedValue(view: MergedKey, raw: unknown): { value: string } | { error: string } {
+  const { values, typed } = view_(view);
+  const v = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+  const known = values.find((x) => x.toLowerCase() === v.toLowerCase());
+  if (known) return { value: known };
+  if (!typed) return { error: `Choose ${values[0]} or ${values[1]}` };
+  if (!v) return { error: "Work for is required" };
+  if (v.length > WORK_FOR_MAX) return { error: `Work for can be at most ${WORK_FOR_MAX} characters` };
+  return { value: v };
+}
+
+/** The real book a chooser value is saved into */
+export function bookForMergedValue(view: MergedKey, value: string): string {
+  const { books, values } = view_(view);
+  return value.toLowerCase() === values[0].toLowerCase() ? books[0] : books[1];
+}
+
+/** The chooser value of a record: what was saved, else by its book (older records: the first book → values[0], the other → values[1]) */
+export function mergedValueOf(book: string, data: Record<string, unknown> | null | undefined): string {
+  const view = mergedKeyOfBook(book);
+  if (!view) return "";
+  const { books, values, field, typed } = view_(view);
+  const saved = typed && typeof data?.[field] === "string" ? (data[field] as string).trim() : "";
+  return saved || values[books.indexOf(book)];
+}
+
 /** Same inputs for the Siros Venture Daily Labour Book and Labour Contract Book */
 const SIROS_LABOUR_INPUTS: Pick<EntryRegister, "required" | "movement" | "listFields" | "fields" | "groups" | "highlightRequired"> = {
   required: ["contractorName", "workDetails"],
@@ -377,6 +495,7 @@ const SIROS_LABOUR_INPUTS: Pick<EntryRegister, "required" | "movement" | "listFi
   listFields: ["contractorName", "totalWorkers", "contractorIn", "contractorOut"],
   fields: [
     { key: "date", label: "Date", type: "date" },
+    WORK_FOR_FIELD,
     // Picked from registered contractors (type the name or number); fills their phone
     { key: "contractorName", label: "Contractor", type: "text", combo: "sirosContractor", comboFills: "phone" },
     { key: "phone", label: "Phone Number", type: "phone" },
@@ -421,7 +540,7 @@ export const SECURITY_EDITABLE_REGISTERS: readonly string[] = ["COOLI_BOOK"];
 
 /** The coolie books: Siros Venture (and its retired contract book) and the College Coolie Book (same inputs and rules) */
 export function isCoolieBook(key: string): boolean {
-  return key === "SIROS_LABOUR_CONTRACT" || key === "SIROS_DAILY_LABOUR" || key === "COLLEGE_COOLIE";
+  return key === "SIROS_LABOUR_CONTRACT" || key === "SIROS_DAILY_LABOUR" || key === "COLLEGE_COOLIE" || key === "COOLIES";
 }
 
 /** The coolie books still in use (who is inside is checked across both) */
@@ -570,6 +689,7 @@ export const REGISTERS: RegisterDef[] = [
     },
     listFields: ["workerType", "workerCount", "workType", "workArea"],
     fields: [
+      LABOUR_TYPE_FIELD,
       // Up front: work type, work area, the officer; the workers list below
       { key: "workType", label: "Work Type", type: "text", combo: "options", options: WORK_TYPES, upFront: true },
       { key: "workArea", label: "Work Location", type: "text", combo: "suggest", suggestFirst: ["A Block", "B Block", "C Block"], upFront: true },
@@ -624,6 +744,7 @@ export const REGISTERS: RegisterDef[] = [
     },
     listFields: ["workerType", "workerCount", "workType", "workArea"],
     fields: [
+      LABOUR_TYPE_FIELD,
       // Up front: work type, work area, the officer; the workers list below
       { key: "workType", label: "Work Type", type: "text", combo: "options", options: WORK_TYPES, upFront: true },
       // Contract book: only areas typed before (no A / B / C Block)
@@ -1045,6 +1166,38 @@ export const REGISTER_BY_KEY: Record<RegisterKey, RegisterDef> = Object.fromEntr
   REGISTERS.map((r) => [r.key, r])
 ) as Record<RegisterKey, RegisterDef>;
 
+/**
+ * The form / list definition of a merged view: the Siros book's inputs (both books have the same ones),
+ * under the merged key and title, with "Work for" required and up front.
+ */
+const MERGED_DEFS = Object.fromEntries(
+  (Object.keys(MERGED_VIEWS) as MergedKey[]).map((view) => {
+    const v = view_(view);
+    const [first, second] = v.books.map((k) => REGISTER_BY_KEY[k as RegisterKey] as EntryRegister);
+    // What only the second book has (Labour Contract: Remarks) shows when its value is chosen
+    const extra = second.fields.filter((f) => !first.fields.some((x) => x.key === f.key)).map((f) => ({ ...f, upFront: true, showWhenIs: { field: v.field, value: v.values[1] } }));
+    const def: EntryRegister = {
+      ...first,
+      key: view as unknown as RegisterKey,
+      title: MERGED_VIEWS[view].title,
+      description: MERGED_VIEWS[view].description,
+      required: [v.field, ...first.required],
+      fields: [...first.fields.map((f) => (f.key === v.field ? { ...f, formHidden: false } : f)), ...extra],
+    };
+    return [view, def];
+  })
+) as Record<MergedKey, EntryRegister>;
+
+export function mergedDef(view: MergedKey): EntryRegister {
+  return MERGED_DEFS[view];
+}
+
+/** Merged view by its URL slug ("coolies", "stock") */
+export function mergedFromSlug(slug: string): MergedKey | null {
+  const key = slug.toUpperCase().replace(/-/g, "_");
+  return isMergedKey(key) ? key : null;
+}
+
 /** URL slug ↔ key ("CAR_BOOK" ↔ "car-book") */
 export function registerSlug(key: RegisterKey): string {
   return key.toLowerCase().replace(/_/g, "-");
@@ -1135,6 +1288,7 @@ function stockForm(): Pick<EntryRegister, "required" | "requiredUnless" | "listF
     requiredUnless: { fields: ["billPhoto"], flag: "noBill" },
     listFields: ["itemName", "reference"],
     fields: [
+      WORK_FOR_FIELD,
       { key: "materialPhoto", label: "Stock photos", type: "photo", maxPhotos: 4 },
       { key: "vehiclePhoto", label: "Vehicle photos", type: "photo", maxPhotos: 3 },
       {
@@ -1195,7 +1349,7 @@ export function estateEditFields(def: EntryRegister): FieldDef[] {
   const m = def.movement;
   const skip = new Set([m?.in.timeKey, m?.out.timeKey, m?.in.readingKey, m?.out.readingKey, m?.directionField, m?.outReasonKey, "direction"].filter(Boolean) as string[]);
   return def.fields.filter(
-    (f) => !["date", "time", "staff", "keyHolder"].includes(f.type) && !skip.has(f.key) && (f.type !== "yesno" || !!f.formHidden)
+    (f) => !["date", "time", "staff", "keyHolder"].includes(f.type) && !skip.has(f.key) && !MERGED_FIELD_KEYS.includes(f.key) && (f.type !== "yesno" || !!f.formHidden)
   );
 }
 

@@ -28,6 +28,14 @@ import {
   ESTATE_CHANGE_HOURS,
   BILL_BOOKS,
   COOLIE_BOOKS,
+  MERGED_VIEWS,
+  bookForMergedValue,
+  bookKeysOf,
+  cleanMergedValue,
+  isMergedKey,
+  mergedDef,
+  mergedKeyOfBook,
+  mergedValueOf,
   coolieListOfRow,
   BILL_PAY_MODES,
   billStateOf,
@@ -301,7 +309,21 @@ async function savedByToken(clientToken: string) {
 /** Security records a new register entry. Saved records can never be edited or deleted. */
 export async function createRegisterEntry(registerKey: string, payload: RawPayload, clientToken: string) {
   const user = await requireRole("SECURITY", "ADMIN");
-  const def = await getEntryRegister(registerKey);
+  // Coolie Book / Gate Stock Register / Daily Labour & Labour Contract Book (two books each): the chooser
+  // value ("Work for", "Labour type") decides the book here, on the server, never the client
+  const view = isMergedKey(registerKey) ? registerKey : mergedKeyOfBook(String(registerKey));
+  let bookKey = registerKey;
+  let chosen: { field: string; value: string } | null = null;
+  if (view) {
+    const field = MERGED_VIEWS[view].field;
+    const raw = (payload as Record<string, unknown> | null | undefined)?.[field];
+    // A book posted to directly (no merged form): the book's own value
+    const given = cleanMergedValue(view, raw === undefined && !isMergedKey(registerKey) ? mergedValueOf(registerKey, null) : raw);
+    if ("error" in given) return { error: given.error };
+    chosen = { field, value: given.value };
+    bookKey = bookForMergedValue(view, given.value);
+  }
+  const def = await getEntryRegister(bookKey);
   if (!def) return { error: "Unknown register" };
   if (!(await getRegisterAccess(user)).canCreate(def.key)) return { error: "You are not allowed to add to this register" };
   if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
@@ -310,6 +332,7 @@ export async function createRegisterEntry(registerKey: string, payload: RawPaylo
 
   // "Meeting (faculty / staff)": kept outside the record's own fields (see VisitPass)
   const { visitHost, ...fields } = (payload ?? {}) as RawPayload & { visitHost?: unknown };
+  if (chosen) (fields as Record<string, unknown>)[chosen.field] = chosen.value;
   const recorderLookup = recorderSnapshot(user);
   recorderLookup.catch(() => {});
   // Siros labour: who is inside, read while the entry is checked (not after)
@@ -1282,6 +1305,14 @@ export async function adminUpdateRegisterEntry(entryId: string, payload: RawPayl
       const current = effectiveData(def, original.data as RegisterData, original.supplements);
       const checked = await validateAdminEdit(def, current, payload, resolveStaff);
       if ("error" in checked) return { error: checked.error };
+      // "Work for" decides the book a record is in: it cannot be changed from here
+      const pair = mergedKeyOfBook(def.key);
+      if (pair) {
+        const field = MERGED_VIEWS[pair].field;
+        const was = (original.data as Record<string, unknown> | null)?.[field];
+        if (typeof was === "string") checked.data[field] = was;
+        else delete checked.data[field];
+      }
 
       // Payments, vehicle timers and verifications stay; only completions and corrections are folded in
       await tx.registerEntry.deleteMany({ where: { parentId: original.id, kind: { in: ["COMPLETION", "CORRECTION"] } } });
@@ -2292,8 +2323,17 @@ export async function getFieldSuggestions(
   registerKey: string,
   fieldKeys: string[]
 ): Promise<{ values: Record<string, string[]>; fills?: Record<string, Record<string, Record<string, string>>> } | { error: string }> {
-  await requireRole("SECURITY", "ADMIN", "SECURITY_SUPERVISOR");
-  const def = await getEntryRegister(registerKey);
+  const user = await requireRole("SECURITY", "ADMIN", "SECURITY_SUPERVISOR");
+  // A merged view (Coolie Book, Gate Stock Register): what was typed in both of its books (those this login may see)
+  const view = isMergedKey(registerKey) ? registerKey : null;
+  const def = view ? mergedDef(view) : await getEntryRegister(registerKey);
+  const books = view ? bookKeysOf(view) : def ? [def.key] : [];
+  if (view) {
+    const access = await getRegisterAccess(user);
+    const allowed = books.filter((k) => access.canView(k));
+    if (!allowed.length) return { error: "Unknown register" };
+    books.splice(0, books.length, ...allowed);
+  }
   const keys = Array.isArray(fieldKeys) ? fieldKeys.filter((k) => typeof k === "string").slice(0, 5) : [];
   const suggestable = (k: string) => {
     const combo = def?.fields.find((x) => x.key === k)?.combo;
@@ -2301,7 +2341,7 @@ export async function getFieldSuggestions(
   };
   if (!def || !keys.length || keys.some((k) => !suggestable(k))) return { error: "Unknown register" };
   const rows = await prisma.registerEntry.findMany({
-    where: { register: def.key, kind: "ORIGINAL", createdAt: { gte: new Date(Date.now() - 180 * 86_400_000) } },
+    where: { register: books.length === 1 ? books[0] : { in: books }, kind: "ORIGINAL", createdAt: { gte: new Date(Date.now() - 180 * 86_400_000) } },
     orderBy: { createdAt: "desc" },
     take: 400,
     select: { data: true },

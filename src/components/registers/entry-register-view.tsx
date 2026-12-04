@@ -15,7 +15,7 @@ import { dt, IconAction, RowActions } from "@/components/ui/data-table";
 import { PagerBar } from "@/components/ui/pager-bar";
 import { cn, formatTime, withTimeout } from "@/lib/utils";
 import type { EntryRegister, FieldDef } from "@/lib/registers/definitions";
-import { isCoolieBook, coolieListOfBook, coolieListOfRow, type CoolieList, pendingActions, updatableFields, yesNoWords, ESTATE_BOOKS, detailEditFields, estateEditFields, ESTATE_CHANGE_HOURS, BILL_PAY_MODES, billStateOf } from "@/lib/registers/definitions";
+import { MERGED_VIEWS, bookKeysOf, isMergedKey, mergedKeyOfBook, mergedValueOf, isCoolieBook, coolieListOfBook, coolieListOfRow, type CoolieList, pendingActions, updatableFields, yesNoWords, ESTATE_BOOKS, detailEditFields, estateEditFields, ESTATE_CHANGE_HOURS, BILL_PAY_MODES, billStateOf } from "@/lib/registers/definitions";
 import { adminDeleteRegisterEntry, adminUpdateRegisterEntry, verifyRegisterEntry } from "@/server/actions/registers";
 import { fetchEntryList, invalidateEntryLists, markEntryListsStale, peekEntryList } from "./entry-list-cache";
 import { exitedWithoutHost, visitExitMessage } from "@/components/visits/visit-exit";
@@ -23,6 +23,7 @@ import { useLiveTopics } from "@/lib/realtime/live";
 import { actionErrorMessage } from "@/lib/deployment";
 import { AdminEditForm, CloseRecordForm, MovementForm, PhotoInput, RegisterForm, restoreRegisterDraft, takeRegisterDraft, wasFormOpen, type StaffOption, MultiPhotoInput, photoList } from "./register-form";
 import { useSecurityLook } from "@/lib/ui/security-look";
+import { useGateData } from "@/lib/gate-cache";
 import { exitBatches, workersInside } from "@/lib/registers/validate";
 import { formatFieldValue, formatInstant, newClientToken, formatClock } from "./format";
 import { displayValue, registerMessage, countPairs } from "./localize";
@@ -51,6 +52,8 @@ type Supplement = {
 };
 type Entry = {
   id: string;
+  /** The book the record is in (a merged list holds two books) */
+  register?: string;
   entryDate: string;
   createdAt: string;
   recordedByName: string;
@@ -85,6 +88,60 @@ function nextActionLabel(def: EntryRegister, current: Record<string, any>, t: Tr
 
 /** Table headings: a little larger and darker than the shared ones, so each column reads clearly */
 const TH = "text-xs! text-zinc-400! py-3.5!";
+
+/** Coolie / gate stock books (and their merged Security view): their records show a "Work for" tag */
+const hasWorkFor = (key: string) => isMergedKey(key) || !!mergedKeyOfBook(key);
+const isEstateBook = (key: string) => bookKeysOf(key).some((k) => ESTATE_BOOKS.includes(k));
+
+/** Small coloured tag (Work for / Labour type): the pair's first value one colour, the second another, anything else neutral */
+function WorkForTag({ book, value }: { book: string; value: string }) {
+  const t = useT();
+  const view = mergedKeyOfBook(book);
+  const i = view ? MERGED_VIEWS[view].values.findIndex((v) => v.toLowerCase() === value.toLowerCase()) : -1;
+  return (
+    <span
+      className={cn(
+        "inline-flex max-w-full items-center truncate rounded-lg px-2 py-0.5 text-sm font-bold whitespace-nowrap",
+        i === 0 ? "bg-violet-500/15 text-violet-700" : i === 1 ? "bg-teal-500/15 text-teal-700" : "bg-zinc-500/15 text-zinc-700"
+      )}
+    >
+      {t(value)}
+    </span>
+  );
+}
+
+/** The tag of a record in a book that belongs to a merged pair (also in the other logins' lists) */
+function tagOf(def: EntryRegister, e: Entry) {
+  const book = e.register ?? def.key;
+  return hasWorkFor(def.key) ? <WorkForTag book={book} value={mergedValueOf(book, e.current)} /> : null;
+}
+
+/** "Work for" / "Labour type" filter of a merged list: All, the pair's values, then every other typed value */
+function WorkForFilter({ view, value, onChange }: { view: keyof typeof MERGED_VIEWS; value: string; onChange: (v: string) => void }) {
+  const t = useT();
+  const v = MERGED_VIEWS[view];
+  // Typed values come from the same suggestion list the form uses (no extra request of its own)
+  const sug = useGateData<{ values?: Record<string, string[]> }>(
+    v.typed ? `suggest|${view}|${v.field}` : null,
+    () => callGate("getFieldSuggestions", [view, [v.field]], 15_000) as Promise<{ values?: Record<string, string[]> }>,
+    bookKeysOf(view).map((k) => `reg:${k}`)
+  );
+  const known = v.values.map((x) => x.toLowerCase());
+  const others = (sug.data?.values?.[v.field] ?? []).filter((x) => !known.includes(x.toLowerCase()));
+  return (
+    <label className="flex items-center gap-2.5">
+      <span className="shrink-0 text-sm font-bold text-zinc-300">{t(v.label)}</span>
+      <ThemedSelect value={value} onChange={(e) => onChange(e.target.value)} aria-label={t(v.label)} className="h-12 min-w-0 flex-1 rounded-full border-[1.5px] border-zinc-600 bg-zinc-950 px-4 text-base font-semibold text-zinc-100 sm:max-w-xs">
+        <option value="">{t("All")}</option>
+        {[...v.values, ...others].map((x) => (
+          <option key={x} value={x}>
+            {t(x)}
+          </option>
+        ))}
+      </ThemedSelect>
+    </label>
+  );
+}
 
 export function EntryRegisterView({
   def,
@@ -260,7 +317,7 @@ export function EntryRegisterView({
       }
       return;
     }
-    const params = { register: def.key, date: filters.dateParam, q: filters.q, page: filters.page, shift: filters.shift, ...(single ? { id: single.id } : {}) };
+    const params = { register: def.key, date: filters.dateParam, q: filters.q, page: filters.page, shift: filters.shift, ...(filters.workFor ? { workFor: filters.workFor } : {}), ...(single ? { id: single.id } : {}) };
     if (fresh) invalidateEntryLists(def.key);
     // A list seen before shows at once; the fresh copy replaces it quietly
     const cached = fresh || silent ? null : peekEntryList(params);
@@ -287,7 +344,7 @@ export function EntryRegisterView({
     }
     // `def` matters only for the Inside now list (its key is already a dependency)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [def.key, filters.dateParam, filters.q, filters.page, filters.shift, t, insideOnly, loadError]);
+  }, [def.key, filters.dateParam, filters.q, filters.page, filters.shift, filters.workFor, t, insideOnly, loadError]);
 
   const loadRef = useRef(load);
   useEffect(() => {
@@ -299,7 +356,7 @@ export function EntryRegisterView({
     const all = changed.includes("*");
     const regs = changed.filter((c) => c.startsWith("reg:")).map((c) => c.slice(4));
     markEntryListsStale(all ? "*" : regs);
-    if (!all && !regs.includes(def.key)) return;
+    if (!all && !bookKeysOf(def.key).some((k) => regs.includes(k))) return;
     // Every tablet hears the same ping: each waits a random moment (under 1.5 s) so they do not all ask the server at once
     const wait = Math.random() * 1500;
     setTimeout(() => loadRef.current(false, true).then((entries) => {
@@ -789,6 +846,8 @@ export function EntryRegisterView({
       />
       )}
 
+      {isMergedKey(def.key) && !insideOnly && <WorkForFilter view={def.key} value={filters.workFor} onChange={filters.setWorkFor} />}
+
       {shiftField && !insideOnly && (
         <div role="radiogroup" aria-label={t("Shift")} className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none]">
           <span className="shrink-0 text-xs font-medium text-zinc-500">{t("Shift")}</span>
@@ -905,6 +964,7 @@ export function EntryRegisterView({
                             </span>
                           )}
                           {open && !trip && openChip}
+                          {tagOf(def, e)}
                         </span>
                       </span>
                       {/* Each value with its small label, so it is clear what it is */}
@@ -943,7 +1003,7 @@ export function EntryRegisterView({
                       {insideOnly && (
                         <span className="mt-1 block text-xs font-semibold text-amber-600 tabular-nums">{openFor(e.createdAt)}</span>
                       )}
-                      {ESTATE_BOOKS.includes(def.key) && (
+                      {isEstateBook(def.key) && (
                         <span className="block">
                           <VerifyChip entry={e} />
                         </span>
@@ -972,7 +1032,7 @@ export function EntryRegisterView({
         {/* Larger screens: table */}
         {data && data.entries.length > 0 && (() => {
           // A Status column only when there is something to show in it
-          const statusNeeded = ESTATE_BOOKS.includes(def.key) || insideOnly || data.entries.some((e) => pendingActions(def, e.current).any || !!e.visit);
+          const statusNeeded = isEstateBook(def.key) || insideOnly || data.entries.some((e) => pendingActions(def, e.current).any || !!e.visit);
           return (
           <div className={cn(dt.wrap, "hidden xl:block")}>
             <table className={dt.table}>
@@ -1011,6 +1071,7 @@ export function EntryRegisterView({
                       )}
                       {columns.map((c, i) => (
                         <td key={c.key} className={cn(dt.td, "max-w-[260px] truncate whitespace-nowrap text-[15px]", i === 0 ? "font-semibold text-zinc-100" : "text-zinc-200")}>
+                          {i === 0 && hasWorkFor(def.key) && <span className="mr-2 align-middle">{tagOf(def, e)}</span>}
                           {displayValue(c, cellOf(c, e.current), t)}
                         </td>
                       ))}
@@ -1024,10 +1085,10 @@ export function EntryRegisterView({
                         <td className={dt.td}>
                           <span className="flex flex-wrap items-center gap-1.5">
                             {open && openChip}
-                            {ESTATE_BOOKS.includes(def.key) && <VerifyChip entry={e} />}
+                            {isEstateBook(def.key) && <VerifyChip entry={e} />}
                             {e.visit && <MeetingChip visit={e.visit} />}
                             {insideOnly && <span className="text-xs font-semibold text-amber-600">{openFor(e.createdAt)}</span>}
-                            {!open && !ESTATE_BOOKS.includes(def.key) && !e.visit && !insideOnly && <span className="text-zinc-600">—</span>}
+                            {!open && !isEstateBook(def.key) && !e.visit && !insideOnly && <span className="text-zinc-600">—</span>}
                           </span>
                         </td>
                       )}
@@ -2702,7 +2763,8 @@ function EntryDetails({
   return (
     <div className="space-y-5">
       {/* Estate Manager books: verified or not, first */}
-      {ESTATE_BOOKS.includes(def.key) && <VerificationCard entry={entry} onVerify={onVerify} />}
+      {isEstateBook(def.key) && <VerificationCard entry={entry} onVerify={onVerify} />}
+      {hasWorkFor(def.key) && <div>{tagOf(def, entry)}</div>}
 
       {oneWay && (
         <div className="flex items-start gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-3">

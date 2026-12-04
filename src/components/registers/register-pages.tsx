@@ -39,7 +39,7 @@ import {
   type LucideIcon, History, EyeOff, X } from "lucide-react";
 import { BackButton } from "@/components/ui/back-button";
 import { GoBackButton } from "@/components/ui/go-back-button";
-import { REGISTERS, REGISTER_BY_KEY, SECURITY_EDITABLE_REGISTERS, canEstateAct, isEntryRegister, type RegisterDef, type RegisterKey } from "@/lib/registers/definitions";
+import { REGISTERS, REGISTER_BY_KEY, SECURITY_EDITABLE_REGISTERS, bookKeysOf, canEstateAct, isEntryRegister, isMergedKey, mergedDef, mergedKeyOfBook, type RegisterDef, type RegisterKey } from "@/lib/registers/definitions";
 import { slugForKey } from "@/lib/registers/custom";
 import { useGateData } from "@/lib/gate-cache";
 import { REGISTER_COUNTS_QUERY } from "@/lib/gate-queries";
@@ -50,6 +50,7 @@ import { useLiveTopics } from "@/lib/realtime/live";
 import dynamic from "next/dynamic";
 import { Modal } from "@/components/ui/primitives";
 import { Switch } from "@/components/ui/switch";
+import { AddGuardTile } from "./add-guard";
 import { setRegisterSecurityHidden } from "@/server/actions/register-visibility";
 import { QuickEntryModal } from "./quick-entry";
 import type { CheckInRegister } from "@/components/visits/arrival-alert";
@@ -136,6 +137,23 @@ export const REGISTER_ICON: Record<RegisterKey, LucideIcon> = {
 };
 
 
+/** Security sees each pair of coolie / stock books as one tile (see MERGED_VIEWS): the first book of a pair becomes the tile */
+function mergeTiles(list: RegisterDef[]): RegisterDef[] {
+  const out: RegisterDef[] = [];
+  const done = new Set<string>();
+  for (const r of list) {
+    const view = mergedKeyOfBook(r.key);
+    if (!view) out.push(r);
+    else if (!done.has(view)) {
+      done.add(view);
+      out.push(mergedDef(view));
+    }
+  }
+  return out;
+}
+
+const TILE_ICON: Record<string, LucideIcon> = { ...REGISTER_ICON, COOLIES: HardHat, STOCK: Package, LABOUR: HardHat };
+
 /** Create & manage registers (the builder): loaded when its panel is first opened (or the button touched) */
 const loadRegisterBuilder = () => import("./register-builder");
 const RegisterManager = dynamic(() => loadRegisterBuilder().then((m) => m.RegisterManager), {
@@ -213,6 +231,9 @@ export function RegistersHub({
   // The live listener keeps the connection up while this list is open.
   const countsData = useGateData<Record<string, number>>(REGISTER_COUNTS_QUERY.key, REGISTER_COUNTS_QUERY.fetch, REGISTER_COUNTS_QUERY.topics);
   const counts = countsData.data ?? {};
+  // A merged tile (Coolie Book, Gate Stock Register) adds up its two books
+  const todayOf = (key: string) => bookKeysOf(key).reduce((sum, k) => sum + (counts[k] ?? 0), 0);
+  const openOf = (key: string) => bookKeysOf(key).reduce((sum, k) => sum + (counts[`open:${k}`] ?? 0), 0);
   useLiveTopics(["reg:"], () => {});
   // Security: this tab is where Go Back returns from a book
   useEffect(() => {
@@ -252,10 +273,10 @@ export function RegistersHub({
   /** Opening a register: asks first when someone is still inside (Security); otherwise opens it */
   const openRegister = (e: React.MouseEvent, key: string, href: string, name: string) => {
     rememberOpenedRegister(key);
-    const open = counts[`open:${key}`] ?? 0;
+    const open = openOf(key);
     if (!isSecurity || open <= 0) return;
     e.preventDefault();
-    const def = REGISTER_BY_KEY[key as RegisterKey];
+    const def = isMergedKey(key) ? mergedDef(key) : REGISTER_BY_KEY[key as RegisterKey];
     setInsideChoice({ href, name, open, out: !!def && isEntryRegister(def) && startsWithOut(def) });
   };
 
@@ -287,8 +308,9 @@ export function RegistersHub({
     .sort((a, b) => passBookRank(a.r.key) - passBookRank(b.r.key) || a.i - b.i)
     .map(({ r }) => r);
   const q = query.trim().toLowerCase();
+  const tiles = isSecurity ? mergeTiles(visible) : visible;
   const list = q
-    ? visible.filter((r) => `${r.title} ${t(r.title)} ${r.description} ${t(r.description)}`.toLowerCase().includes(q))
+    ? tiles.filter((r) => `${r.title} ${t(r.title)} ${r.description} ${t(r.description)}`.toLowerCase().includes(q))
     : visible;
 
   return (
@@ -397,7 +419,8 @@ export function RegistersHub({
           [...(isSecurity ? [...REGISTER_GROUPS.filter((g) => g.title === "Staff"), ...REGISTER_GROUPS.filter((g) => g.title !== "Staff")] : REGISTER_GROUPS), { title: OTHER_GROUP, keys: [] as string[] }]
       ).map((group) => {
         const known = new Set(REGISTER_GROUPS.flatMap((g) => g.keys));
-        const rows = list.filter((r) => (group.title === OTHER_GROUP ? !known.has(r.key) : group.keys.includes(r.key)));
+        const inGroup = (key: string) => bookKeysOf(key).some((k) => group.keys.includes(k));
+        const rows = list.filter((r) => (group.title === OTHER_GROUP ? !bookKeysOf(r.key).some((k) => known.has(k)) : inGroup(r.key)));
         if (rows.length === 0) return null;
         return (
       <section key={group.title} className="space-y-2.5">
@@ -421,15 +444,15 @@ export function RegistersHub({
         }
       >
         {rows.map((r) => {
-          const Icon = REGISTER_ICON[r.key as RegisterKey] ?? ClipboardList;
+          const Icon = TILE_ICON[r.key] ?? ClipboardList;
           // Security: the Visitors Book is the Visitors screen itself (its 4 buttons; no second visitors screen)
           const href = isSecurity && r.key === "VISITORS" ? "/security/visitors" : `${base}/registers/${slugForKey(r.key)}`;
-          const n = counts[r.key] ?? 0;
+          const n = todayOf(r.key);
           // Visitors Book / Admission Book: a QR button shows the check-in QR here (visitors fill the form on their phone)
           const checkInQr = isSecurity && (r.key === "VISITORS" || (r.key === "ADMISSION" && creatable.includes(r.key)));
           // "+": entry registers open their form here
           // Attendance opens its monthly sheet instead of a form
-          const quickAdd = isEntryRegister(r) && creatable.includes(r.key) && !["SECURITY_ATTENDANCE", "SECURITY_DAILY", "GUARD_PINS"].includes(r.key);
+          const quickAdd = isEntryRegister(r) && bookKeysOf(r.key).some((k) => creatable.includes(k)) && !["SECURITY_ATTENDANCE", "SECURITY_DAILY", "GUARD_PINS"].includes(r.key);
           // On touch: the register's page and its list start loading while the tap completes
           const prefetch = () => {
             router.prefetch(href);
@@ -517,11 +540,11 @@ export function RegistersHub({
                     <Icon className="h-6 w-6" aria-hidden="true" />
                   </span>
                   <span className="break-words text-base font-bold leading-snug text-zinc-100 sm:text-lg">{tileName}</span>
-                  {(n > 0 || (counts[`open:${r.key}`] ?? 0) > 0) && (
+                  {(n > 0 || openOf(r.key) > 0) && (
                     <span className="mt-auto flex flex-wrap gap-1.5">
-                      {(counts[`open:${r.key}`] ?? 0) > 0 && (
+                      {openOf(r.key) > 0 && (
                         <span className="w-fit rounded-full bg-amber-500 px-2.5 py-0.5 text-sm font-bold tabular-nums text-white">
-                          {t(isEntryRegister(r) && startsWithOut(r) ? "{n} out" : "{n} inside", { n: counts[`open:${r.key}`] })}
+                          {t(isEntryRegister(r) && startsWithOut(r) ? "{n} out" : "{n} inside", { n: openOf(r.key) })}
                         </span>
                       )}
                       {n > 0 && (
@@ -537,7 +560,7 @@ export function RegistersHub({
             );
           }
           // Other logins: one white card per register (the whole card opens it; QR / + sit in its corner)
-          const openNow = counts[`open:${r.key}`] ?? 0;
+          const openNow = openOf(r.key);
           const action = checkInQr || quickAdd;
           return (
             <li key={r.key} data-register-row={r.key} className="relative min-w-0 rounded-3xl transition-colors duration-700">
@@ -615,6 +638,8 @@ export function RegistersHub({
             </li>
           );
         })}
+        {/* Head Security (the only guard who sees the Security Passwords book): add a new guard and their login */}
+        {isSecurity && group.title === "Staff" && !hidden.includes("GUARD_PINS") && <AddGuardTile />}
       </ul>
       </section>
         );
@@ -689,7 +714,7 @@ export function RegistersHub({
       {quickKey && (
         <QuickEntryModal
           registerKey={quickKey}
-          def={allRegisters.find((r) => r.key === quickKey)}
+          def={tiles.find((r) => r.key === quickKey) ?? allRegisters.find((r) => r.key === quickKey)}
           onClose={() => setQuickKey(null)}
           onSaved={() => void countsData.reload()}
         />
