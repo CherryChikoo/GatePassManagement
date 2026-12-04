@@ -1879,6 +1879,8 @@ export const te: Record<string, string> = {
   "Not scanned yet": "ఇంకా స్కాన్ చేయలేదు",
   "Entry only": "లోపలికి మాత్రమే",
   "Exit only": "బయటకు మాత్రమే",
+  "Gate tablet PIN: the first 4 digits of the mobile. Email password: the full mobile number. The Admin is told.": "గేట్ టాబ్లెట్ PIN: మొబైల్ మొదటి 4 అంకెలు. ఈమెయిల్ పాస్‌వర్డ్: పూర్తి మొబైల్ నంబర్. అడ్మిన్‌కు తెలియజేయబడుతుంది.",
+  "Their full 10-digit mobile number": "వారి పూర్తి 10 అంకెల మొబైల్ నంబర్",
   "Only Head Security or the Main Admin can add a guard": "హెడ్ సెక్యూరిటీ లేదా మెయిన్ అడ్మిన్ మాత్రమే గార్డును చేర్చగలరు",
   "Could not add the guard. Please try again.": "గార్డును చేర్చలేకపోయాం. మళ్ళీ ప్రయత్నించండి.",
   "Their gate tablet PIN will be the first 4 digits of the mobile number. The Admin is told.": "వారి గేట్ టాబ్లెట్ PIN మొబైల్ నంబర్ మొదటి 4 అంకెలు. అడ్మిన్‌కు తెలియజేయబడుతుంది.",

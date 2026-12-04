@@ -278,8 +278,8 @@ function emailBase(name: string): string {
  * Head Security (or Admin) adds a guard at their gate: a login is made at once.
  * - Sign-in name: their name @rcee.ac.in (a number is added if taken), e.g. ramesh@rcee.ac.in
  * - Gate tablet PIN: the first 4 digits of their phone (written in the Security Passwords book)
- * - Email password: a random one nobody sees (guards sign in on the gate tablet with their PIN;
- *   the Admin can set a password from the Users screen if one is ever needed)
+ * - Email password: their full 10-digit mobile number (owner's choice; the PIN is too short for a
+ *   password). The "change your starting password" reminder shows until they change it.
  * - Every active Admin is told who was added and by whom.
  */
 export async function addGuardByHead(input: { name: string; phone: string; rank: string }) {
@@ -306,7 +306,7 @@ export async function addGuardByHead(input: { name: string; phone: string; rank:
   const supa = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { autoRefreshToken: false, persistSession: false } });
   const { data: auth, error: authError } = await supa.auth.admin.createUser({
     email,
-    password: `${randomUUID()}Aa1!`,
+    password: phone,
     email_confirm: true,
     user_metadata: { name, full_name: name, display_name: name, phone, must_change_password: true },
   });

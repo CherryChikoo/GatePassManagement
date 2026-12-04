@@ -81,6 +81,10 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
               <dt className="text-sm font-semibold text-zinc-500">{t("Sign-in name")}</dt>
               <dd className="break-all font-bold text-zinc-100">{done.email}</dd>
             </div>
+            <div>
+              <dt className="text-sm font-semibold text-zinc-500">{t("Password")}</dt>
+              <dd className="font-bold text-zinc-100">{t("Their full 10-digit mobile number")}</dd>
+            </div>
           </dl>
           <button type="button" onClick={onClose} className="h-14 w-full rounded-2xl bg-orange-600 text-lg font-bold text-white active:scale-[0.99]">
             {t("Done")}
@@ -129,7 +133,7 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
             </div>
           </fieldset>
           <p className="rounded-2xl bg-zinc-950 px-4 py-3 text-sm font-medium text-zinc-300">
-            {t("Their gate tablet PIN will be the first 4 digits of the mobile number. The Admin is told.")}
+            {t("Gate tablet PIN: the first 4 digits of the mobile. Email password: the full mobile number. The Admin is told.")}
           </p>
           {error && (
             <p role="alert" className="rounded-2xl border-2 border-red-500/40 bg-red-50 px-4 py-3 text-base font-bold text-red-700">
