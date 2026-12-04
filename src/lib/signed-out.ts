@@ -146,6 +146,8 @@ export function signOutEverywhere(to = "/login"): Promise<boolean> {
       store?.broadcastSessionEvent("logout");
       store?.useAppStore.getState().reset();
     } catch {}
+    // The blank screen is drawn before leaving, so the Back / swipe snapshot of this page shows nothing
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
     // Replace (not push) so Back/swipe cannot return to the signed-in screens
     window.location.replace(target);
     return true;
@@ -309,6 +311,8 @@ export function goToSignIn(reason: SignOutReason = "ended") {
 export function resetActivity() {
   try {
     localStorage.setItem(IDLE_KEY, String(Date.now()));
+    // Signed in again: Back / swipe no longer needs to be sent to the sign-in page
+    sessionStorage.removeItem("gatepass:signed-out");
   } catch {
     // storage blocked: nothing kept
   }

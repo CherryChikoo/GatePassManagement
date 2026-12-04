@@ -33,21 +33,33 @@ export function SignOutNotice() {
   // Back / swipe after signing out: never show the old screen (reload → the server sends it to sign-in)
   useEffect(() => {
     const onLogin = window.location.pathname === "/login";
-    let signedOut = false;
-    try {
-      const at = Number(sessionStorage.getItem("gatepass:signed-out") || 0);
-      // Only a fresh flag redirects, and only once: a stale one (login still valid) is cleared
-      signedOut = !onLogin && at > 0 && Date.now() - at < 30_000;
-      sessionStorage.removeItem("gatepass:signed-out");
-    } catch {}
-    if (onLogin) document.documentElement.classList.remove("signed-out");
-    else if (signedOut) {
+    // Signed out in this tab (kept until the next sign-in, up to 12 hours): a signed-in screen reached
+    // by Back / swipe goes straight to the sign-in page, showing nothing. Used once, so it can never loop.
+    const signedOutHere = () => {
+      try {
+        const at = Number(sessionStorage.getItem("gatepass:signed-out") || 0);
+        return at > 0 && Date.now() - at < 12 * 60 * 60_000;
+      } catch {
+        return false;
+      }
+    };
+    const toSignIn = () => {
       document.documentElement.classList.add("signed-out");
+      try {
+        sessionStorage.removeItem("gatepass:signed-out");
+      } catch {}
       window.location.replace("/login");
-    }
-    // The only back / forward-cache reload handler in the portal (the store has none)
+    };
+    if (onLogin) document.documentElement.classList.remove("signed-out");
+    else if (signedOutHere()) toSignIn();
+    else
+      try {
+        sessionStorage.removeItem("gatepass:signed-out");
+      } catch {}
+    // The only back / forward-cache handler in the portal (the store has none)
     const onShow = (e: PageTransitionEvent) => {
       if (!e.persisted || window.location.pathname === "/login") return;
+      if (signedOutHere()) return toSignIn();
       document.documentElement.classList.add("signed-out");
       window.location.reload();
     };
