@@ -257,6 +257,12 @@ export async function searchKeyStudents(query: string): Promise<KeyStudent[]> {
  * typed that is not in the list is kept as typed, without them.
  */
 async function fillKeyHolder(data: RegisterData) {
+  // "Other" (neither faculty nor student): the typed name and the optional phone stay as typed
+  if (data.holderType === "Other") {
+    data.holderId = null;
+    data.holderDetails = "Other";
+    return;
+  }
   const id = typeof data.holderId === "string" ? data.holderId.trim() : "";
   data.phone = null;
   data.holderDetails = null;
@@ -2460,6 +2466,127 @@ export async function getCarBoard(registerKey: string = "CAR_BOOK"): Promise<{ s
   // Cars that are out first, then by name
   const cars = [...seen.values()].sort((x, y) => (x.state === y.state ? (x.name || x.number).localeCompare(y.name || y.number) : x.state === "out" ? -1 : 1));
   return { success: true, cars };
+}
+
+export type KeyOnBoard = {
+  /** Lower-case, single-spaced name: what the key is matched by */
+  key: string;
+  name: string;
+  place: string;
+  /** "out": has an open record (not returned); "in": at the office */
+  state: "in" | "out";
+  /** When it went out (ISO) */
+  since: string | null;
+  /** Who has it, and their details (department, designation) */
+  holder: string;
+  holderDetails: string;
+  /** The open record the In button completes */
+  openId: string | null;
+  /** In the key list (false: only seen in older hand-typed records) */
+  listed: boolean;
+};
+
+const keyId = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").toLowerCase() : "");
+
+/**
+ * Keys Book board: the college's key list with where each key is now. Two small
+ * reads at once (the list; the Keys Book records still waiting for In).
+ */
+export async function getKeyBoard(): Promise<{ success: true; keys: KeyOnBoard[]; canAdd: boolean } | { error: string }> {
+  const user = await requireRole(...VIEW_ROLES);
+  const access = await getRegisterAccess(user);
+  const def = await getEntryRegister("KEYS");
+  if (!def || !access.canView("KEYS")) return { error: "Unknown register" };
+  const [list, open] = await Promise.all([
+    prisma.registerEntry.findMany({
+      where: { register: "KEY_LIST", kind: "ORIGINAL" },
+      orderBy: { createdAt: "asc" },
+      take: 1000,
+      select: { data: true },
+    }),
+    prisma.registerEntry.findMany({
+      where: { register: "KEYS", kind: "ORIGINAL", supplements: { none: { kind: "COMPLETION" } } },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+      select: { id: true, data: true, createdAt: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+    }),
+  ]);
+  // The newest open record of each key name decides where it is
+  const outBy = new Map<string, KeyOnBoard>();
+  for (const r of open) {
+    const d = effectiveData(def, r.data as RegisterData, r.supplements);
+    const name = typeof d.keyName === "string" ? d.keyName.trim() : "";
+    const k = keyId(name);
+    if (!k || outBy.has(k)) continue;
+    // Waiting for In = the key is out
+    if (pendingActions(def, d).next?.direction !== "IN") continue;
+    const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+    outBy.set(k, {
+      key: k,
+      name,
+      place: "",
+      state: "out",
+      since: r.createdAt.toISOString(),
+      holder: text(d.personName) || text(d.keyTakenBy) || "",
+      holderDetails: text(d.holderDetails),
+      openId: r.id,
+      listed: false,
+    });
+  }
+  const keys: KeyOnBoard[] = [];
+  const seen = new Set<string>();
+  for (const row of list) {
+    const d = (row.data ?? {}) as Record<string, unknown>;
+    const name = typeof d.keyName === "string" ? d.keyName.trim() : "";
+    const k = keyId(name);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    const place = typeof d.place === "string" ? d.place.trim() : "";
+    const o = outBy.get(k);
+    keys.push(o ? { ...o, name, place, listed: true } : { key: k, name, place, state: "in", since: null, holder: "", holderDetails: "", openId: null, listed: true });
+  }
+  // Open records of keys that are not in the list (typed by hand before): shown under their typed name
+  for (const [k, o] of outBy) if (!seen.has(k)) keys.push(o);
+  keys.sort((x, y) => (x.state === y.state ? x.name.localeCompare(y.name) : x.state === "out" ? -1 : 1));
+  return { success: true, keys, canAdd: access.canCreate("KEY_LIST") };
+}
+
+/** Keys Book board: registers a new key (name, optional place). A name already in the list (any case) is refused. */
+export async function addBoardKey(name: string, place: string, clientToken: string) {
+  const user = await requireRole("SECURITY", "ADMIN");
+  if (!(await getRegisterAccess(user)).canCreate("KEY_LIST")) return { error: "You are not allowed to add to this register" };
+  if (typeof clientToken !== "string" || !TOKEN_RE.test(clientToken)) return { error: "Invalid form. Reload the page." };
+  const keyName = typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "";
+  const where = typeof place === "string" ? place.trim().replace(/\s+/g, " ") : "";
+  if (!keyName) return { error: "Key name is required" };
+  if (keyName.length > 100 || where.length > 100) return { error: "At most 100 characters" };
+  if (await savedByToken(clientToken)) return { success: true, duplicate: true };
+  try {
+    const res = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"key-list"}))`;
+      const rows = await tx.registerEntry.findMany({ where: { register: "KEY_LIST", kind: "ORIGINAL" }, take: 1000, select: { data: true } });
+      const wanted = keyId(keyName);
+      if (rows.some((r) => keyId((r.data as Record<string, unknown> | null)?.keyName) === wanted)) return { error: "This key is already in the list" };
+      await tx.registerEntry.create({
+        data: {
+          register: "KEY_LIST",
+          kind: "ORIGINAL",
+          entryDate: istDateToInstant(istDateString()),
+          data: { keyName, place: where || null },
+          searchText: `${keyName} ${where}`.toLowerCase(),
+          clientToken,
+          ...(await recorderSnapshot(user)),
+        },
+      });
+      return { success: true as const };
+    });
+    if ("success" in res) revalidateRegisters("KEYS");
+    return res;
+  } catch (err: any) {
+    if (err?.code === "P2002") return { success: true, duplicate: true };
+    console.error("[addBoardKey] failed:", err?.message);
+    return { error: "Could not save. Please try again." };
+  }
 }
 
 // ─── Estate Manager: verifying the stock, labour and work-vehicle books ───

@@ -2,7 +2,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/providers/language-provider";
 
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import {
@@ -60,6 +60,7 @@ import { AttendanceSheetView } from "./attendance-sheet";
 import { SecurityDutyView, prefetchSecurityDuty } from "./security-duty";
 import { GuardPinBook } from "./guard-pin-book";
 import { CarBoard } from "./car-board";
+import { AddKeyModal, KeyBoard } from "./key-board";
 import { localizeRegister } from "./localize";
 import { FacultyBookView, prefetchBookView,
   StudentBookView, HomeOutingSummaryView, HostelOutingView, VisitorsBookView } from "./derived-views";
@@ -134,6 +135,7 @@ export const REGISTER_ICON: Record<RegisterKey, LucideIcon> = {
   KEYS: KeyRound,
   RETURNABLE: Undo2,
   VEHICLE_FLEET: Car,
+  KEY_LIST: KeyRound,
 };
 
 
@@ -153,7 +155,7 @@ function mergeTiles(list: RegisterDef[]): RegisterDef[] {
 }
 
 /** Old books Security never sees (records kept for the other logins) */
-const SECURITY_RETIRED = ["AUTO_BOOK", "SIROS_LABOUR_CONTRACT", "COOLI_BOOK", "VEHICLE_FLEET"];
+const SECURITY_RETIRED = ["AUTO_BOOK", "SIROS_LABOUR_CONTRACT", "COOLI_BOOK", "VEHICLE_FLEET", "KEY_LIST"];
 
 const TILE_ICON: Record<string, LucideIcon> = { ...REGISTER_ICON, COOLIES: HardHat, STOCK: Package, LABOUR: HardHat };
 
@@ -306,7 +308,7 @@ export function RegistersHub({
     const open = openOf(key);
     if (open <= 0) return;
     const def = isMergedKey(key) ? mergedDef(key) : REGISTER_BY_KEY[key as RegisterKey];
-    if (!def || !isEntryRegister(def) || !hasInsideChoice(def) || def.key === "CAR_BOOK" || def.key === "AUTO_IN_OUT") return;
+    if (!def || !isEntryRegister(def) || !hasInsideChoice(def) || def.key === "CAR_BOOK" || def.key === "AUTO_IN_OUT" || def.key === "KEYS") return;
     e.preventDefault();
     setInsideChoice({ href, name, open, out: startsWithOut(def) });
   };
@@ -798,7 +800,9 @@ export function RegistersHub({
         </div>
       </Modal>
 
-      {quickKey && (
+      {/* Keys Book: "+" registers a new key (the board does the Out / In) */}
+      {quickKey === "KEYS" && <AddKeyModal onClose={() => setQuickKey(null)} onSaved={() => void countsData.reload()} />}
+      {quickKey && quickKey !== "KEYS" && (
         <QuickEntryModal
           registerKey={quickKey}
           def={tiles.find((r) => r.key === quickKey) ?? allRegisters.find((r) => r.key === quickKey)}
@@ -849,7 +853,7 @@ export function RegisterPage({
   const base = BASE[viewer];
   const isSecurity = viewer === "SECURITY";
   // Car Book / Auto Book (Security): the vehicle cards only; the records open with a button
-  const boardBook = def.key === "CAR_BOOK" || def.key === "AUTO_IN_OUT";
+  const boardBook = def.key === "CAR_BOOK" || def.key === "AUTO_IN_OUT" || def.key === "KEYS";
   // Car / Auto Book: the vehicle cards first; the records open from the button at the top (every login).
   // Other books show their records straight away.
   const [showRecords, setShowRecords] = useState(!boardBook);
@@ -859,6 +863,8 @@ export function RegisterPage({
   // The tab shown: switched here at once (only the address is updated, no page load)
   const [insideTab, setInsideTab] = useState(() => params.get("view") === "inside");
   const insideView = canInside && insideTab;
+  // The tab lights up at once; the list under it follows after the taps settle (fast taps no longer rebuild it each time)
+  const listInside = useDeferredValue(insideView);
   const showTab = (inside: boolean) => {
     setInsideTab(inside);
     try {
@@ -922,7 +928,8 @@ export function RegisterPage({
             {showRecords ? t("Hide records") : t("View records")}
           </button>
         )}
-        {boardBook && !(isSecurity && showRecords) && <CarBoard registerKey={def.key as "CAR_BOOK" | "AUTO_IN_OUT"} canAct={canCreate && isSecurity} />}
+        {boardBook && !(isSecurity && showRecords) &&
+          (def.key === "KEYS" ? <KeyBoard canAct={canCreate && isSecurity} /> : <CarBoard registerKey={def.key as "CAR_BOOK" | "AUTO_IN_OUT"} canAct={canCreate && isSecurity} />)}
         {/* Still inside / All records: two tabs (Security) */}
         {canInside && isSecurity && (
           <div role="tablist" className="grid grid-cols-2 gap-2 rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-950 p-1.5">
@@ -955,7 +962,7 @@ export function RegisterPage({
         )}
         {(!boardBook || (isSecurity && showRecords)) && (
         <EntryRegisterView
-          key={insideView ? "inside" : "all"}
+          key={listInside ? "inside" : "all"}
           def={def}
           canCreate={canCreate}
           canAdminEdit={viewer === "ADMIN"}
@@ -965,7 +972,7 @@ export function RegisterPage({
           canEstateEdit={estateActs}
           canCoolieOut={estateActs || viewer === "ADMIN"}
           canCooliePay={(estateActs && (estateRole === "CIVIL_ENGINEER" || estateRole === "CIVIL_SUPERVISOR")) || viewer === "ADMIN"}
-          insideOnly={insideView}
+          insideOnly={listInside}
         />
         )}
       </>

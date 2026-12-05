@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useCamera } from "@/components/ui/camera-capture";
 import { HostPicker } from "@/components/visits/host-picker";
 import { ConfirmDialog } from "@/components/ui/alert-dialog";
-import { AlertCircle, Briefcase, FileText, CalendarDays, Camera, CheckCircle2, FileX, ChevronDown, Clock, GraduationCap, History, Info, KeyRound, ImagePlus, Loader2, LogIn, LogOut, Mic, Plus, PlusCircle, RotateCcw, Save, Search, Trash2, Undo2, X } from "lucide-react";
+import { AlertCircle, Briefcase, FileText, CalendarDays, Camera, CheckCircle2, FileX, ChevronDown, Clock, GraduationCap, History, Info, KeyRound, ImagePlus, Loader2, LogIn, LogOut, Mic, Plus, PlusCircle, RotateCcw, Save, Search, Trash2, Undo2, User, X } from "lucide-react";
 import { callGate, warmGate } from "@/lib/gate-call";
 import { Time12Input } from "@/components/ui/time-field";
 import { DepartmentSelect } from "@/components/ui/department-select";
@@ -563,13 +563,14 @@ function KeyStudentInput({
  * list (type to search) or the student search. The phone number and details
  * are added from their account when saved (no typing).
  */
-function KeyHolderInput({
+export function KeyHolderInput({
   id,
   value,
   onChange,
   values,
   setValue,
   required,
+  allowOther = false,
 }: {
   id: string;
   value: string;
@@ -577,6 +578,8 @@ function KeyHolderInput({
   values: Values;
   setValue: (key: string, v: string) => void;
   required?: boolean;
+  /** Keys Book board: a third choice, "Other" (a typed name and an optional phone) */
+  allowOther?: boolean;
 }) {
   const t = useT();
   const type = String(values.holderType ?? "");
@@ -585,6 +588,7 @@ function KeyHolderInput({
     if (next === type) return;
     setValue("holderType", next);
     setValue("holderId", "");
+    setValue("phone", "");
     onChange("");
   };
   const typed = (v: string) => {
@@ -597,8 +601,8 @@ function KeyHolderInput({
   const PickedIcon = isStudent ? GraduationCap : Briefcase;
   return (
     <div className="space-y-3">
-      <div role="group" aria-label={t("Faculty / Student")} className="grid grid-cols-2 gap-2">
-        {HOLDER_TYPES.map(({ value: v, icon: Icon }) => {
+      <div role="group" aria-label={t("Faculty / Student")} className={cn("grid gap-2", allowOther ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")}>
+        {(allowOther ? [...HOLDER_TYPES, { value: "Other", icon: User }] : HOLDER_TYPES).map(({ value: v, icon: Icon }) => {
           const on = type === v;
           return (
             <button
@@ -608,12 +612,13 @@ function KeyHolderInput({
               onClick={() => choose(v)}
               className={cn(
                 "flex min-h-14 min-w-0 items-center justify-center gap-1.5 rounded-2xl border-2 px-2 py-1.5 text-center text-base font-bold leading-tight outline-none transition-[background-color,border-color,color,transform] focus-visible:ring-4 focus-visible:ring-orange-500/30 active:scale-[0.98] sm:min-h-16 sm:gap-2 sm:text-lg",
+                v === "Other" && "col-span-2 sm:col-span-1",
                 on ? "border-orange-600 bg-orange-600 text-white shadow-sm" : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-orange-500/60"
               )}
             >
               {on ? <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" /> : <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />}
               {/* Wraps onto two lines when the words are long (Telugu), never cut off */}
-              <span className="min-w-0 break-words">{t(isStudentValue(v) ? "Student" : "Faculty / Staff")}</span>
+              <span className="min-w-0 break-words">{t(v === "Other" ? "Other" : isStudentValue(v) ? "Student" : "Faculty / Staff")}</span>
             </button>
           );
         })}
@@ -654,6 +659,34 @@ function KeyHolderInput({
             setValue("holderId", s.roll);
           }}
         />
+      ) : type === "Other" ? (
+        /* Neither faculty nor student: the name typed, and the phone if known */
+        <div className="space-y-2">
+          <input
+            id={id}
+            type="text"
+            value={value}
+            maxLength={100}
+            required={required}
+            autoComplete="off"
+            placeholder={t("Name")}
+            aria-label={t("Name")}
+            onChange={(e) => onChange(e.target.value)}
+            className={inputCls}
+          />
+          <input
+            id={`${id}-phone`}
+            type="tel"
+            inputMode="tel"
+            value={String(values.phone ?? "")}
+            maxLength={20}
+            autoComplete="off"
+            placeholder={t("Phone Number (optional)")}
+            aria-label={t("Phone Number (optional)")}
+            onChange={(e) => setValue("phone", e.target.value.replace(/[^0-9+\s-]/g, ""))}
+            className={inputCls}
+          />
+        </div>
       ) : null}
     </div>
   );

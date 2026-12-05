@@ -272,6 +272,8 @@ export const REGISTER_KEYS = [
   "WORK_VEHICLES",
   /** Drivers / cars / autos registered at the Car Book and Auto Book (never listed as a register) */
   "VEHICLE_FLEET",
+  /** The keys the college has (registered at the Keys Book board; never listed as a register) */
+  "KEY_LIST",
 ] as const;
 
 export type RegisterKey = (typeof REGISTER_KEYS)[number];
@@ -1069,7 +1071,7 @@ export const REGISTERS: RegisterDef[] = [
       { key: "personName", label: "Key taken by", type: "keyHolder", wide: true },
       { key: "keyName", label: "Key Details", type: "text", placeholder: "Which key / room", wide: true },
       // Set by the "Key taken by" box and the server (not typed)
-      { key: "holderType", label: "Faculty / Student", type: "select", options: ["Faculty / Staff", "Student"], formHidden: true },
+      { key: "holderType", label: "Faculty / Student", type: "select", options: ["Faculty / Staff", "Student", "Other"], formHidden: true },
       { key: "holderId", label: "Employee ID / Roll Number", type: "text", formHidden: true },
       { key: "holderDetails", label: "Details", type: "text", formHidden: true },
       { key: "phone", label: "Phone Number", type: "phone", formHidden: true },
@@ -1164,6 +1166,21 @@ export const REGISTERS: RegisterDef[] = [
       { key: "vehicleName", label: "Vehicle Name", type: "text" },
       { key: "vehicleNumber", label: "Vehicle Number", type: "text" },
       { key: "vehicleType", label: "Vehicle Type", type: "select", options: ["Car", "Auto"] },
+    ],
+  },
+  {
+    kind: "entry",
+    key: "KEY_LIST",
+    number: 21,
+    // Hidden from every register list (src/lib/registers/access.ts): filled only
+    // from "Add key" on the Keys Book board.
+    title: "Key List",
+    description: "The keys the college has, registered at the Keys Book board.",
+    required: ["keyName"],
+    listFields: ["keyName", "place"],
+    fields: [
+      { key: "keyName", label: "Key Name", type: "text" },
+      { key: "place", label: "Place / Room", type: "text" },
     ],
   },
 ];

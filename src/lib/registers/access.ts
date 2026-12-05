@@ -20,6 +20,8 @@ const PIN_BOOK: RegisterKey = "GUARD_PINS";
 /** Replaced registers: Security no longer sees them; Admin / Supervisor can still read the old records */
 /** Drivers / cars / autos saved from the Car Book and Auto Book screens: no register page for anyone */
 const FLEET: RegisterKey = "VEHICLE_FLEET";
+/** The college's key list (Keys Book board): no register page for anyone */
+const KEY_LIST: RegisterKey = "KEY_LIST";
 const RETIRED: RegisterKey[] = ["AUTO_BOOK", "SIROS_LABOUR_CONTRACT", "COOLI_BOOK"];
 
 export type RegisterAccess = {
@@ -56,10 +58,10 @@ export async function getRegisterAccess(user: AuthUser): Promise<RegisterAccess>
   const hidden: RegisterKey[] = estate
     ? REGISTER_KEYS.filter((k) => !books.includes(k))
     : user.role === "SECURITY"
-    ? [...(isHeadSecurity ? [] : [ATTENDANCE, DUTY_PLAN, PIN_BOOK]), ...RETIRED, FLEET, ...(offForSecurity as RegisterKey[])]
+    ? [...(isHeadSecurity ? [] : [ATTENDANCE, DUTY_PLAN, PIN_BOOK]), ...RETIRED, FLEET, KEY_LIST, ...(offForSecurity as RegisterKey[])]
     : user.role === "SECURITY_SUPERVISOR"
-    ? [FLEET, PIN_BOOK]
-    : [FLEET];
+    ? [FLEET, KEY_LIST, PIN_BOOK]
+    : [FLEET, KEY_LIST];
 
   return {
     isHeadSecurity,
@@ -71,7 +73,9 @@ export async function getRegisterAccess(user: AuthUser): Promise<RegisterAccess>
       estate || (user.role === "SECURITY" && offForSecurity.includes(key))
         ? false
         :
-      key === FLEET
+      key === KEY_LIST
+        ? user.role === "SECURITY" || user.role === "ADMIN"
+        : key === FLEET
         ? user.role === "SECURITY"
         : RETIRED.includes(key as RegisterKey) || key === PIN_BOOK
         ? false
