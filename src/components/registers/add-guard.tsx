@@ -153,7 +153,7 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
           }}
         >
           {/* Photo (optional): tap to take or choose */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 rounded-2xl border-[1.5px] border-zinc-800 bg-zinc-950 p-3">
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
@@ -168,16 +168,17 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
                 <Camera className="h-8 w-8" aria-hidden="true" />
               )}
             </button>
-            <div className="min-w-0 space-y-1.5">
+            <div className="min-w-0 flex-1 space-y-2">
               <p className="text-base font-bold text-zinc-100">
                 {t("Photo")} <span className="font-medium text-zinc-500">({t("optional")})</span>
               </p>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => fileRef.current?.click()} className="h-10 rounded-xl bg-sky-600 px-4 text-sm font-bold text-white">
+              <div className="flex gap-2">
+                <button type="button" onClick={() => fileRef.current?.click()} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-sky-700 px-4 text-base font-bold text-white hover:bg-sky-800">
+                  <Camera className="h-5 w-5" aria-hidden="true" />
                   {photo ? t("Change photo") : t("Add photo")}
                 </button>
                 {photo && (
-                  <button type="button" onClick={() => setPhoto("")} aria-label={t("Remove photo")} className="flex h-10 w-10 items-center justify-center rounded-xl border-[1.5px] border-zinc-600 bg-white text-zinc-300">
+                  <button type="button" onClick={() => setPhoto("")} aria-label={t("Remove photo")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-zinc-600 bg-white text-zinc-300">
                     <X className="h-5 w-5" aria-hidden="true" />
                   </button>
                 )}
