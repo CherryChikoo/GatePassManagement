@@ -325,11 +325,10 @@ function TakeKeyModal({ keyItem, onClose, onSaved }: { keyItem: KeyOnBoard; onCl
   );
 }
 
-/** "Add key": registers a new key in the college's list (name; place optional) */
+/** "Add key": registers a new key in the college's list (just its name) */
 export function AddKeyModal({ onClose, onSaved }: { onClose: () => void; onSaved?: () => void }) {
   const t = useT();
   const [name, setName] = useState("");
-  const [place, setPlace] = useState("");
   const [token] = useState(newClientToken);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -340,7 +339,7 @@ export function AddKeyModal({ onClose, onSaved }: { onClose: () => void; onSaved
     if (!ready || saving || saved) return;
     setSaving(true);
     setError(null);
-    const res: any = await callGate("addBoardKey", [name, place, token]).catch((e) => ({
+    const res: any = await callGate("addBoardKey", [name, "", token]).catch((e) => ({
       error: actionErrorMessage(e, "Could not save. Please try again."),
     }));
     setSaving(false);
@@ -372,16 +371,9 @@ export function AddKeyModal({ onClose, onSaved }: { onClose: () => void; onSaved
             autoComplete="off"
             maxLength={100}
             value={name}
-            placeholder={t("e.g. Gym keys")}
             onChange={(e) => setName(e.target.value)}
             className={inputCls}
           />
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor="add-key-place" className="block text-lg font-bold text-zinc-100">
-            {t("Place / room")}
-          </label>
-          <input id="add-key-place" autoComplete="off" maxLength={100} value={place} onChange={(e) => setPlace(e.target.value)} className={inputCls} />
         </div>
         {error && (
           <div role="alert" className="rounded-2xl border-2 border-red-500 bg-red-50 px-4 py-3 text-base font-bold leading-snug text-red-700">
