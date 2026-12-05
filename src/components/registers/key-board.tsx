@@ -88,7 +88,7 @@ export function KeyBoard({ canAct }: { canAct: boolean }) {
   const card = (k: KeyOnBoard) => {
     const out = k.state === "out";
     return (
-      <li key={k.key} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-3.5 py-3 sm:flex-nowrap sm:px-4", out && "bg-amber-50")}>
+      <li key={k.key} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-4 sm:flex-nowrap sm:px-5", out && "bg-amber-50")}>
         {/* Out: tap the key to see who has it */}
         <button
           type="button"
@@ -96,10 +96,10 @@ export function KeyBoard({ canAct }: { canAct: boolean }) {
           onClick={() => setViewing(k)}
           className={cn("flex min-w-0 flex-1 items-center gap-3 text-left sm:w-[30%] sm:flex-none", out ? "cursor-pointer" : "cursor-default")}
         >
-          <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", out ? "bg-amber-500/20 text-amber-700" : "bg-emerald-500/15 text-emerald-700")}>
-            <KeyRound className="h-5 w-5" aria-hidden="true" />
+          <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-xl", out ? "bg-amber-500/20 text-amber-700" : "bg-emerald-500/15 text-emerald-700")}>
+            <KeyRound className="h-6 w-6" aria-hidden="true" />
           </span>
-          <span className={cn("min-w-0 break-words leading-snug text-zinc-100", sec ? "text-lg font-bold" : "text-base font-semibold")}>{k.name}</span>
+          <span className={cn("min-w-0 break-words leading-snug text-zinc-100", sec ? "text-xl font-bold" : "text-lg font-semibold")}>{k.name}</span>
           {out && <ChevronRight className="h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />}
         </button>
         <span className="order-3 flex min-w-0 basis-full items-start gap-2 sm:order-none sm:flex-1 sm:basis-auto">
@@ -125,7 +125,7 @@ export function KeyBoard({ canAct }: { canAct: boolean }) {
             disabled={busy === k.key || (out && !k.openId)}
             onClick={() => (out ? setReturning(k) : setTaking(k))}
             className={cn(
-              "flex h-12 w-28 shrink-0 items-center justify-center gap-2 rounded-xl text-base font-bold text-white shadow-sm transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60",
+              "flex h-14 w-32 shrink-0 items-center justify-center gap-2 rounded-xl text-lg font-bold text-white shadow-sm transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60",
               out ? "bg-emerald-700 hover:bg-emerald-800" : "bg-amber-600 hover:bg-amber-700"
             )}
           >
