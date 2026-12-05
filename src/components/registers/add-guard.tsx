@@ -5,14 +5,15 @@
  * (name, mobile, rank); saving makes the guard's login at once. The guard then signs in on the gate
  * tablet with their name card and PIN (= the first 4 digits of their mobile).
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Camera, CheckCircle2, KeyRound, Loader2, Mail, UserPlus, X, Image as ImageIcon } from "lucide-react";
 import { squareAvatar } from "@/lib/images/compress-photo";
 import { useT } from "@/components/providers/language-provider";
 import { Modal } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { actionErrorMessage } from "@/lib/deployment";
-import { addGuardByHead, checkGuardEmail } from "@/server/actions/gate-tablet";
+import { addGuardByHead } from "@/server/actions/gate-tablet";
+import { callGate } from "@/lib/gate-call";
 
 const RANKS = ["SUP", "H.G", "S.G", "L.G"] as const;
 const FIELD =
@@ -56,29 +57,31 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
   const [rank, setRank] = useState<(typeof RANKS)[number]>("S.G");
   // Sign-in email: always made from the name (the part before @rcee.ac.in)
   const typedEmailName = emailNameFrom(name);
-  // Checked while typing (a moment after the last key): free, or the first free one (name2, name3…)
-  const [check, setCheck] = useState<{ for: string; name: string; free: boolean; suggestion: string; nameTaken: boolean } | null>(null);
+  // Checked on the tablet as each letter is typed (no waiting): the guard names and staff emails are
+  // fetched once when the form opens; Add checks again on the server
+  const [lookups, setLookups] = useState<{ names: Set<string>; emails: Set<string> } | null>(null);
   useEffect(() => {
-    if (!typedEmailName) return;
     let stop = false;
-    const id = setTimeout(async () => {
-      try {
-        const res = await checkGuardEmail(typedEmailName, name);
-        if (!stop && !("error" in res)) setCheck({ for: typedEmailName, name: name.trim(), free: res.free, suggestion: res.suggestion, nameTaken: res.nameTaken });
-      } catch {}
-    }, 400);
+    callGate("getGuardFormLookups", [], 15_000)
+      .then((res) => {
+        if (!stop && res && !("error" in res)) setLookups({ names: new Set(res.names), emails: new Set(res.emails) });
+      })
+      .catch(() => {});
     return () => {
       stop = true;
-      clearTimeout(id);
     };
-  }, [typedEmailName, name]);
-  const checked = check && check.for === typedEmailName ? check : null;
-  // Made from the name and already taken: the first free one is used (typed by hand: the guard decides)
+  }, []);
+  const checked = useMemo(() => {
+    if (!lookups || !typedEmailName) return null;
+    const candidates = [typedEmailName, ...Array.from({ length: 20 }, (_, i) => `${typedEmailName}${i + 2}`)].map((b) => b + EMAIL_DOMAIN);
+    const first = candidates[0];
+    return { for: typedEmailName, free: !lookups.emails.has(first), suggestion: candidates.find((c) => !lookups.emails.has(c)) ?? first };
+  }, [lookups, typedEmailName]);
   // Taken already: the first free one (name2, name3…) is given
   const shownEmail = !typedEmailName ? "" : checked && !checked.free ? checked.suggestion : typedEmailName + EMAIL_DOMAIN;
-  // Another guard already has this name (checked while typing)
-  const nameTaken = !!check && check.name.toLowerCase() === name.trim().toLowerCase() && check.nameTaken;
-  // The email was made from the name but that one is taken: they get the next free one
+  // Another guard already has this name
+  const nameTaken = !!lookups && name.trim().length >= 2 && lookups.names.has(name.replace(/s+/g, " ").trim().toLowerCase());
+  // The email made from the name is taken: they get the next free one
   const gotAlternative = !!checked && !checked.free;
   // Their photo (optional): a small square picture
   const [photo, setPhoto] = useState("");

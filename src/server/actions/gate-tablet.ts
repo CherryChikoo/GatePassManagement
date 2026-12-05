@@ -455,3 +455,18 @@ export async function checkGuardEmail(name: string, guardName?: string): Promise
   const email = candidates[0];
   return { email, free: !taken.has(email), suggestion: candidates.find((c) => !taken.has(c)) ?? email, nameTaken: !!sameName };
 }
+
+/**
+ * Add security guard: what the form checks against while typing, fetched once when it opens so the
+ * checks are instant — every guard name, and the staff sign-in emails (students' roll-number emails
+ * never look like a name). Small: a few hundred short strings. Add still checks again on the server.
+ */
+export async function getGuardFormLookups(): Promise<{ names: string[]; emails: string[] } | { error: string }> {
+  const mgr = await gateManager();
+  if (!mgr) return { error: "Only Head Security or the Main Admin can add a guard" };
+  const [guards, staff] = await Promise.all([
+    prisma.profile.findMany({ where: { role: "SECURITY" }, select: { name: true }, take: 1000 }),
+    prisma.profile.findMany({ where: { role: { not: "STUDENT" }, email: { endsWith: "@rcee.ac.in" } }, select: { email: true }, take: 5000 }),
+  ]);
+  return { names: guards.map((g) => g.name.trim().toLowerCase()), emails: staff.map((s) => s.email.toLowerCase()) };
+}
