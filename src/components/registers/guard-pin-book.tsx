@@ -6,7 +6,7 @@
  * PINs are never shown or kept here. Updates live on the reg:GUARD_PINS ping.
  */
 import { useState } from "react";
-import { Loader2, UserCheck, UserX } from "lucide-react";
+import { ChevronDown, Loader2, UserCheck, UserX } from "lucide-react";
 import { Modal } from "@/components/ui/primitives";
 import { actionErrorMessage } from "@/lib/deployment";
 import { setGuardActiveByHead } from "@/server/actions/admin";
@@ -14,6 +14,7 @@ import { useT } from "@/components/providers/language-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useGateData } from "@/lib/gate-cache";
+import { cn } from "@/lib/utils";
 import { getGuardPinBook } from "@/server/actions/gate-tablet";
 import { formatInstant } from "./format";
 import { GateTabletPanel, SetPinButton } from "./gate-tablet-panel";
@@ -21,13 +22,15 @@ import { GateTabletPanel, SetPinButton } from "./gate-tablet-panel";
 const LIVE = ["reg:GUARD_PINS"];
 type Book =
   | { error: string }
-  | { success: true; canSet: boolean; guards: { id: string; name: string; hasPin: boolean; active: boolean; canSwitch: boolean }[]; history: { id: string; guard: string; by: string; at: string; remark: string }[] };
+  | { success: true; canSet: boolean; guards: { id: string; name: string; hasPin: boolean; active: boolean; canSwitch: boolean; disabled: { reason: string; by: string; at: string } | null }[]; history: { id: string; guard: string; by: string; at: string; remark: string }[] };
 
 export function GuardPinBook() {
   const t = useT();
   const { data, error, loading, reload } = useGateData<Book>("guard-pin-book", () => getGuardPinBook() as Promise<Book>, LIVE);
   const problem = error ?? (data && "error" in data ? data.error : null);
   const book = data && "success" in data ? data : null;
+  // A disabled guard tapped open: why they were switched off
+  const [openOff, setOpenOff] = useState<string | null>(null);
 
   return (
     <div className="space-y-5">
@@ -79,14 +82,36 @@ export function GuardPinBook() {
                 {book.guards
                   .filter((g) => !g.active)
                   .map((g) => (
-                    <div key={g.id} className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-zinc-700 bg-zinc-950 px-4 py-2.5">
-                      {/* Disabled: faded grey row, struck-through name and a Disabled tag (the Enable button stays bright) */}
-                      <span className="flex min-w-0 flex-1 items-center gap-2.5 opacity-55">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-500" aria-hidden="true" />
-                        <span className="truncate text-base font-medium text-zinc-500 line-through decoration-zinc-500">{g.name}</span>
-                        <span className="shrink-0 rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-400">{t("Disabled")}</span>
-                      </span>
-                      {g.canSwitch && <GuardSwitchButton staffId={g.id} name={g.name} active={false} onDone={() => void reload()} />}
+                    <div key={g.id} className="rounded-2xl border border-dashed border-zinc-700 bg-zinc-950">
+                      <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+                        {/* Faded name; tap it to see why the guard was disabled */}
+                        <button
+                          type="button"
+                          onClick={() => setOpenOff((cur) => (cur === g.id ? null : g.id))}
+                          aria-expanded={openOff === g.id}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5 opacity-55">
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-500" aria-hidden="true" />
+                            <span className="truncate text-base font-medium text-zinc-500 line-through decoration-zinc-500">{g.name}</span>
+                            <span className="shrink-0 rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-400">{t("Disabled")}</span>
+                          </span>
+                          <ChevronDown className={cn("h-4 w-4 shrink-0 text-zinc-500 transition-transform", openOff === g.id && "rotate-180")} aria-hidden="true" />
+                        </button>
+                        {g.canSwitch && <GuardSwitchButton staffId={g.id} name={g.name} active={false} onDone={() => void reload()} />}
+                      </div>
+                      {openOff === g.id && (
+                        <div className="mx-3 mb-3 space-y-1 rounded-xl border border-zinc-800 bg-white px-3.5 py-3 animate-in fade-in-0 duration-150">
+                          <p className="text-sm font-semibold text-zinc-500">{t("Reason")}</p>
+                          <p className="whitespace-pre-wrap break-words text-base font-semibold text-zinc-100">{g.disabled?.reason || t("No reason was written")}</p>
+                          {g.disabled && (
+                            <p className="text-sm text-zinc-500">
+                              {t("Disabled by")} {g.disabled.by}
+                              {g.disabled.at ? ` · ${formatInstant(g.disabled.at)}` : ""}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
               </CardContent>

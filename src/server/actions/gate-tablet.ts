@@ -126,7 +126,7 @@ export async function getGuardPinBook() {
       prisma.securityStaff.findMany({
         where: { ...gateWhere, profile: { role: "SECURITY" } },
         take: 300,
-        select: { id: true, isHead: true, profile: { select: { id: true, name: true, active: true } }, pin: { select: { updatedAt: true } } },
+        select: { id: true, isHead: true, profile: { select: { id: true, name: true, active: true, userId: true } }, pin: { select: { updatedAt: true } } },
       }),
       prisma.registerEntry.findMany({
         where: { register: BOOK_KEY, kind: "ORIGINAL", ...(mgr.isAdmin ? {} : { data: { path: ["gateId"], equals: mgr.gateId ?? "none" } }) },
@@ -135,6 +135,11 @@ export async function getGuardPinBook() {
         select: { id: true, data: true, createdAt: true, recordedByName: true },
       }),
     ]);
+    // Why each disabled guard was switched off (a few small reads: only the disabled ones)
+    const { readDisabledInfo } = await import("@/lib/auth/disabled-info");
+    const offInfo = new Map(
+      await Promise.all(staff.filter((s) => !s.profile.active).map(async (s) => [s.id, await readDisabledInfo(s.profile.userId)] as const))
+    );
     return {
       success: true,
       canSet: true,
@@ -144,6 +149,7 @@ export async function getGuardPinBook() {
           name: s.profile.name,
           hasPin: !!s.pin,
           active: s.profile.active,
+          disabled: s.profile.active ? null : offInfo.get(s.id) ?? null,
           // Head Security cannot switch off their own account or another Head (the Main Admin can)
           canSwitch: s.profile.id !== mgr.user.profileId && (mgr.isAdmin || !s.isHead),
         }))
