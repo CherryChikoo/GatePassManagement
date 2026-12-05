@@ -5,14 +5,14 @@
  * (name, mobile, rank); saving makes the guard's login at once. The guard then signs in on the gate
  * tablet with their name card and PIN (= the first 4 digits of their mobile).
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, KeyRound, Loader2, Mail, UserPlus, X } from "lucide-react";
 import { squareAvatar } from "@/lib/images/compress-photo";
 import { useT } from "@/components/providers/language-provider";
 import { Modal } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { actionErrorMessage } from "@/lib/deployment";
-import { addGuardByHead } from "@/server/actions/gate-tablet";
+import { addGuardByHead, checkGuardEmail } from "@/server/actions/gate-tablet";
 
 const RANKS = ["SUP", "H.G", "S.G", "L.G"] as const;
 const FIELD =
@@ -39,23 +39,47 @@ export function AddGuardTile() {
   );
 }
 
-/** "K. Ramesh Babu" → "rameshbabu@rcee.ac.in" (initials left out), like the other guards */
-function emailFromName(name: string): string {
+const EMAIL_DOMAIN = "@rcee.ac.in";
+
+/** "K. Ramesh Babu" → "rameshbabu" (initials left out), like the other guards' sign-in names */
+function emailNameFrom(name: string): string {
   const words = name.toLowerCase().replace(/[^a-z\s.]/g, " ").split(/[\s.]+/).filter(Boolean);
   const main = words.filter((w) => w.length > 1);
-  const base = (main.length ? main : words).join("").slice(0, 30);
-  return base ? `${base}@rcee.ac.in` : "";
+  return (main.length ? main : words).join("").slice(0, 30);
 }
+
+/** What may be typed before @rcee.ac.in: small letters, numbers, dot, dash, underscore */
+const cleanEmailName = (v: string) => v.toLowerCase().replace(/@.*$/, "").replace(/[^a-z0-9._-]/g, "").slice(0, 40);
 
 function AddGuardForm({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [rank, setRank] = useState<(typeof RANKS)[number]>("S.G");
-  // Sign-in email: filled from the name until it is typed in by hand
-  const [email, setEmail] = useState("");
+  // Sign-in email: the part before @rcee.ac.in, made from the name until it is typed in by hand
+  const [emailName, setEmailName] = useState("");
   const [emailTouched, setEmailTouched] = useState(false);
-  const shownEmail = emailTouched ? email : emailFromName(name);
+  const typedEmailName = emailTouched ? emailName : emailNameFrom(name);
+  // Checked while typing (a moment after the last key): free, or the first free one (name2, name3…)
+  const [check, setCheck] = useState<{ for: string; free: boolean; suggestion: string } | null>(null);
+  useEffect(() => {
+    if (!typedEmailName) return;
+    let stop = false;
+    const id = setTimeout(async () => {
+      try {
+        const res = await checkGuardEmail(typedEmailName);
+        if (!stop && !("error" in res)) setCheck({ for: typedEmailName, free: res.free, suggestion: res.suggestion });
+      } catch {}
+    }, 400);
+    return () => {
+      stop = true;
+      clearTimeout(id);
+    };
+  }, [typedEmailName]);
+  const checked = check && check.for === typedEmailName ? check : null;
+  // Made from the name and already taken: the first free one is used (typed by hand: the guard decides)
+  const shownEmail = !typedEmailName ? "" : !emailTouched && checked && !checked.free ? checked.suggestion : typedEmailName + EMAIL_DOMAIN;
+  const emailTaken = emailTouched && !!checked && !checked.free;
   // Their photo (optional): a small square picture
   const [photo, setPhoto] = useState("");
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -80,6 +104,7 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
     if (name.trim().length < 2) return setError(t("Enter the guard's name"));
     if (!/^[6-9]\d{9}$/.test(phone)) return setError(t("Enter a 10-digit mobile number"));
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shownEmail.trim())) return setError(t("Enter a valid email"));
+    if (emailTaken) return setError(t("This email is already used by another account"));
     setBusy(true);
     try {
       const res = await addGuardByHead({ name, phone, rank, email: shownEmail.trim(), photo: photo || undefined });
@@ -189,21 +214,42 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
             <span className="flex items-center gap-2 text-base font-bold text-zinc-100">
               <Mail className="h-4 w-4 text-zinc-500" aria-hidden="true" /> {t("Email (sign-in)")}
             </span>
-            <input
-              className={cn(FIELD, "lowercase")}
-              type="email"
-              inputMode="email"
-              autoCapitalize="none"
-              autoComplete="off"
-              value={shownEmail}
-              onChange={(e) => {
-                setEmailTouched(true);
-                setEmail(e.target.value.trim());
-              }}
-              placeholder="name@rcee.ac.in"
-              maxLength={100}
-              required
-            />
+            {/* Only the name part is typed; @rcee.ac.in stays fixed at the end */}
+            <span className="flex h-14 items-stretch overflow-hidden rounded-2xl border-[1.5px] border-zinc-700 bg-white focus-within:border-orange-500 focus-within:ring-4 focus-within:ring-orange-500/15">
+              <input
+                className="min-w-0 flex-1 bg-transparent px-4 text-lg font-semibold lowercase text-zinc-100 outline-none placeholder:font-normal placeholder:text-zinc-500"
+                inputMode="email"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                value={typedEmailName}
+                onChange={(e) => {
+                  setEmailTouched(true);
+                  setEmailName(cleanEmailName(e.target.value));
+                }}
+                placeholder={t("name")}
+                required
+              />
+              <span className="flex shrink-0 items-center border-l-[1.5px] border-zinc-700 bg-zinc-950 px-3.5 text-base font-semibold text-zinc-400">{EMAIL_DOMAIN}</span>
+            </span>
+            {/* What they will sign in with, and whether it is free */}
+            {shownEmail && (
+              <span className="flex flex-wrap items-center gap-1.5 text-sm text-zinc-400">
+                {t("Sign-in email")}:
+                <span className={cn("break-all rounded-md px-2 py-0.5 font-bold", emailTaken ? "bg-red-50 text-red-700" : "bg-sky-50 text-sky-800")}>{shownEmail}</span>
+                {checked &&
+                  (emailTaken ? (
+                    <span className="font-semibold text-red-600">
+                      {t("Already used")} ·{" "}
+                      <button type="button" className="font-bold text-sky-700 underline" onClick={() => setEmailName(checked.suggestion.replace(EMAIL_DOMAIN, ""))}>
+                        {t("Use {email}", { email: checked.suggestion })}
+                      </button>
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-emerald-600">✓ {t("Available")}</span>
+                  ))}
+              </span>
+            )}
           </label>
           <fieldset className="space-y-1.5">
             <legend className="text-base font-bold text-zinc-100">{t("Rank")}</legend>

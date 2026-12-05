@@ -435,3 +435,18 @@ export async function removeThisGateTablet() {
   } catch {}
   return { success: true };
 }
+
+/**
+ * The guard sign-in email, checked while it is typed (Add security guard): whether "<name>@rcee.ac.in"
+ * is free, and the first free one if it is not (name2, name3…). One small read.
+ */
+export async function checkGuardEmail(name: string): Promise<{ email: string; free: boolean; suggestion: string } | { error: string }> {
+  const mgr = await gateManager();
+  if (!mgr) return { error: "Only Head Security or the Main Admin can add a guard" };
+  const base = typeof name === "string" ? name.toLowerCase().replace(/@.*$/, "").replace(/[^a-z0-9._-]/g, "").slice(0, 40) : "";
+  if (!base) return { error: "Enter the name part of the email" };
+  const candidates = [base, ...Array.from({ length: 20 }, (_, i) => `${base}${i + 2}`)].map((b) => `${b}@rcee.ac.in`);
+  const taken = new Set((await prisma.profile.findMany({ where: { email: { in: candidates } }, select: { email: true } })).map((p) => p.email));
+  const email = candidates[0];
+  return { email, free: !taken.has(email), suggestion: candidates.find((c) => !taken.has(c)) ?? email };
+}
