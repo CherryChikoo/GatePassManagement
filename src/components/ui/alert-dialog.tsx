@@ -67,7 +67,7 @@ export function AlertDialog({
     info: "bg-blue-600 hover:bg-blue-500",
     success: "bg-green-600 hover:bg-green-500",
     warning: "bg-amber-600 hover:bg-amber-500",
-    error: "bg-red-600 hover:bg-red-500",
+    error: "bg-red-700 hover:bg-red-800",
   };
   const gloss = "shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]";
 
@@ -116,7 +116,7 @@ export function AlertDialog({
                 onClick={handleCancel}
                 className={
                   solid
-                    ? "min-h-12 flex-1 rounded-2xl border-2 border-red-500 bg-red-50 px-4 text-sm font-bold text-red-600 transition-colors hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-300"
+                    ? "min-h-12 flex-1 rounded-2xl border-2 border-zinc-500 bg-white px-4 text-sm font-bold text-zinc-200 transition-colors hover:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-zinc-400"
                     : "min-h-12 flex-1 rounded-2xl border border-zinc-800 bg-white px-4 text-sm font-semibold text-zinc-200 shadow-[0_6px_16px_-12px_rgba(16,24,40,0.35)] transition-colors hover:bg-zinc-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
                 }
               >

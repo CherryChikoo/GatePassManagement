@@ -313,7 +313,7 @@ export function GateTabletPanel({
             open={confirmRemove}
             onClose={() => setConfirmRemove(false)}
             title={t("Remove this gate tablet")}
-            description={t("Remove this gate tablet? Guards will not be able to sign in here with their PIN until it is made a gate tablet again.")}
+            description={t("Guards can't sign in here with their PIN after this.")}
             confirmText={t("Remove")}
             cancelText={t("Cancel")}
             variant="danger"
