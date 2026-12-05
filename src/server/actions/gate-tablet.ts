@@ -124,9 +124,9 @@ export async function getGuardPinBook() {
     const gateWhere = mgr.isAdmin ? {} : { gateId: mgr.gateId ?? "none" };
     const [staff, rows] = await Promise.all([
       prisma.securityStaff.findMany({
-        where: { ...gateWhere, profile: { active: true, role: "SECURITY" } },
+        where: { ...gateWhere, profile: { role: "SECURITY" } },
         take: 300,
-        select: { id: true, profile: { select: { name: true } }, pin: { select: { updatedAt: true } } },
+        select: { id: true, isHead: true, profile: { select: { id: true, name: true, active: true } }, pin: { select: { updatedAt: true } } },
       }),
       prisma.registerEntry.findMany({
         where: { register: BOOK_KEY, kind: "ORIGINAL", ...(mgr.isAdmin ? {} : { data: { path: ["gateId"], equals: mgr.gateId ?? "none" } }) },
@@ -138,7 +138,16 @@ export async function getGuardPinBook() {
     return {
       success: true,
       canSet: true,
-      guards: staff.map((s) => ({ id: s.id, name: s.profile.name, hasPin: !!s.pin })).sort((a, b) => a.name.localeCompare(b.name)),
+      guards: staff
+        .map((s) => ({
+          id: s.id,
+          name: s.profile.name,
+          hasPin: !!s.pin,
+          active: s.profile.active,
+          // Head Security cannot switch off their own account or another Head (the Main Admin can)
+          canSwitch: s.profile.id !== mgr.user.profileId && (mgr.isAdmin || !s.isHead),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
       history: rows.map((r) => {
         const d = (r.data ?? {}) as { staffName?: string; remark?: string };
         return { id: r.id, guard: String(d.staffName ?? ""), by: r.recordedByName, at: r.createdAt.toISOString(), remark: String(d.remark ?? "") };

@@ -5,7 +5,11 @@
  * Set / Change PIN (with a typed remark), and the history of PIN changes.
  * PINs are never shown or kept here. Updates live on the reg:GUARD_PINS ping.
  */
-import { Loader2 } from "lucide-react";
+import { useState } from "react";
+import { Loader2, UserCheck, UserX } from "lucide-react";
+import { Modal } from "@/components/ui/primitives";
+import { actionErrorMessage } from "@/lib/deployment";
+import { setGuardActiveByHead } from "@/server/actions/admin";
 import { useT } from "@/components/providers/language-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,7 +21,7 @@ import { GateTabletPanel, SetPinButton } from "./gate-tablet-panel";
 const LIVE = ["reg:GUARD_PINS"];
 type Book =
   | { error: string }
-  | { success: true; canSet: boolean; guards: { id: string; name: string; hasPin: boolean }[]; history: { id: string; guard: string; by: string; at: string; remark: string }[] };
+  | { success: true; canSet: boolean; guards: { id: string; name: string; hasPin: boolean; active: boolean; canSwitch: boolean }[]; history: { id: string; guard: string; by: string; at: string; remark: string }[] };
 
 export function GuardPinBook() {
   const t = useT();
@@ -49,15 +53,36 @@ export function GuardPinBook() {
               {book.guards.length === 0 ? (
                 <p className="text-base text-zinc-400">{t("No guards found")}</p>
               ) : (
-                book.guards.map((g) => (
-                  <div key={g.id} className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-950 px-4 py-2.5">
-                    <span className="min-w-0 truncate text-base font-medium text-zinc-100">{g.name}</span>
-                    <SetPinButton staffId={g.id} name={g.name} hasPin={g.hasPin} onDone={() => void reload()} />
-                  </div>
-                ))
+                book.guards
+                  .filter((g) => g.active)
+                  .map((g) => (
+                    <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-zinc-950 px-4 py-2.5">
+                      <span className="min-w-0 flex-1 truncate text-base font-medium text-zinc-100">{g.name}</span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <SetPinButton staffId={g.id} name={g.name} hasPin={g.hasPin} onDone={() => void reload()} />
+                        {g.canSwitch && <GuardSwitchButton staffId={g.id} name={g.name} active onDone={() => void reload()} />}
+                      </div>
+                    </div>
+                  ))
               )}
             </CardContent>
           </Card>
+          {/* Guards whose account is off (resigned, left): Enable brings them back */}
+          {book.guards.some((g) => !g.active) && (
+            <Card>
+              <CardContent className="space-y-2 p-4 sm:p-5">
+                <p className="text-lg font-semibold text-zinc-100">{t("Disabled guards")}</p>
+                {book.guards
+                  .filter((g) => !g.active)
+                  .map((g) => (
+                    <div key={g.id} className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-zinc-700 bg-white px-4 py-2.5">
+                      <span className="min-w-0 truncate text-base font-medium text-zinc-500 line-through decoration-zinc-400">{g.name}</span>
+                      {g.canSwitch && <GuardSwitchButton staffId={g.id} name={g.name} active={false} onDone={() => void reload()} />}
+                    </div>
+                  ))}
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardContent className="space-y-2 p-4 sm:p-5">
               <p className="text-lg font-semibold text-zinc-100">{t("PIN changes")}</p>
@@ -80,5 +105,89 @@ export function GuardPinBook() {
         </>
       ) : null}
     </div>
+  );
+}
+
+/** Disable (with the reason, e.g. "Resigned") or enable one guard's account */
+function GuardSwitchButton({ staffId, name, active, onDone }: { staffId: string; name: string; active: boolean; onDone: () => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setError(null);
+    if (active && reason.trim().length < 2) return setError(t("Enter the reason for disabling this account."));
+    setBusy(true);
+    try {
+      const res: any = await setGuardActiveByHead(staffId, !active, reason);
+      if (res?.error) setError(t(res.error));
+      else {
+        setOpen(false);
+        setReason("");
+        onDone();
+      }
+    } catch (err) {
+      setError(actionErrorMessage(err, t("Could not save. Please try again.")));
+    }
+    setBusy(false);
+  };
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
+        className={
+          active
+            ? "inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-red-600 bg-white px-3.5 text-sm font-bold text-red-700 hover:bg-red-50"
+            : "inline-flex h-11 items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 text-sm font-bold text-white hover:bg-emerald-800"
+        }
+      >
+        {active ? <UserX className="h-4 w-4" aria-hidden="true" /> : <UserCheck className="h-4 w-4" aria-hidden="true" />}
+        {active ? t("Disable") : t("Enable")}
+      </button>
+      <Modal open={open} onClose={() => !busy && setOpen(false)} title={name} className="max-w-md">
+        <div className="space-y-4">
+          <p className="text-base text-zinc-300">
+            {active
+              ? t("Their account will be switched off: they cannot sign in with the email or the gate tablet PIN, and they are signed out now. Their records are kept.")
+              : t("Their account will be switched on again: they can sign in as before.")}
+          </p>
+          {active && (
+            <label className="block space-y-1.5">
+              <span className="text-base font-bold text-zinc-100">{t("Reason")} *</span>
+              <textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                maxLength={300}
+                rows={3}
+                placeholder={t("e.g. Resigned")}
+                className="w-full rounded-2xl border-[1.5px] border-zinc-600 bg-white px-4 py-3 text-base text-zinc-100 outline-none focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15"
+              />
+            </label>
+          )}
+          {error && (
+            <p role="alert" data-keep className="rounded-2xl border-2 border-red-500/40 bg-red-50 px-4 py-3 text-base font-bold text-red-700">
+              {error}
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void save()}
+            className={
+              (active ? "bg-red-700 hover:bg-red-800" : "bg-emerald-700 hover:bg-emerald-800") +
+              " flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-lg font-bold text-white disabled:opacity-70"
+            }
+          >
+            {busy && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}
+            {active ? t("Disable account") : t("Enable account")}
+          </button>
+        </div>
+      </Modal>
+    </>
   );
 }

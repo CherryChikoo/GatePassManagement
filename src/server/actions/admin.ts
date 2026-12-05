@@ -2138,3 +2138,51 @@ function usersWhere(roleFilter: string | undefined, filters: UserListFilters | u
   }
   return and.length ? { AND: and } : {};
 }
+
+/**
+ * Head Security (or the Main Admin) disables / enables a guard of their gate, e.g. one who resigned.
+ * Disabling needs a reason; the guard cannot sign in any more (email or gate tablet PIN) and every open
+ * session ends at once. Admins are told. Head Security cannot switch off their own account or another Head.
+ */
+export async function setGuardActiveByHead(staffId: string, active: boolean, reason?: string) {
+  const { gateManager } = await import("@/lib/auth/gate-device");
+  const mgr = await gateManager();
+  if (!mgr) return { error: "Only Head Security or the Main Admin can do this" };
+  if (typeof staffId !== "string" || !/^[0-9a-f-]{36}$/i.test(staffId)) return { error: "Staff member not found" };
+  const staff = await prisma.securityStaff.findFirst({
+    where: { id: staffId, profile: { role: "SECURITY" }, ...(mgr.isAdmin ? {} : { gateId: mgr.gateId ?? "none" }) },
+    select: { isHead: true, profile: { select: { id: true, name: true, active: true, role: true, userId: true } } },
+  });
+  if (!staff) return { error: "Staff member not found" };
+  const profile = staff.profile;
+  if (profile.id === mgr.user.profileId) return { error: "You cannot disable your own account" };
+  if (staff.isHead && !mgr.isAdmin) return { error: "Only the Main Admin can disable a Head Security account" };
+  if (profile.active === active) return { success: true };
+  const why = typeof reason === "string" ? reason.trim() : "";
+  if (why.length > 300) return { error: "The reason is too long (300 characters at most)." };
+  if (!active && why.length < 2) return { error: "Enter the reason for disabling this account." };
+
+  const { error: authError } = await getAdminSupabase().auth.admin.updateUserById(profile.userId, { ban_duration: active ? "none" : "876000h" });
+  if (authError) return { error: "Could not change sign-in access. Please try again." };
+  await prisma.profile.update({ where: { id: profile.id }, data: { active } });
+  try {
+    if (active) await clearDisabledInfo(profile.userId);
+    else {
+      await writeDisabledInfo(profile.userId, { name: mgr.user.name, role: mgr.user.role }, why);
+      await signOutEverywhere(profile.userId, { name: mgr.user.name, role: "Account disabled" });
+      notifyTopic(personalTopic(profile.userId), SIGN_OUT_TOPIC);
+    }
+  } catch (err: any) {
+    console.warn("[setGuardActiveByHead] reason / sign-out not saved:", err?.message);
+  }
+  notifyAccountStatusChanged({
+    target: { id: profile.id, name: profile.name, role: profile.role, department: null },
+    disabled: !active,
+    reason: why,
+    by: { profileId: mgr.user.profileId, name: mgr.user.name },
+  });
+  invalidateProfileCache(profile.userId);
+  clearAdminCaches();
+  revalidatePath("/admin/users");
+  return { success: true };
+}
