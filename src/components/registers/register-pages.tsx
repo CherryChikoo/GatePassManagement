@@ -502,7 +502,7 @@ export function RegistersHub({
       <section
         key={group.title}
         // Head Security: their Staff books (duty, passwords, attendance, add guard) sit in their own framed box
-        className={cn("space-y-2.5", isSecurity && group.title === "Staff" && "rounded-3xl border-2 border-blue-500/50 bg-blue-50/50 p-3 sm:p-4")}
+        className={cn("space-y-2.5", isSecurity && group.title === "Staff" && "rounded-3xl border-2 border-dashed border-blue-600 p-3 sm:p-4")}
       >
         {only ? null : isSecurity ? (
           <h2 className={cn("flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wide", (GROUP_TONE[group.title] ?? OTHER_TONE).text)}>
