@@ -56,8 +56,12 @@ export function GuardPinBook() {
                 book.guards
                   .filter((g) => g.active)
                   .map((g) => (
-                    <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-zinc-950 px-4 py-2.5">
-                      <span className="min-w-0 flex-1 truncate text-base font-medium text-zinc-100">{g.name}</span>
+                    <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800 bg-white px-4 py-2.5 shadow-sm">
+                      {/* Active: a green dot before the name */}
+                      <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+                        <span className="truncate text-base font-semibold text-zinc-100">{g.name}</span>
+                      </span>
                       <div className="flex shrink-0 items-center gap-2">
                         <SetPinButton staffId={g.id} name={g.name} hasPin={g.hasPin} onDone={() => void reload()} />
                         {g.canSwitch && <GuardSwitchButton staffId={g.id} name={g.name} active onDone={() => void reload()} />}
@@ -75,8 +79,13 @@ export function GuardPinBook() {
                 {book.guards
                   .filter((g) => !g.active)
                   .map((g) => (
-                    <div key={g.id} className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-zinc-700 bg-white px-4 py-2.5">
-                      <span className="min-w-0 truncate text-base font-medium text-zinc-500 line-through decoration-zinc-400">{g.name}</span>
+                    <div key={g.id} className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-zinc-700 bg-zinc-950 px-4 py-2.5">
+                      {/* Disabled: faded grey row, struck-through name and a Disabled tag (the Enable button stays bright) */}
+                      <span className="flex min-w-0 flex-1 items-center gap-2.5 opacity-55">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-500" aria-hidden="true" />
+                        <span className="truncate text-base font-medium text-zinc-500 line-through decoration-zinc-500">{g.name}</span>
+                        <span className="shrink-0 rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-400">{t("Disabled")}</span>
+                      </span>
                       {g.canSwitch && <GuardSwitchButton staffId={g.id} name={g.name} active={false} onDone={() => void reload()} />}
                     </div>
                   ))}
