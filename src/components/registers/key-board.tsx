@@ -8,7 +8,7 @@
  * that are not in the list (older hand-typed records) show under their typed name.
  */
 import { useMemo, useState } from "react";
-import { CheckCircle2, KeyRound, Loader2, LogIn, LogOut, MapPin, Plus, Search, X } from "lucide-react";
+import { CheckCircle2, KeyRound, Loader2, LogIn, LogOut, Plus, Search, X } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { registerMessage } from "./localize";
 import { Modal } from "@/components/ui/primitives";
@@ -81,53 +81,42 @@ export function KeyBoard({ canAct }: { canAct: boolean }) {
     reload();
   };
 
+  // One row per key (like a table): icon and name · where it is · the button on the right
   const card = (k: KeyOnBoard) => {
     const out = k.state === "out";
     return (
-      <li
-        key={k.key}
-        className={cn(
-          "space-y-3 rounded-2xl p-4 shadow-card",
-          sec ? "border-2" : "border",
-          out ? (sec ? "border-amber-500 bg-amber-50" : "border-amber-500/40 bg-white") : sec ? "border-emerald-500 bg-emerald-50" : "border-emerald-500/30 bg-white"
-        )}
-      >
-        <div className="flex items-start gap-3">
-          <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl", out ? "bg-amber-500/20 text-amber-700" : "bg-emerald-500/15 text-emerald-700")}>
-            <KeyRound className="h-6 w-6" aria-hidden="true" />
+      <li key={k.key} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-3.5 py-3 sm:flex-nowrap sm:px-4", out && "bg-amber-50")}>
+        <span className="flex min-w-0 flex-1 items-center gap-3 sm:w-[30%] sm:flex-none">
+          <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", out ? "bg-amber-500/20 text-amber-700" : "bg-emerald-500/15 text-emerald-700")}>
+            <KeyRound className="h-5 w-5" aria-hidden="true" />
           </span>
-          <div className="min-w-0 flex-1">
-            <span className={cn("block break-words leading-snug text-zinc-100", sec ? "text-xl font-bold" : "text-lg font-semibold")}>{k.name}</span>
-            {k.place && (
-              <span className="mt-0.5 flex items-center gap-1 break-words text-base font-medium text-zinc-400">
-                <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" /> {k.place}
+          <span className={cn("min-w-0 break-words leading-snug text-zinc-100", sec ? "text-lg font-bold" : "text-base font-semibold")}>{k.name}</span>
+        </span>
+        <span className="order-3 flex min-w-0 basis-full items-start gap-2 sm:order-none sm:flex-1 sm:basis-auto">
+          {out ? (
+            <span className="flex min-w-0 items-start gap-2 text-base font-bold leading-snug text-amber-800">
+              <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+              <span className="min-w-0 break-words">
+                {t("Out")}
+                {holderLine(k) ? ` · ${holderLine(k)}` : ""}
+                {k.since ? ` · ${t("since {time}", { time: formatTime(k.since) })}` : ""}
               </span>
-            )}
-          </div>
-        </div>
-        {out ? (
-          <p className="flex items-start gap-2 text-base font-bold leading-snug text-amber-800">
-            <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
-            <span className="min-w-0 break-words">
-              {t("Out")}
-              {holderLine(k) ? ` · ${holderLine(k)}` : ""}
-              {k.since ? ` · ${t("since {time}", { time: formatTime(k.since) })}` : ""}
             </span>
-          </p>
-        ) : (
-          <p className="flex items-center gap-2 text-base font-bold text-emerald-700">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
-            {t("In")} · {t("At the office")}
-          </p>
-        )}
+          ) : (
+            <span className="flex items-center gap-2 text-base font-bold text-emerald-700">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+              {t("In")} · {t("At the office")}
+            </span>
+          )}
+        </span>
         {canAct && (
           <button
             type="button"
             disabled={busy === k.key || (out && !k.openId)}
             onClick={() => (out ? setReturning(k) : setTaking(k))}
             className={cn(
-              "flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-lg font-bold text-white shadow-card transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60",
-              out ? "bg-emerald-600 hover:bg-emerald-700" : "bg-amber-600 hover:bg-amber-700"
+              "flex h-12 w-28 shrink-0 items-center justify-center gap-2 rounded-xl text-base font-bold text-white shadow-sm transition-[background-color,transform] active:scale-[0.98] disabled:opacity-60",
+              out ? "bg-emerald-700 hover:bg-emerald-800" : "bg-amber-600 hover:bg-amber-700"
             )}
           >
             {busy === k.key ? <Loader2 className="h-5 w-5 animate-spin" /> : out ? <LogIn className="h-5 w-5" /> : <LogOut className="h-5 w-5" />}
@@ -188,7 +177,11 @@ export function KeyBoard({ canAct }: { canAct: boolean }) {
       {keys.length > 0 && shown.length === 0 && (
         <p className="px-1 py-4 text-base font-semibold text-zinc-500">{t("No key matches your search.")}</p>
       )}
-      {shown.length > 0 && <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{shown.map((k) => card(k))}</ul>}
+      {shown.length > 0 && (
+        <ul className={cn("divide-y overflow-hidden rounded-2xl bg-white shadow-card", sec ? "divide-zinc-700 border-2 border-zinc-700" : "divide-zinc-800 border border-zinc-800")}>
+          {shown.map((k) => card(k))}
+        </ul>
+      )}
 
       {taking && (
         <TakeKeyModal
