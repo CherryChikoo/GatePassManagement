@@ -49,7 +49,7 @@ export function GuardPinBook() {
         <>
           <Card>
             <CardContent className="space-y-2 p-4 sm:p-5">
-              <p className="text-lg font-semibold text-zinc-100">{t("Guard PINs")}</p>
+              <p className="text-lg font-semibold text-zinc-100">{t("Active guards")}</p>
               {book.guards.length === 0 ? (
                 <p className="text-base text-zinc-400">{t("No guards found")}</p>
               ) : (
