@@ -11,11 +11,11 @@
  */
 import { revalidatePath } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole, invalidateProfileCache } from "@/lib/auth/helpers";
 import { nextStep, studyLabel } from "@/lib/students/study";
-import { deleteAvatarAdmin } from "@/lib/storage/storage-admin";
+import { deleteAvatarsAdmin } from "@/lib/storage/storage-admin";
 
 const UNDO_DAYS = 7;
 const PAGE_SIZE = 50;
@@ -374,40 +374,44 @@ export async function removeGraduates(gradYear: number, course: string | null, c
   const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  // The whole batch at once (not one student after another): one update for those kept for their gate
+  // records, one delete for the rest, then the logins (10 at a time) and the photos (one call)
+  const keep = batch.filter((s) => s._count.permissions + s._count.movements > 0);
+  const drop = batch.filter((s) => s._count.permissions + s._count.movements === 0);
   let deleted = 0;
   let cleared = 0;
-  for (const s of batch) {
-    const history = s._count.permissions + s._count.movements > 0;
-    try {
-      if (history) {
+  try {
+    if (keep.length) {
+      const keepProfileIds = keep.map((s) => s.profileId);
+      await prisma.$transaction([
         // Keep name and roll for the protected gate records; everything personal goes
-        await prisma.$transaction([
-          prisma.student.update({
-            where: { id: s.id },
-            data: {
-              fatherName: null, fatherPhone: null, motherName: null, motherPhone: null,
-              guardianName: null, guardianRelation: null, guardianPhone: null,
-              homeAddress: null, parentVehicle: null, roomNumber: null,
-            },
-          }),
-          prisma.profile.update({
-            where: { id: s.profileId },
-            data: { phone: null, active: false, email: `${s.profileId}@removed.invalid`, avatarUpdatedAt: null },
-          }),
-        ]);
-        cleared++;
-      } else {
-        await prisma.profile.delete({ where: { id: s.profileId } });
-        deleted++;
-      }
-    } catch (err: any) {
-      console.error("[removeGraduates] student", s.id, err?.message);
-      continue;
+        prisma.student.updateMany({
+          where: { id: { in: keep.map((s) => s.id) } },
+          data: {
+            fatherName: null, fatherPhone: null, motherName: null, motherPhone: null,
+            guardianName: null, guardianRelation: null, guardianPhone: null,
+            homeAddress: null, parentVehicle: null, roomNumber: null,
+          },
+        }),
+        // Each email becomes <profileId>@removed.invalid (unique per person), in one statement
+        prisma.$executeRaw`UPDATE profiles SET phone = NULL, active = false, avatar_updated_at = NULL, email = id || '@removed.invalid' WHERE id IN (${Prisma.join(keepProfileIds)})`,
+      ]);
+      cleared = keep.length;
     }
-    // The login goes too (a kept record stays switched off)
-    await admin.auth.admin.deleteUser(s.profile.userId).catch(() => {});
-    await deleteAvatarAdmin(s.profileId).catch(() => {});
+    if (drop.length) {
+      const res = await prisma.profile.deleteMany({ where: { id: { in: drop.map((s) => s.profileId) } } });
+      deleted = res.count;
+    }
+  } catch (err: any) {
+    console.error("[removeGraduates] batch failed:", err?.message);
+    return { error: "Could not remove this batch. Please try again." };
   }
+  // The logins go too (a kept record stays switched off): 10 at a time
+  const done = [...keep, ...drop];
+  for (let i = 0; i < done.length; i += 10) {
+    await Promise.all(done.slice(i, i + 10).map((s) => admin.auth.admin.deleteUser(s.profile.userId).catch(() => {})));
+  }
+  await deleteAvatarsAdmin(done.map((s) => s.profileId)).catch(() => {});
   const left = await prisma.student.count({ where });
   invalidateProfileCache();
   revalidatePath("/admin/promotion");

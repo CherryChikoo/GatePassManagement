@@ -194,3 +194,9 @@ export async function downloadAvatarAdmin(profileId: string): Promise<ArrayBuffe
   if (error || !data) return null;
   return data.arrayBuffer();
 }
+
+/** Several people's profile photos removed in one call (missing ones are ignored). */
+export async function deleteAvatarsAdmin(profileIds: string[]): Promise<void> {
+  if (!profileIds.length) return;
+  await adminStorage().from(BUCKET_NAME).remove(profileIds.map(avatarPath));
+}
