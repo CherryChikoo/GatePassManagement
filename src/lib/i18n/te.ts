@@ -1879,6 +1879,8 @@ export const te: Record<string, string> = {
   "Not scanned yet": "ఇంకా స్కాన్ చేయలేదు",
   "Entry only": "లోపలికి మాత్రమే",
   "Exit only": "బయటకు మాత్రమే",
+  "Taken at": "తీసుకున్న సమయం",
+  "Taken by": "తీసుకున్నవారు",
   "Gallery": "గ్యాలరీ",
   "Camera": "కెమెరా",
   "Guards can't sign in here with their PIN after this.": "ఇకపై గార్డులు ఇక్కడ PIN తో సైన్ ఇన్ చేయలేరు.",

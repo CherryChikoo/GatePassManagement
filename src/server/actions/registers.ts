@@ -2480,6 +2480,11 @@ export type KeyOnBoard = {
   /** Who has it, and their details (department, designation) */
   holder: string;
   holderDetails: string;
+  /** Faculty / Staff, Student or Other; their ID or roll number; phone; who recorded it at the gate */
+  holderType: string;
+  holderId: string;
+  phone: string;
+  recordedBy: string;
   /** The open record the In button completes */
   openId: string | null;
   /** In the key list (false: only seen in older hand-typed records) */
@@ -2508,7 +2513,7 @@ export async function getKeyBoard(): Promise<{ success: true; keys: KeyOnBoard[]
       where: { register: "KEYS", kind: "ORIGINAL", supplements: { none: { kind: "COMPLETION" } } },
       orderBy: { createdAt: "desc" },
       take: 500,
-      select: { id: true, data: true, createdAt: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
+      select: { id: true, data: true, createdAt: true, recordedByName: true, supplements: { select: { kind: true, data: true, createdAt: true } } },
     }),
   ]);
   // The newest open record of each key name decides where it is
@@ -2529,6 +2534,10 @@ export async function getKeyBoard(): Promise<{ success: true; keys: KeyOnBoard[]
       since: r.createdAt.toISOString(),
       holder: text(d.personName) || text(d.keyTakenBy) || "",
       holderDetails: text(d.holderDetails),
+      holderType: text(d.holderType),
+      holderId: text(d.holderId),
+      phone: text(d.phone),
+      recordedBy: r.recordedByName ?? "",
       openId: r.id,
       listed: false,
     });
@@ -2543,7 +2552,7 @@ export async function getKeyBoard(): Promise<{ success: true; keys: KeyOnBoard[]
     seen.add(k);
     const place = typeof d.place === "string" ? d.place.trim() : "";
     const o = outBy.get(k);
-    keys.push(o ? { ...o, name, place, listed: true } : { key: k, name, place, state: "in", since: null, holder: "", holderDetails: "", openId: null, listed: true });
+    keys.push(o ? { ...o, name, place, listed: true } : { key: k, name, place, state: "in", since: null, holder: "", holderDetails: "", holderType: "", holderId: "", phone: "", recordedBy: "", openId: null, listed: true });
   }
   // Open records of keys that are not in the list (typed by hand before): shown under their typed name
   for (const [k, o] of outBy) if (!seen.has(k)) keys.push(o);

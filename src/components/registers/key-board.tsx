@@ -8,7 +8,8 @@
  * that are not in the list (older hand-typed records) show under their typed name.
  */
 import { useMemo, useState } from "react";
-import { CheckCircle2, KeyRound, Loader2, LogIn, LogOut, Plus, Search, X } from "lucide-react";
+import { formatInstant } from "./format";
+import { CheckCircle2, KeyRound, Loader2, LogIn, LogOut, Plus, Search, X, ChevronRight, Phone } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { registerMessage } from "./localize";
 import { Modal } from "@/components/ui/primitives";
@@ -68,6 +69,8 @@ export function KeyBoard({ canAct }: { canAct: boolean }) {
   };
 
   /** In: the key's open record marked returned, one tap */
+  const [viewing, setViewing] = useState<KeyOnBoard | null>(null);
+
   const markIn = async (k: KeyOnBoard) => {
     if (!k.openId) return;
     setBusy(k.key);
@@ -86,15 +89,22 @@ export function KeyBoard({ canAct }: { canAct: boolean }) {
     const out = k.state === "out";
     return (
       <li key={k.key} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-3.5 py-3 sm:flex-nowrap sm:px-4", out && "bg-amber-50")}>
-        <span className="flex min-w-0 flex-1 items-center gap-3 sm:w-[30%] sm:flex-none">
+        {/* Out: tap the key to see who has it */}
+        <button
+          type="button"
+          disabled={!out}
+          onClick={() => setViewing(k)}
+          className={cn("flex min-w-0 flex-1 items-center gap-3 text-left sm:w-[30%] sm:flex-none", out ? "cursor-pointer" : "cursor-default")}
+        >
           <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", out ? "bg-amber-500/20 text-amber-700" : "bg-emerald-500/15 text-emerald-700")}>
             <KeyRound className="h-5 w-5" aria-hidden="true" />
           </span>
           <span className={cn("min-w-0 break-words leading-snug text-zinc-100", sec ? "text-lg font-bold" : "text-base font-semibold")}>{k.name}</span>
-        </span>
+          {out && <ChevronRight className="h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />}
+        </button>
         <span className="order-3 flex min-w-0 basis-full items-start gap-2 sm:order-none sm:flex-1 sm:basis-auto">
           {out ? (
-            <span className="flex min-w-0 items-start gap-2 text-base font-bold leading-snug text-amber-800">
+            <span role="button" tabIndex={0} onClick={() => setViewing(k)} onKeyDown={(e) => e.key === "Enter" && setViewing(k)} className="flex min-w-0 cursor-pointer items-start gap-2 text-base font-bold leading-snug text-amber-800">
               <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
               <span className="min-w-0 break-words">
                 {t("Out")}
@@ -241,6 +251,45 @@ export function KeyBoard({ canAct }: { canAct: boolean }) {
           }}
         />
       )}
+      {/* Who has the key */}
+      <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing?.name ?? ""} className="max-w-md">
+        {viewing && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-base font-bold text-amber-800">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+              {t("Out")}
+              {viewing.since ? ` · ${t("since {time}", { time: formatTime(viewing.since) })}` : ""}
+            </div>
+            <dl className="space-y-3 rounded-2xl border-[1.5px] border-zinc-700 bg-white px-4 py-4">
+              {[
+                [t("Taken by"), viewing.holder || "—"],
+                [t("Faculty / Student"), viewing.holderType ? t(viewing.holderType) : ""],
+                [t("Employee ID / Roll Number"), viewing.holderId],
+                [t("Details"), viewing.holderDetails],
+                [t("Taken at"), viewing.since ? formatInstant(viewing.since) : ""],
+                [t("Recorded by"), viewing.recordedBy],
+              ]
+                .filter(([, v]) => !!v)
+                .map(([label, v]) => (
+                  <div key={label}>
+                    <dt className="text-sm font-semibold text-zinc-500">{label}</dt>
+                    <dd className="break-words text-lg font-bold text-zinc-100">{v}</dd>
+                  </div>
+                ))}
+              {viewing.phone && (
+                <div>
+                  <dt className="text-sm font-semibold text-zinc-500">{t("Phone Number")}</dt>
+                  <dd>
+                    <a href={`tel:${viewing.phone}`} className="mt-1 inline-flex h-11 items-center gap-2 rounded-full bg-sky-700 px-4 text-base font-bold text-white">
+                      <Phone className="h-4 w-4" aria-hidden="true" /> {viewing.phone}
+                    </a>
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </div>
+        )}
+      </Modal>
     </section>
   );
 }
