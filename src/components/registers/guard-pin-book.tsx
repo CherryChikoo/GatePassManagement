@@ -49,13 +49,13 @@ export function GuardPinBook() {
         <>
           <Card>
             <CardContent className="space-y-2 p-4 sm:p-5">
-              <p className="text-lg font-semibold text-zinc-100">{t("Security guards")}</p>
+              <p className="text-lg font-semibold text-zinc-100">{t("Guard PINs")}</p>
               {book.guards.length === 0 ? (
                 <p className="text-base text-zinc-400">{t("No guards found")}</p>
               ) : (
-                // One list: active guards first, then the disabled ones (faded) at the end
-                [...book.guards.filter((g) => g.active), ...book.guards.filter((g) => !g.active)].map((g) =>
-                  g.active ? (
+                book.guards
+                  .filter((g) => g.active)
+                  .map((g) => (
                     <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800 bg-white px-4 py-2.5 shadow-sm">
                       {/* Active: a green dot before the name */}
                       <span className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -67,7 +67,18 @@ export function GuardPinBook() {
                         {g.canSwitch && <GuardSwitchButton staffId={g.id} name={g.name} active onDone={() => void reload()} />}
                       </div>
                     </div>
-                  ) : (
+                  ))
+              )}
+            </CardContent>
+          </Card>
+          {/* Guards whose account is off (resigned, left): Enable brings them back */}
+          {book.guards.some((g) => !g.active) && (
+            <Card>
+              <CardContent className="space-y-2 p-4 sm:p-5">
+                <p className="text-lg font-semibold text-zinc-100">{t("Disabled guards")}</p>
+                {book.guards
+                  .filter((g) => !g.active)
+                  .map((g) => (
                     <div key={g.id} className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-zinc-700 bg-zinc-950 px-4 py-2.5">
                       {/* Disabled: faded grey row, struck-through name and a Disabled tag (the Enable button stays bright) */}
                       <span className="flex min-w-0 flex-1 items-center gap-2.5 opacity-55">
@@ -77,11 +88,10 @@ export function GuardPinBook() {
                       </span>
                       {g.canSwitch && <GuardSwitchButton staffId={g.id} name={g.name} active={false} onDone={() => void reload()} />}
                     </div>
-                  )
-                )
-              )}
-            </CardContent>
-          </Card>
+                  ))}
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardContent className="space-y-2 p-4 sm:p-5">
               <p className="text-lg font-semibold text-zinc-100">{t("PIN changes")}</p>

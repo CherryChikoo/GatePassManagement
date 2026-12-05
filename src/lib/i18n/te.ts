@@ -1879,7 +1879,6 @@ export const te: Record<string, string> = {
   "Not scanned yet": "ఇంకా స్కాన్ చేయలేదు",
   "Entry only": "లోపలికి మాత్రమే",
   "Exit only": "బయటకు మాత్రమే",
-  "Security guards": "సెక్యూరిటీ గార్డులు",
   "Could not remove. Please try again.": "తీసివేయలేకపోయాం. మళ్ళీ ప్రయత్నించండి.",
   "This tablet belongs to another gate": "ఈ టాబ్లెట్ వేరే గేట్‌ది",
   "This device is not a gate tablet": "ఈ పరికరం గేట్ టాబ్లెట్ కాదు",
