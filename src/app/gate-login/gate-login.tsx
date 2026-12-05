@@ -50,9 +50,10 @@ function Face({ card, size }: { card: Card; size: string }) {
   );
 }
 
-export function GateLogin({ gate }: { gate: string }) {
+export function GateLogin({ gate, initial = null }: { gate: string; initial?: CardsData | null }) {
   const t = useT();
-  const [data, setData] = useState<CardsData | null>(null);
+  // The cards come with the page: shown at once (fetched again only when the shift changes or after a failure)
+  const [data, setData] = useState<CardsData | null>(initial);
   const [failed, setFailed] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [picked, setPicked] = useState<Card | null>(null);
@@ -75,11 +76,11 @@ export function GateLogin({ gate }: { gate: string }) {
 
   // One request on opening; the clock is local (no polling). When the shift changes, the cards load again once.
   useEffect(() => {
-    void load();
+    if (!initial) void load();
     setNow(new Date());
     const id = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(id);
-  }, [load]);
+  }, [load, initial]);
   const shiftNow = now ? currentShift(now).shift : null;
   useEffect(() => {
     if (data && shiftNow && data.shift !== shiftNow) void load();
