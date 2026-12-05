@@ -1879,6 +1879,8 @@ export const te: Record<string, string> = {
   "Not scanned yet": "ఇంకా స్కాన్ చేయలేదు",
   "Entry only": "లోపలికి మాత్రమే",
   "Exit only": "బయటకు మాత్రమే",
+  "{email} is already used, so this one is given instead": "{email} ఇప్పటికే వాడుతున్నారు, అందుకే ఇది ఇవ్వబడుతుంది",
+  "They will sign in with": "వారు సైన్ ఇన్ చేసే ఈమెయిల్",
   "Enter the name part of the email": "ఈమెయిల్‌లో పేరు భాగం నమోదు చేయండి",
   "Available": "అందుబాటులో ఉంది",
   "Use {email}": "{email} వాడండి",

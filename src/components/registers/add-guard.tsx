@@ -27,9 +27,9 @@ export function AddGuardTile() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex h-full min-h-[8.5rem] w-full flex-col gap-2 rounded-3xl border-[1.5px] border-blue-500/25 bg-zinc-900 p-3.5 text-left shadow-card transition-[background-color,transform] hover:bg-zinc-950 active:scale-[0.98]"
+        className="flex h-full min-h-[8.5rem] w-full flex-col gap-2 rounded-3xl border-[1.5px] border-emerald-500/50 bg-emerald-50 p-3.5 text-left shadow-card transition-[background-color,transform] hover:bg-emerald-100 active:scale-[0.98]"
       >
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-700">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white">
           <UserPlus className="h-6 w-6" aria-hidden="true" />
         </span>
         <span className="text-balance break-words text-base font-bold leading-snug text-zinc-100 [hyphens:manual] sm:text-lg">{t("Add security guard")}</span>
@@ -61,25 +61,29 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
   const [emailTouched, setEmailTouched] = useState(false);
   const typedEmailName = emailTouched ? emailName : emailNameFrom(name);
   // Checked while typing (a moment after the last key): free, or the first free one (name2, name3…)
-  const [check, setCheck] = useState<{ for: string; free: boolean; suggestion: string } | null>(null);
+  const [check, setCheck] = useState<{ for: string; name: string; free: boolean; suggestion: string; nameTaken: boolean } | null>(null);
   useEffect(() => {
     if (!typedEmailName) return;
     let stop = false;
     const id = setTimeout(async () => {
       try {
-        const res = await checkGuardEmail(typedEmailName);
-        if (!stop && !("error" in res)) setCheck({ for: typedEmailName, free: res.free, suggestion: res.suggestion });
+        const res = await checkGuardEmail(typedEmailName, name);
+        if (!stop && !("error" in res)) setCheck({ for: typedEmailName, name: name.trim(), free: res.free, suggestion: res.suggestion, nameTaken: res.nameTaken });
       } catch {}
     }, 400);
     return () => {
       stop = true;
       clearTimeout(id);
     };
-  }, [typedEmailName]);
+  }, [typedEmailName, name]);
   const checked = check && check.for === typedEmailName ? check : null;
   // Made from the name and already taken: the first free one is used (typed by hand: the guard decides)
   const shownEmail = !typedEmailName ? "" : !emailTouched && checked && !checked.free ? checked.suggestion : typedEmailName + EMAIL_DOMAIN;
   const emailTaken = emailTouched && !!checked && !checked.free;
+  // Another guard already has this name (checked while typing)
+  const nameTaken = !!check && check.name.toLowerCase() === name.trim().toLowerCase() && check.nameTaken;
+  // The email was made from the name but that one is taken: they get the next free one
+  const gotAlternative = !emailTouched && !!checked && !checked.free;
   // Their photo (optional): a small square picture
   const [photo, setPhoto] = useState("");
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -105,6 +109,7 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
     if (!/^[6-9]\d{9}$/.test(phone)) return setError(t("Enter a 10-digit mobile number"));
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shownEmail.trim())) return setError(t("Enter a valid email"));
     if (emailTaken) return setError(t("This email is already used by another account"));
+    if (nameTaken) return setError(t("A guard with this name already exists. Change the name a little (for example add an initial or surname)."));
     setBusy(true);
     try {
       const res = await addGuardByHead({ name, phone, rank, email: shownEmail.trim(), photo: photo || undefined });
@@ -197,7 +202,12 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
           </div>
           <label className="block space-y-1.5">
             <span className="text-base font-bold text-zinc-100">{t("Name")}</span>
-            <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. K. Ramesh")} maxLength={80} autoCapitalize="words" required />
+            <input className={cn(FIELD, nameTaken && "border-red-500 focus:border-red-500 focus:ring-red-500/15")} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. K. Ramesh")} maxLength={80} autoCapitalize="words" required />
+            {nameTaken && (
+              <span className="block rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+                {t("A guard with this name already exists. Change the name a little (for example add an initial or surname).")}
+              </span>
+            )}
           </label>
           <label className="block space-y-1.5">
             <span className="text-base font-bold text-zinc-100">{t("Mobile number")}</span>
@@ -232,22 +242,32 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
               />
               <span className="flex shrink-0 items-center border-l-[1.5px] border-zinc-700 bg-zinc-950 px-3.5 text-base font-semibold text-zinc-400">{EMAIL_DOMAIN}</span>
             </span>
-            {/* What they will sign in with, and whether it is free */}
+            {/* What they will sign in with: highlighted, and whether it is free */}
             {shownEmail && (
-              <span className="flex flex-wrap items-center gap-1.5 text-sm text-zinc-400">
-                {t("Sign-in email")}:
-                <span className={cn("break-all rounded-md px-2 py-0.5 font-bold", emailTaken ? "bg-red-50 text-red-700" : "bg-sky-50 text-sky-800")}>{shownEmail}</span>
-                {checked &&
-                  (emailTaken ? (
-                    <span className="font-semibold text-red-600">
-                      {t("Already used")} ·{" "}
-                      <button type="button" className="font-bold text-sky-700 underline" onClick={() => setEmailName(checked.suggestion.replace(EMAIL_DOMAIN, ""))}>
-                        {t("Use {email}", { email: checked.suggestion })}
-                      </button>
-                    </span>
-                  ) : (
-                    <span className="font-semibold text-emerald-600">✓ {t("Available")}</span>
-                  ))}
+              <span
+                className={cn(
+                  "block space-y-1 rounded-xl border-[1.5px] px-3.5 py-2.5",
+                  emailTaken ? "border-red-500/50 bg-red-50" : "border-emerald-500/50 bg-emerald-50"
+                )}
+              >
+                <span className="block text-xs font-semibold uppercase tracking-wide text-zinc-500">{t("They will sign in with")}</span>
+                <span className={cn("block break-all text-lg font-bold", emailTaken ? "text-red-700" : "text-emerald-800")}>{shownEmail}</span>
+                {checked && (
+                  <span className="block text-sm font-semibold">
+                    {emailTaken ? (
+                      <span className="text-red-700">
+                        {t("Already used")} ·{" "}
+                        <button type="button" className="font-bold text-sky-700 underline" onClick={() => setEmailName(checked.suggestion.replace(EMAIL_DOMAIN, ""))}>
+                          {t("Use {email}", { email: checked.suggestion })}
+                        </button>
+                      </span>
+                    ) : gotAlternative ? (
+                      <span className="text-amber-700">{t("{email} is already used, so this one is given instead", { email: checked.for + EMAIL_DOMAIN })}</span>
+                    ) : (
+                      <span className="text-emerald-700">✓ {t("Available")}</span>
+                    )}
+                  </span>
+                )}
               </span>
             )}
           </label>
