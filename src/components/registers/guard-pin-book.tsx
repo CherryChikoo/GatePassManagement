@@ -164,7 +164,6 @@ function GuardSwitchButton({ staffId, name, active, onDone }: { staffId: string;
                 onChange={(e) => setReason(e.target.value)}
                 maxLength={300}
                 rows={3}
-                placeholder={t("e.g. Resigned")}
                 className="w-full rounded-2xl border-[1.5px] border-zinc-600 bg-white px-4 py-3 text-base text-zinc-100 outline-none focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15"
               />
             </label>

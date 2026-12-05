@@ -72,7 +72,7 @@ export function DateField({
 
   const selected = parse(value);
   const label = selected
-    ? new Date(Date.UTC(selected.y, selected.m, selected.d)).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+    ? new Date(Date.UTC(selected.y, selected.m, selected.d)).toLocaleDateString(locale, { day: "numeric", month: lang === "te" ? "long" : "short", year: "numeric", timeZone: "UTC" })
     : placeholder ?? (lang === "te" ? "తేదీ ఎంచుకోండి" : "Select date");
 
   return (
