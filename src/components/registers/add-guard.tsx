@@ -5,8 +5,9 @@
  * (name, mobile, rank); saving makes the guard's login at once. The guard then signs in on the gate
  * tablet with their name card and PIN (= the first 4 digits of their mobile).
  */
-import { useState } from "react";
-import { CheckCircle2, Loader2, UserPlus } from "lucide-react";
+import { useRef, useState } from "react";
+import { Camera, CheckCircle2, KeyRound, Loader2, Mail, UserPlus, X } from "lucide-react";
+import { squareAvatar } from "@/lib/images/compress-photo";
 import { useT } from "@/components/providers/language-provider";
 import { Modal } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -38,11 +39,38 @@ export function AddGuardTile() {
   );
 }
 
+/** "K. Ramesh Babu" → "rameshbabu@rcee.ac.in" (initials left out), like the other guards */
+function emailFromName(name: string): string {
+  const words = name.toLowerCase().replace(/[^a-z\s.]/g, " ").split(/[\s.]+/).filter(Boolean);
+  const main = words.filter((w) => w.length > 1);
+  const base = (main.length ? main : words).join("").slice(0, 30);
+  return base ? `${base}@rcee.ac.in` : "";
+}
+
 function AddGuardForm({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [rank, setRank] = useState<(typeof RANKS)[number]>("S.G");
+  // Sign-in email: filled from the name until it is typed in by hand
+  const [email, setEmail] = useState("");
+  const [emailTouched, setEmailTouched] = useState(false);
+  const shownEmail = emailTouched ? email : emailFromName(name);
+  // Their photo (optional): a small square picture
+  const [photo, setPhoto] = useState("");
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const pickPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setPhotoBusy(true);
+    setError(null);
+    try {
+      setPhoto(await squareAvatar(file));
+    } catch {
+      setError(t("Could not use this photo. Try another one."));
+    }
+    setPhotoBusy(false);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ name: string; email: string; pinSet: boolean } | null>(null);
@@ -51,9 +79,10 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
     setError(null);
     if (name.trim().length < 2) return setError(t("Enter the guard's name"));
     if (!/^[6-9]\d{9}$/.test(phone)) return setError(t("Enter a 10-digit mobile number"));
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shownEmail.trim())) return setError(t("Enter a valid email"));
     setBusy(true);
     try {
-      const res = await addGuardByHead({ name, phone, rank });
+      const res = await addGuardByHead({ name, phone, rank, email: shownEmail.trim(), photo: photo || undefined });
       if ("error" in res) setError(t(res.error ?? "Could not add the guard. Please try again."));
       else setDone({ name: res.name, email: res.email, pinSet: res.pinSet });
     } catch (err) {
@@ -98,6 +127,49 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
             void save();
           }}
         >
+          {/* Photo (optional): tap to take or choose */}
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              aria-label={t("Add photo")}
+              className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-zinc-600 bg-zinc-950 text-zinc-500"
+            >
+              {photo ? (
+                <img src={photo} alt="" className="h-full w-full object-cover" />
+              ) : photoBusy ? (
+                <Loader2 className="h-7 w-7 animate-spin" aria-hidden="true" />
+              ) : (
+                <Camera className="h-8 w-8" aria-hidden="true" />
+              )}
+            </button>
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-base font-bold text-zinc-100">
+                {t("Photo")} <span className="font-medium text-zinc-500">({t("optional")})</span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => fileRef.current?.click()} className="h-10 rounded-xl bg-sky-600 px-4 text-sm font-bold text-white">
+                  {photo ? t("Change photo") : t("Add photo")}
+                </button>
+                {photo && (
+                  <button type="button" onClick={() => setPhoto("")} aria-label={t("Remove photo")} className="flex h-10 w-10 items-center justify-center rounded-xl border-[1.5px] border-zinc-600 bg-white text-zinc-300">
+                    <X className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              capture="user"
+              className="hidden"
+              onChange={(e) => {
+                void pickPhoto(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </div>
           <label className="block space-y-1.5">
             <span className="text-base font-bold text-zinc-100">{t("Name")}</span>
             <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. K. Ramesh")} maxLength={80} autoCapitalize="words" required />
@@ -110,6 +182,26 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
               onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
               inputMode="numeric"
               placeholder="10 digits"
+              required
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="flex items-center gap-2 text-base font-bold text-zinc-100">
+              <Mail className="h-4 w-4 text-zinc-500" aria-hidden="true" /> {t("Email (sign-in)")}
+            </span>
+            <input
+              className={cn(FIELD, "lowercase")}
+              type="email"
+              inputMode="email"
+              autoCapitalize="none"
+              autoComplete="off"
+              value={shownEmail}
+              onChange={(e) => {
+                setEmailTouched(true);
+                setEmail(e.target.value.trim());
+              }}
+              placeholder="name@rcee.ac.in"
+              maxLength={100}
               required
             />
           </label>
@@ -132,9 +224,23 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
               ))}
             </div>
           </fieldset>
-          <p className="rounded-2xl bg-zinc-950 px-4 py-3 text-sm font-medium text-zinc-300">
-            {t("Gate tablet PIN: the first 4 digits of the mobile. Email password: the full mobile number. The Admin is told.")}
-          </p>
+          {/* How the guard signs in: two clear lines */}
+          <div className="space-y-2 rounded-2xl border-[1.5px] border-sky-500/40 bg-sky-50 px-4 py-3">
+            <p className="flex items-start gap-2.5 text-base text-zinc-100">
+              <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" aria-hidden="true" />
+              <span>
+                <span className="font-bold">{t("Gate tablet PIN")}:</span> {t("the first 4 digits of the mobile number")}
+                {/^\d{4}/.test(phone) && <span className="ml-1.5 rounded-md bg-white px-1.5 font-bold tabular-nums text-sky-800">{phone.slice(0, 4)}</span>}
+              </span>
+            </p>
+            <p className="flex items-start gap-2.5 text-base text-zinc-100">
+              <Mail className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" aria-hidden="true" />
+              <span>
+                <span className="font-bold">{t("Email password")}:</span> {t("the full 10-digit mobile number")}
+              </span>
+            </p>
+            <p className="text-sm text-zinc-500">{t("The Admin is told.")}</p>
+          </div>
           {error && (
             <p role="alert" className="rounded-2xl border-2 border-red-500/40 bg-red-50 px-4 py-3 text-base font-bold text-red-700">
               {error}

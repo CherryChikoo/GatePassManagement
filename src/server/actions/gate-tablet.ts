@@ -282,7 +282,7 @@ function emailBase(name: string): string {
  *   password). The "change your starting password" reminder shows until they change it.
  * - Every active Admin is told who was added and by whom.
  */
-export async function addGuardByHead(input: { name: string; phone: string; rank: string }) {
+export async function addGuardByHead(input: { name: string; phone: string; rank: string; email?: string; photo?: string }) {
   const mgr = await gateManager();
   if (!mgr) return { error: "Only Head Security or the Main Admin can add a guard" };
   const name = typeof input?.name === "string" ? input.name.replace(/\s+/g, " ").trim().slice(0, 80) : "";
@@ -293,14 +293,27 @@ export async function addGuardByHead(input: { name: string; phone: string; rank:
   const gateId = mgr.isAdmin ? null : mgr.gateId;
   if (!mgr.isAdmin && !gateId) return { error: "Your account has no gate" };
 
-  // Same phone already a guard: not added twice
-  const samePhone = await prisma.profile.findFirst({ where: { role: "SECURITY", phone: { contains: phone } }, select: { name: true } });
-  if (samePhone) return { error: `This number is already used by ${samePhone.name}` };
+  // The sign-in email: the one typed (checked), else made from the name
+  const typedEmail = typeof input?.email === "string" ? input.email.trim().toLowerCase().slice(0, 100) : "";
+  if (typedEmail && !/^[^s@]+@[^s@]+.[^s@]+$/.test(typedEmail)) return { error: "Enter a valid email" };
+  const photo = typeof input?.photo === "string" && input.photo.startsWith("data:image/jpeg;base64,") ? input.photo : "";
 
-  // A free sign-in name
-  const base = emailBase(name);
-  let email = `${base}@rcee.ac.in`;
-  for (let n = 2; n < 50 && (await prisma.profile.findUnique({ where: { email }, select: { id: true } })); n++) email = `${base}${n}@rcee.ac.in`;
+  // Same phone or same name already a guard: not added twice (two guards with one name would be mixed up)
+  const [samePhone, sameName, emailTaken] = await Promise.all([
+    prisma.profile.findFirst({ where: { role: "SECURITY", phone: { contains: phone } }, select: { name: true } }),
+    prisma.profile.findFirst({ where: { role: "SECURITY", name: { equals: name, mode: "insensitive" } }, select: { id: true } }),
+    typedEmail ? prisma.profile.findUnique({ where: { email: typedEmail }, select: { id: true } }) : Promise.resolve(null),
+  ]);
+  if (samePhone) return { error: `This number is already used by ${samePhone.name}` };
+  if (sameName) return { error: "A guard with this name already exists. Change the name a little (for example add an initial or surname)." };
+  if (emailTaken) return { error: "This email is already used by another account" };
+
+  let email = typedEmail;
+  if (!email) {
+    const base = emailBase(name);
+    email = `${base}@rcee.ac.in`;
+    for (let n = 2; n < 50 && (await prisma.profile.findUnique({ where: { email }, select: { id: true } })); n++) email = `${base}${n}@rcee.ac.in`;
+  }
 
   const { createClient } = await import("@supabase/supabase-js");
   const supa = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { autoRefreshToken: false, persistSession: false } });
@@ -313,12 +326,14 @@ export async function addGuardByHead(input: { name: string; phone: string; rank:
   if (authError || !auth?.user) return { error: "Could not make the login. Please try again." };
 
   let staffId = "";
+  let profileId = "";
   try {
     staffId = await prisma.$transaction(async (tx) => {
       const profile = await tx.profile.create({
         data: { userId: auth.user.id, role: "SECURITY", name, email, phone, designation: rank },
         select: { id: true },
       });
+      profileId = profile.id;
       const staff = await tx.securityStaff.create({ data: { profileId: profile.id, gateId, isHead: false }, select: { id: true } });
       await tx.registerEntry.create({
         data: {
@@ -339,6 +354,17 @@ export async function addGuardByHead(input: { name: string; phone: string; rank:
     console.error("[addGuardByHead] failed:", err?.message);
     await supa.auth.admin.deleteUser(auth.user.id).catch(() => {});
     return { error: "Could not add the guard. Please try again." };
+  }
+
+  // Their photo (optional): the same small profile photo as everywhere in the portal
+  if (photo && profileId) {
+    try {
+      const { uploadAvatarAdmin } = await import("@/lib/storage/storage-admin");
+      const up = await uploadAvatarAdmin(photo, profileId);
+      if (!up.error) await prisma.profile.update({ where: { id: profileId }, data: { avatarUpdatedAt: new Date() } });
+    } catch (err: any) {
+      console.warn("[addGuardByHead] photo not saved:", err?.message);
+    }
   }
 
   // Gate tablet PIN = first 4 digits of the phone (the Security Passwords book gets the line, Admins are told)
