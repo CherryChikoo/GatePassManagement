@@ -48,18 +48,14 @@ function emailNameFrom(name: string): string {
   return (main.length ? main : words).join("").slice(0, 30);
 }
 
-/** What may be typed before @rcee.ac.in: small letters, numbers, dot, dash, underscore */
-const cleanEmailName = (v: string) => v.toLowerCase().replace(/@.*$/, "").replace(/[^a-z0-9._-]/g, "").slice(0, 40);
 
 function AddGuardForm({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [rank, setRank] = useState<(typeof RANKS)[number]>("S.G");
-  // Sign-in email: the part before @rcee.ac.in, made from the name until it is typed in by hand
-  const [emailName, setEmailName] = useState("");
-  const [emailTouched, setEmailTouched] = useState(false);
-  const typedEmailName = emailTouched ? emailName : emailNameFrom(name);
+  // Sign-in email: always made from the name (the part before @rcee.ac.in)
+  const typedEmailName = emailNameFrom(name);
   // Checked while typing (a moment after the last key): free, or the first free one (name2, name3…)
   const [check, setCheck] = useState<{ for: string; name: string; free: boolean; suggestion: string; nameTaken: boolean } | null>(null);
   useEffect(() => {
@@ -78,12 +74,12 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
   }, [typedEmailName, name]);
   const checked = check && check.for === typedEmailName ? check : null;
   // Made from the name and already taken: the first free one is used (typed by hand: the guard decides)
-  const shownEmail = !typedEmailName ? "" : !emailTouched && checked && !checked.free ? checked.suggestion : typedEmailName + EMAIL_DOMAIN;
-  const emailTaken = emailTouched && !!checked && !checked.free;
+  // Taken already: the first free one (name2, name3…) is given
+  const shownEmail = !typedEmailName ? "" : checked && !checked.free ? checked.suggestion : typedEmailName + EMAIL_DOMAIN;
   // Another guard already has this name (checked while typing)
   const nameTaken = !!check && check.name.toLowerCase() === name.trim().toLowerCase() && check.nameTaken;
   // The email was made from the name but that one is taken: they get the next free one
-  const gotAlternative = !emailTouched && !!checked && !checked.free;
+  const gotAlternative = !!checked && !checked.free;
   // Their photo (optional): a small square picture
   const [photo, setPhoto] = useState("");
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -108,7 +104,6 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
     if (name.trim().length < 2) return setError(t("Enter the guard's name"));
     if (!/^[6-9]\d{9}$/.test(phone)) return setError(t("Enter a 10-digit mobile number"));
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shownEmail.trim())) return setError(t("Enter a valid email"));
-    if (emailTaken) return setError(t("This email is already used by another account"));
     if (nameTaken) return setError(t("A guard with this name already exists. Change the name a little (for example add an initial or surname)."));
     setBusy(true);
     try {
@@ -202,10 +197,31 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
           </div>
           <label className="block space-y-1.5">
             <span className="text-base font-bold text-zinc-100">{t("Name")}</span>
-            <input className={cn(FIELD, nameTaken && "border-red-500 focus:border-red-500 focus:ring-red-500/15")} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. K. Ramesh")} maxLength={80} autoCapitalize="words" required />
+            <input className={cn(FIELD, nameTaken && "border-red-500 focus:border-red-500 focus:ring-red-500/15")} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoCapitalize="words" required />
             {nameTaken && (
               <span className="block rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
                 {t("A guard with this name already exists. Change the name a little (for example add an initial or surname).")}
+              </span>
+            )}
+            {/* What they will sign in with: highlighted, and whether it is free */}
+            {shownEmail && (
+              <span
+                className={cn(
+                  "block space-y-1 rounded-xl border-[1.5px] px-3.5 py-2.5",
+                  gotAlternative ? "border-amber-500/60 bg-amber-50" : "border-emerald-500/50 bg-emerald-50"
+                )}
+              >
+                <span className="block text-xs font-semibold uppercase tracking-wide text-zinc-500">{t("They will sign in with")}</span>
+                <span className={cn("block break-all text-lg font-bold", gotAlternative ? "text-amber-800" : "text-emerald-800")}>{shownEmail}</span>
+                {checked && (
+                  <span className="block text-sm font-semibold">
+                    {gotAlternative ? (
+                      <span className="text-amber-700">{t("{email} is already used, so this one is given instead", { email: checked.for + EMAIL_DOMAIN })}</span>
+                    ) : (
+                      <span className="text-emerald-700">✓ {t("Available")}</span>
+                    )}
+                  </span>
+                )}
               </span>
             )}
           </label>
@@ -216,60 +232,8 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
               value={phone}
               onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
               inputMode="numeric"
-              placeholder="10 digits"
               required
             />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="flex items-center gap-2 text-base font-bold text-zinc-100">
-              <Mail className="h-4 w-4 text-zinc-500" aria-hidden="true" /> {t("Email (sign-in)")}
-            </span>
-            {/* Only the name part is typed; @rcee.ac.in stays fixed at the end */}
-            <span className="flex h-14 items-stretch overflow-hidden rounded-2xl border-[1.5px] border-zinc-700 bg-white focus-within:border-orange-500 focus-within:ring-4 focus-within:ring-orange-500/15">
-              <input
-                className="min-w-0 flex-1 bg-transparent px-4 text-lg font-semibold lowercase text-zinc-100 outline-none placeholder:font-normal placeholder:text-zinc-500"
-                inputMode="email"
-                autoCapitalize="none"
-                autoComplete="off"
-                spellCheck={false}
-                value={typedEmailName}
-                onChange={(e) => {
-                  setEmailTouched(true);
-                  setEmailName(cleanEmailName(e.target.value));
-                }}
-                placeholder={t("name")}
-                required
-              />
-              <span className="flex shrink-0 items-center border-l-[1.5px] border-zinc-700 bg-zinc-950 px-3.5 text-base font-semibold text-zinc-400">{EMAIL_DOMAIN}</span>
-            </span>
-            {/* What they will sign in with: highlighted, and whether it is free */}
-            {shownEmail && (
-              <span
-                className={cn(
-                  "block space-y-1 rounded-xl border-[1.5px] px-3.5 py-2.5",
-                  emailTaken ? "border-red-500/50 bg-red-50" : "border-emerald-500/50 bg-emerald-50"
-                )}
-              >
-                <span className="block text-xs font-semibold uppercase tracking-wide text-zinc-500">{t("They will sign in with")}</span>
-                <span className={cn("block break-all text-lg font-bold", emailTaken ? "text-red-700" : "text-emerald-800")}>{shownEmail}</span>
-                {checked && (
-                  <span className="block text-sm font-semibold">
-                    {emailTaken ? (
-                      <span className="text-red-700">
-                        {t("Already used")} ·{" "}
-                        <button type="button" className="font-bold text-sky-700 underline" onClick={() => setEmailName(checked.suggestion.replace(EMAIL_DOMAIN, ""))}>
-                          {t("Use {email}", { email: checked.suggestion })}
-                        </button>
-                      </span>
-                    ) : gotAlternative ? (
-                      <span className="text-amber-700">{t("{email} is already used, so this one is given instead", { email: checked.for + EMAIL_DOMAIN })}</span>
-                    ) : (
-                      <span className="text-emerald-700">✓ {t("Available")}</span>
-                    )}
-                  </span>
-                )}
-              </span>
-            )}
           </label>
           <fieldset className="space-y-1.5">
             <legend className="text-base font-bold text-zinc-100">{t("Rank")}</legend>
