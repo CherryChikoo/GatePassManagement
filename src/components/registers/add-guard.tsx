@@ -6,7 +6,7 @@
  * tablet with their name card and PIN (= the first 4 digits of their mobile).
  */
 import { useEffect, useRef, useState } from "react";
-import { Camera, CheckCircle2, KeyRound, Loader2, Mail, UserPlus, X } from "lucide-react";
+import { Camera, CheckCircle2, KeyRound, Loader2, Mail, UserPlus, X, Image as ImageIcon } from "lucide-react";
 import { squareAvatar } from "@/lib/images/compress-photo";
 import { useT } from "@/components/providers/language-provider";
 import { Modal } from "@/components/ui/primitives";
@@ -84,6 +84,7 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
   const [photo, setPhoto] = useState("");
   const [photoBusy, setPhotoBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const pickPhoto = async (file: File | undefined) => {
     if (!file) return;
     setPhotoBusy(true);
@@ -156,7 +157,7 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
           <div className="flex items-center gap-4 rounded-2xl border-[1.5px] border-zinc-800 bg-zinc-950 p-3">
             <button
               type="button"
-              onClick={() => fileRef.current?.click()}
+              onClick={() => cameraRef.current?.click()}
               aria-label={t("Add photo")}
               className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-zinc-600 bg-zinc-950 text-zinc-500"
             >
@@ -173,9 +174,14 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
                 {t("Photo")} <span className="font-medium text-zinc-500">({t("optional")})</span>
               </p>
               <div className="flex gap-2">
-                <button type="button" onClick={() => fileRef.current?.click()} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-sky-700 px-4 text-base font-bold text-white hover:bg-sky-800">
+                {/* Take it now with the camera, or pick one already on the tablet */}
+                <button type="button" onClick={() => cameraRef.current?.click()} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-sky-700 px-3 text-base font-bold text-white hover:bg-sky-800">
                   <Camera className="h-5 w-5" aria-hidden="true" />
-                  {photo ? t("Change photo") : t("Add photo")}
+                  {t("Camera")}
+                </button>
+                <button type="button" onClick={() => fileRef.current?.click()} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border-[1.5px] border-sky-700 bg-white px-3 text-base font-bold text-sky-800 hover:bg-sky-50">
+                  <ImageIcon className="h-5 w-5" aria-hidden="true" />
+                  {t("Gallery")}
                 </button>
                 {photo && (
                   <button type="button" onClick={() => setPhoto("")} aria-label={t("Remove photo")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-zinc-600 bg-white text-zinc-300">
@@ -185,10 +191,20 @@ function AddGuardForm({ onClose }: { onClose: () => void }) {
               </div>
             </div>
             <input
+              ref={cameraRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={(e) => {
+                void pickPhoto(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <input
               ref={fileRef}
               type="file"
               accept="image/*"
-              capture="user"
               className="hidden"
               onChange={(e) => {
                 void pickPhoto(e.target.files?.[0]);
