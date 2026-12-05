@@ -142,7 +142,7 @@ function GuardSwitchButton({ staffId, name, active, onDone }: { staffId: string;
         }}
         className={
           active
-            ? "inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-red-600 bg-white px-3.5 text-sm font-bold text-red-700 hover:bg-red-50"
+            ? "inline-flex h-11 items-center gap-1.5 rounded-full bg-red-700 px-3.5 text-sm font-bold text-white shadow-sm hover:bg-red-800"
             : "inline-flex h-11 items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 text-sm font-bold text-white hover:bg-emerald-800"
         }
       >

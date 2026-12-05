@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from "react";
 import { KeyRound, Loader2, Tablet, Trash2 } from "lucide-react";
 import { useT } from "@/components/providers/language-provider";
 import { Modal, Badge } from "@/components/ui/primitives";
+import { ConfirmDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { actionErrorMessage } from "@/lib/deployment";
@@ -22,6 +23,7 @@ import {
   enrollGateDevice,
   getGateTabletInfo,
   listGateDevices,
+  removeThisGateTablet,
   revokeGateDevice,
   setGuardPin,
 } from "@/server/actions/gate-tablet";
@@ -74,10 +76,11 @@ export function SetPinButton({ staffId, name, hasPin, onDone }: { staffId: strin
 
   return (
     <>
-      <Button type="button" variant="outline" size="sm" className="h-11 shrink-0" onClick={() => { setOpen(true); setError(null); }}>
+      {/* Solid blue: never mistaken for the red Disable beside it */}
+      <button type="button" className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-sky-700 px-3.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-sky-800 active:scale-[0.98]" onClick={() => { setOpen(true); setError(null); }}>
         <KeyRound className="h-4 w-4" />
         {hasPin || saved ? t("Change PIN") : t("Set PIN")}
-      </Button>
+      </button>
       <Modal open={open} onClose={() => !busy && setOpen(false)} title={name}>
         <div className="space-y-4">
           <input
@@ -191,6 +194,8 @@ export function GateTabletPanel({
   const [error, setError] = useState<string | null>(null);
   const [devices, setDevices] = useState<Device[] | null>(initialDevices ?? null);
   const [revoking, setRevoking] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const loadInfo = useCallback(async () => {
     try {
@@ -234,6 +239,22 @@ export function GateTabletPanel({
     }
   }
 
+  // This device stops being a gate tablet (asked first)
+  async function removeTablet() {
+    setConfirmRemove(false);
+    setRemoving(true);
+    setError(null);
+    try {
+      const res = await removeThisGateTablet();
+      if (res && "error" in res && res.error) setError(t(res.error));
+      else await loadInfo();
+    } catch (err) {
+      setError(actionErrorMessage(err, "Could not remove. Please try again."));
+    } finally {
+      setRemoving(false);
+    }
+  }
+
   async function revoke(id: string) {
     setRevoking(id);
     try {
@@ -273,9 +294,31 @@ export function GateTabletPanel({
             </ThemedSelect>
           )}
           {error && <p role="alert" className="text-sm font-semibold text-red-600">{error}</p>}
-          <Button type="button" className="h-14 w-full text-base" loading={busy} disabled={needGate || (!info.isAdmin && !info.gate)} onClick={enroll}>
-            {t("Make this a gate tablet")}
+          {/* Already a gate tablet: the Make button is greyed out; Remove turns it back into a normal device */}
+          <Button type="button" className="h-14 w-full text-base" loading={busy} disabled={!!info.thisTablet || needGate || (!info.isAdmin && !info.gate)} onClick={enroll}>
+            {info.thisTablet ? t("This is a gate tablet") : t("Make this a gate tablet")}
           </Button>
+          {info.thisTablet && (
+            <button
+              type="button"
+              disabled={removing}
+              onClick={() => setConfirmRemove(true)}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-red-600 bg-white text-base font-bold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-60"
+            >
+              {removing ? <Loader2 className="h-5 w-5 animate-spin" /> : <Trash2 className="h-5 w-5" />}
+              {t("Remove this gate tablet")}
+            </button>
+          )}
+          <ConfirmDialog
+            open={confirmRemove}
+            onClose={() => setConfirmRemove(false)}
+            title={t("Remove this gate tablet")}
+            description={t("Remove this gate tablet? Guards will not be able to sign in here with their PIN until it is made a gate tablet again.")}
+            confirmText={t("Remove")}
+            cancelText={t("Cancel")}
+            variant="danger"
+            onConfirm={() => void removeTablet()}
+          />
         </CardContent>
       </Card>
       )}

@@ -406,3 +406,26 @@ export async function addGuardByHead(input: { name: string; phone: string; rank:
   notifyLive("attendance");
   return { success: true as const, name, email, pinSet, rank };
 }
+
+/**
+ * Head Security / Admin on a gate tablet: "Remove this gate tablet" — this device stops being a gate
+ * tablet (switched off on the server, its sign-in cookie cleared). It can be made a gate tablet again later.
+ */
+export async function removeThisGateTablet() {
+  const mgr = await gateManager();
+  if (!mgr) return { error: "Only Head Security or the Main Admin can do this" };
+  const device = await getGateDevice();
+  if (!device) return { error: "This device is not a gate tablet" };
+  if (!mgr.isAdmin && device.gateId !== mgr.gateId) return { error: "This tablet belongs to another gate" };
+  try {
+    await prisma.securityDevice.updateMany({ where: { id: device.id, revokedAt: null }, data: { revokedAt: new Date() } });
+  } catch {
+    return { error: "Could not remove. Please try again." };
+  }
+  try {
+    const { cookies } = await import("next/headers");
+    const { GATE_DEVICE_COOKIE } = await import("@/lib/auth/gate-device");
+    (await cookies()).set(GATE_DEVICE_COOKIE, "", { path: "/", maxAge: 0 });
+  } catch {}
+  return { success: true };
+}
