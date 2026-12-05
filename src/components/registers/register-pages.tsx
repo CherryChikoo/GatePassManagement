@@ -922,7 +922,11 @@ export function RegisterPage({
             type="button"
             onClick={() => setShowRecords((v) => !v)}
             aria-expanded={showRecords}
-            className="flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl border-2 border-orange-500 bg-orange-50 text-lg font-bold text-orange-700 shadow-card hover:bg-orange-100 active:scale-[0.99] sm:h-16 sm:text-xl"
+            className={cn(
+              "flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl border-2 text-lg font-bold shadow-card active:scale-[0.99] sm:h-16 sm:text-xl",
+              // Hide records: solid blue (not the orange View records)
+              showRecords ? "border-sky-700 bg-sky-700 text-white hover:bg-sky-800" : "border-orange-500 bg-orange-50 text-orange-700 hover:bg-orange-100"
+            )}
           >
             <FileText className="h-6 w-6" aria-hidden="true" />
             {showRecords ? t("Hide records") : t("View records")}
